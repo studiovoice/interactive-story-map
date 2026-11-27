@@ -17,7 +17,10 @@ import type {
   PointInput,
   PointOrigin,
   PointSource,
+  PointType,
   Story,
+  StoryListItem,
+  TagCount,
   StoryDetail,
   StoryInput,
   StorySummary,
@@ -52,9 +55,11 @@ export interface PointRepository {
   detail(id: string, opts: ReadOptions): Promise<PointDetail | null>
   /** Text search over title, description, place name and tags. */
   search(opts: PointSearchOptions): Promise<PointSearchResult>
+  /** Every tag in use, most used first (then A–Z). */
+  tags(): Promise<TagCount[]>
   /**
-   * One page of points, most recently updated first, for the points table. `q` matches like
-   * `search`. A page past the end has no rows (but still the total). `storyCount` only counts
+   * One page of points, most recently updated first, for the points table and the public list.
+   * `q` matches like `search`; every filter given must match. A page past the end has no rows (but still the total). `storyCount` only counts
    * stories the audience may see.
    */
   page(opts: PointPageOptions): Promise<PointPage>
@@ -66,6 +71,23 @@ export type PointPageOptions = ReadOptions & {
   source?: PointSource
   /** Only points this staff member added. */
   createdBy?: string
+  /** Only points with every one of these tags (exact match). */
+  tags?: string[]
+  /**
+   * Only points captured on or after / on or before this day ("YYYY-MM-DD", the local date where
+   * it happened). Points without a time don't match either.
+   */
+  capturedFrom?: string
+  capturedTo?: string
+  /** Only points with a file of this kind, or (`note`) without files. */
+  type?: PointType
+  /**
+   * Only points inside this box, [west, south, east, north] in degrees. `west > east` crosses the
+   * antimeridian.
+   */
+  bbox?: [number, number, number, number]
+  /** Only points in this story; no points if the audience may not see the story. */
+  storyId?: string
   /** 1-based. */
   page?: number
   pageSize?: number
@@ -101,6 +123,8 @@ export interface CollectionRepository {
 
 export interface StoryRepository {
   listByCollection(collectionId: string): Promise<StorySummary[]>
+  /** Every story the audience may see, by collection then title. */
+  list(opts: ReadOptions): Promise<StoryListItem[]>
   get(id: string): Promise<Story | null>
   /** The story with its chapters and points; null if it's missing or the audience may not see it (a draft, for the public). */
   getDetail(id: string, opts: ReadOptions): Promise<StoryDetail | null>

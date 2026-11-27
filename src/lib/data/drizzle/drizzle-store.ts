@@ -22,7 +22,13 @@ import {
 } from "@/lib/domain/schema"
 import { newId } from "@/lib/ids"
 import { normalizePointLocation } from "@/lib/location"
-import { NotFoundError, pageBounds, type Audience, type DataStore } from "@/lib/data/repository"
+import {
+  NotFoundError,
+  pageBounds,
+  type Audience,
+  type DataStore,
+  type PointPageOptions,
+} from "@/lib/data/repository"
 import {
   fromCollection,
   fromPoint,
@@ -58,6 +64,46 @@ const outer = (table: "points" | "collections" | "stories" | "chapters", column:
 
 /** The stories `audience` may see, as a condition on `stories` (undefined: all of them). */
 const visibleStories = (audience: Audience) => (audience === "public" ? eq(stories.status, "published") : undefined)
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+
+/** `PointPageOptions` filters as one condition on `points` (undefined: no filter). */
+function pointFilters(opts: PointPageOptions): SQL | undefined {
+  const q = opts.q?.trim()
+  const tags = opts.tags?.filter(Boolean) ?? []
+  for (const day of [opts.capturedFrom, opts.capturedTo]) {
+    if (day !== undefined && !DAY.test(day)) throw new TypeError(`Expected a YYYY-MM-DD date, got "${day}"`)
+  }
+  return and(
+    q ? sql`${points.searchText} like ${likePattern(q)}` : undefined,
+    opts.source ? eq(points.source, opts.source) : undefined,
+    opts.createdBy ? eq(points.createdBy, opts.createdBy) : undefined,
+    tags.length ? sql`${points.tags} @> array[${sql.join(tags.map((t) => sql`${t}`), sql`, `)}]::text[]` : undefined,
+    opts.capturedFrom ? sql`${points.capturedAt} >= ${opts.capturedFrom}::date` : undefined,
+    // Through the end of that day.
+    opts.capturedTo ? sql`${points.capturedAt} < ${opts.capturedTo}::date + 1` : undefined,
+    opts.type === "note"
+      ? sql`jsonb_array_length(${points.media}) = 0`
+      : opts.type
+        ? sql`${points.media} @> ${JSON.stringify([{ kind: opts.type }])}::jsonb`
+        : undefined,
+    opts.bbox ? inBox(opts.bbox) : undefined,
+    opts.storyId
+      ? sql`exists (
+          select 1 from ${chapterPoints} cp
+          join ${chapters} ch on ch.id = cp.chapter_id
+          join ${stories} s on s.id = ch.story_id
+          where cp.point_id = ${outer("points", "id")} and s.id = ${opts.storyId}
+            ${opts.audience === "public" ? sql`and s.status = 'published'` : sql``})`
+      : undefined,
+  )
+}
+
+/** `points.location` inside [west, south, east, north], split in two across the antimeridian. */
+function inBox([west, south, east, north]: [number, number, number, number]): SQL {
+  const box = (w: number, e: number) => sql`${points.location} && ST_MakeEnvelope(${w}, ${south}, ${e}, ${north}, 4326)`
+  return west <= east ? box(west, east) : sql`(${box(west, 180)} or ${box(-180, east)})`
+}
 
 async function getPointRow(db: Db, id: string, forUpdate = false) {
   const q = db.select().from(points).where(eq(points.id, id))
@@ -231,14 +277,18 @@ export function createDrizzleStore(db: Db): DataStore {
           top: topIds.flatMap((id) => byId.get(id) ?? []),
         }
       },
+      async tags() {
+        const tag = sql<string>`t.tag`
+        const rows = await db
+          .select({ tag, count: count() })
+          .from(sql`${points}, unnest(${points.tags}) as t(tag)`)
+          .groupBy(tag)
+          .orderBy(desc(count()), asc(tag))
+        return rows
+      },
       async page(opts) {
         const { limit, offset } = pageBounds(opts)
-        const q = opts.q?.trim()
-        const where = and(
-          q ? sql`${points.searchText} like ${likePattern(q)}` : undefined,
-          opts.source ? eq(points.source, opts.source) : undefined,
-          opts.createdBy ? eq(points.createdBy, opts.createdBy) : undefined,
-        )
+        const where = pointFilters(opts)
         // Two queries: a window count would make Postgres read every match before the limit.
         // `nulls last` matches points_updated_at_idx, so the first pages read it in order.
         const [rows, [{ total }]] = await Promise.all([
@@ -343,6 +393,14 @@ export function createDrizzleStore(db: Db): DataStore {
             endsAt: toLocalDateTime(r.endsAt),
           }),
         )
+      },
+      async list({ audience }) {
+        return db
+          .select({ id: stories.id, title: stories.title, status: stories.status, collectionTitle: collections.title })
+          .from(stories)
+          .innerJoin(collections, eq(collections.id, stories.collectionId))
+          .where(visibleStories(audience))
+          .orderBy(asc(collections.title), asc(stories.title), asc(stories.id))
       },
       async get(id) {
         const [row] = await db.select().from(stories).where(eq(stories.id, id))

@@ -35,6 +35,13 @@ export const mediaKindSchema = z.enum(mediaKinds)
 export type MediaKind = z.infer<typeof mediaKindSchema>
 
 /**
+ * What a point is, for filtering: it has a file of that kind (a point with photos and a video is
+ * both), or `note` for a point without files. Points have no type of their own (see lib/points/media.ts).
+ */
+export const pointTypes = [...mediaKinds, "note"] as const
+export type PointType = (typeof pointTypes)[number]
+
+/**
  * A file attached to a point. `source` says where the bytes live:
  * - `external`: a plain URL (works today, no storage needed)
  * - `storage`: an object in our bucket (S3/MinIO), addressed by `storageKey`;
@@ -270,6 +277,12 @@ export type MapPoint = Pick<Point, "id" | "title" | "location" | "locationPrecis
 
 /** A row of the points table: the point plus how many stories use it. */
 export type PointListRow = Point & { storyCount: number }
+
+/** A tag and how many points have it. */
+export type TagCount = { tag: string; count: number }
+
+/** A story in a picker (e.g. the public list's story filter). */
+export type StoryListItem = Pick<Story, "id" | "title" | "status"> & { collectionTitle: string }
 
 /** One page of the points table. `total` counts every match, not just this page. */
 export type PointPage = { rows: PointListRow[]; total: number }

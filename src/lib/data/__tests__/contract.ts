@@ -398,10 +398,107 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         expect(counts).toEqual({ [points[0].id]: 2, [points[1].id]: 0, [loose.id]: 0 })
       })
 
+      it("filters by tags, needing all of them", async () => {
+        const both = await store.points.create(pointInput({ title: "both", tags: ["march", "bridge"] }))
+        const march = await store.points.create(pointInput({ title: "march", tags: ["march"] }))
+        await store.points.create(pointInput({ title: "none" }))
+        const ids = async (tags: string[]) =>
+          (await store.points.page({ ...PUBLIC, tags })).rows.map((r) => r.id).sort()
+        expect(await ids(["march"])).toEqual([both.id, march.id].sort())
+        expect(await ids(["march", "bridge"])).toEqual([both.id])
+        expect(await ids(["March"])).toEqual([]) // exact, like the tag chips
+        expect(await ids(["it's"])).toEqual([])
+        expect((await store.points.page({ ...PUBLIC, tags: [] })).total).toBe(3)
+      })
+
+      it("filters by the day captured, inclusive, leaving out points without a time", async () => {
+        const at = async (capturedAt: string | null) => (await store.points.create(pointInput({ capturedAt }))).id
+        const early = await at("2026-03-13T23:59")
+        const start = await at("2026-03-14T00:00")
+        const end = await at("2026-03-15T23:59:59")
+        await at("2026-03-16T00:00")
+        await at(null)
+        const ids = async (capturedFrom?: string, capturedTo?: string) =>
+          (await store.points.page({ ...PUBLIC, capturedFrom, capturedTo })).rows.map((r) => r.id).sort()
+        expect(await ids("2026-03-14", "2026-03-15")).toEqual([start, end].sort())
+        expect(await ids(undefined, "2026-03-14")).toEqual([early, start].sort())
+        expect((await ids("2026-03-14")).length).toBe(3)
+        expect((await store.points.page(PUBLIC)).total).toBe(5)
+        await expect(store.points.page({ ...PUBLIC, capturedFrom: "14/03/2026" })).rejects.toThrow(/YYYY-MM-DD/)
+      })
+
+      it("filters by type: has a file of that kind, or no files for notes", async () => {
+        const file = (kind: "image" | "video" | "audio" | "document", n: number) => ({
+          id: `med_${kind.slice(0, 3)}${n}00000000`.slice(0, 16),
+          kind,
+          source: "external" as const,
+          url: `https://x.test/${kind}${n}`,
+        })
+        const photo = await store.points.create(pointInput({ media: [file("image", 1)] }))
+        const mixed = await store.points.create(pointInput({ media: [file("audio", 1), file("video", 1)] }))
+        const doc = await store.points.create(pointInput({ media: [file("document", 1)] }))
+        const note = await store.points.create(pointInput())
+        const ids = async (type: "image" | "video" | "audio" | "document" | "note") =>
+          (await store.points.page({ ...PUBLIC, type })).rows.map((r) => r.id).sort()
+        expect(await ids("image")).toEqual([photo.id])
+        expect(await ids("video")).toEqual([mixed.id])
+        expect(await ids("audio")).toEqual([mixed.id])
+        expect(await ids("document")).toEqual([doc.id])
+        expect(await ids("note")).toEqual([note.id])
+      })
+
+      it("filters by a map box, also across the antimeridian", async () => {
+        const nyc = await store.points.create(pointInput({ location: [-73.99, 40.7] }))
+        const fiji = await store.points.create(pointInput({ location: [179.5, -17] }))
+        const samoa = await store.points.create(pointInput({ location: [-172, -13.8] }))
+        const ids = async (bbox: [number, number, number, number]) =>
+          (await store.points.page({ ...PUBLIC, bbox })).rows.map((r) => r.id).sort()
+        expect(await ids([-74.1, 40.6, -73.9, 40.8])).toEqual([nyc.id])
+        expect(await ids([170, -20, -170, -10])).toEqual([fiji.id, samoa.id].sort())
+        expect(await ids([0, 0, 10, 10])).toEqual([])
+      })
+
+      it("filters by story, and only by stories the audience may see", async () => {
+        const { collection, story: draft, points } = await storyWithPoints(2)
+        const published = await store.stories.create({ collectionId: collection.id, title: "Out", status: "published" })
+        await store.stories.saveChapters(published.id, [
+          { id: "ch_pub000000000", title: "A", points: [{ pointId: points[1].id }] },
+          { id: "ch_pub100000000", title: "B", points: [{ pointId: points[1].id }] },
+        ])
+        await store.points.create(pointInput({ title: "Loose" }))
+        const ids = async (storyId: string, opts: typeof STAFF | typeof PUBLIC) =>
+          (await store.points.page({ ...opts, storyId })).rows.map((r) => r.id).sort()
+        expect(await ids(draft.id, STAFF)).toEqual([points[0].id, points[1].id].sort())
+        expect(await ids(draft.id, PUBLIC)).toEqual([])
+        expect(await ids(published.id, PUBLIC)).toEqual([points[1].id]) // once, though in two chapters
+        expect((await store.points.page({ ...PUBLIC, storyId: published.id })).total).toBe(1)
+      })
+
+      it("combines filters", async () => {
+        await store.points.create(pointInput({ title: "Bridge", tags: ["march"], capturedAt: "2026-03-14T10:00" }))
+        await store.points.create(pointInput({ title: "Bridge", tags: ["march"] }))
+        await store.points.create(pointInput({ title: "Park", tags: ["march"], capturedAt: "2026-03-14T10:00" }))
+        const res = await store.points.page({ ...PUBLIC, q: "bridge", tags: ["march"], capturedFrom: "2026-03-01" })
+        expect(res.total).toBe(1)
+      })
+
       it("treats bad paging input as the first page of the default size", async () => {
         await store.points.create(pointInput())
         expect((await store.points.page({ ...STAFF, page: 0, pageSize: 0 })).rows).toHaveLength(1)
         expect((await store.points.page({ ...STAFF, page: Number.NaN, pageSize: -3 })).rows).toHaveLength(1)
+      })
+    })
+
+    describe("tags", () => {
+      it("lists every tag in use, most used first, then A–Z", async () => {
+        await store.points.create(pointInput({ tags: ["march", "bridge"] }))
+        await store.points.create(pointInput({ tags: ["march", "art"] }))
+        await store.points.create(pointInput())
+        expect(await store.points.tags()).toEqual([
+          { tag: "march", count: 2 },
+          { tag: "art", count: 1 },
+          { tag: "bridge", count: 1 },
+        ])
       })
     })
 
@@ -504,6 +601,19 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         })
         expect(list[0]).toMatchObject({ chapterCount: 1, pointCount: 0, startsAt: null, endsAt: null })
         expect(await store.stories.listByCollection("col_missing")).toEqual([])
+      })
+
+      it("lists stories by collection and title, published only for the public", async () => {
+        const a = await store.collections.create({ title: "A collection" })
+        const b = await store.collections.create({ title: "B collection" })
+        const late = await store.stories.create({ collectionId: a.id, title: "Zebra", status: "published" })
+        const early = await store.stories.create({ collectionId: b.id, title: "Apple", status: "published" })
+        const draft = await store.stories.create({ collectionId: a.id, title: "Draft" })
+        expect((await store.stories.list(STAFF)).map((s) => s.id)).toEqual([draft.id, late.id, early.id])
+        expect(await store.stories.list(PUBLIC)).toEqual([
+          { id: late.id, title: "Zebra", status: "published", collectionTitle: "A collection" },
+          { id: early.id, title: "Apple", status: "published", collectionTitle: "B collection" },
+        ])
       })
 
       it("deletes a story and its chapters", async () => {
