@@ -20,6 +20,10 @@ export type StoreHarness = {
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
+/** Reads as a signed-in staff member (sees drafts). */
+const STAFF = { audience: "staff" } as const
+const PUBLIC = { audience: "public" } as const
+
 const pointInput = (overrides: Partial<PointInput> = {}): PointInput => ({
   title: "A point",
   location: [-73.99, 40.7],
@@ -121,7 +125,7 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
 
       it("returns null for a missing point", async () => {
         expect(await store.points.get("pt_missing")).toBeNull()
-        expect(await store.points.detail("pt_missing")).toBeNull()
+        expect(await store.points.detail("pt_missing", STAFF)).toBeNull()
       })
 
       it("rejects invalid input", async () => {
@@ -176,7 +180,7 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         const { story, points } = await storyWithPoints(2)
         await store.points.delete(points[0].id)
         expect(await store.points.get(points[0].id)).toBeNull()
-        const detail = await store.stories.getDetail(story.id)
+        const detail = await store.stories.getDetail(story.id, STAFF)
         expect(detail!.chapters[0].points.map((cp) => cp.pointId)).toEqual([points[1].id])
       })
     })
@@ -198,7 +202,7 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
             ],
           }),
         )
-        const rows = await store.points.mapList()
+        const rows = await store.points.mapList(STAFF)
         expect(rows).toHaveLength(2)
         const byId = Object.fromEntries(rows.map((r) => [r.id, r]))
         expect(byId[points[0].id]).toEqual({
@@ -229,7 +233,7 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
             points: [{ pointId: points[0].id }, { pointId: second.id }],
           },
         ])
-        const detail = await store.points.detail(second.id)
+        const detail = await store.points.detail(second.id, STAFF)
         expect(detail!.point.id).toBe(second.id)
         expect(detail!.usage).toEqual([
           {
@@ -243,8 +247,62 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
             chapterTitle: "Two",
           },
         ])
-        expect((await store.points.detail(points[0].id))!.usage.map((u) => u.chapterIndex).sort()).toEqual([0, 1])
-        expect((await store.points.detail(points[1].id))!.usage).toEqual([])
+        expect((await store.points.detail(points[0].id, STAFF))!.usage.map((u) => u.chapterIndex).sort()).toEqual([0, 1])
+        expect((await store.points.detail(points[1].id, STAFF))!.usage).toEqual([])
+      })
+    })
+
+    /* ───────────── visibility ───────────── */
+
+    describe("public reads", () => {
+      /** One point in a draft story and in a published one, one point only in the draft. */
+      async function draftAndPublished() {
+        const { collection, story: draft, points } = await storyWithPoints(2)
+        const published = await store.stories.create({ collectionId: collection.id, title: "Out", status: "published" })
+        await store.stories.saveChapters(published.id, [
+          { id: "ch_pub000000000", title: "Published", points: [{ pointId: points[0].id }] },
+        ])
+        return { draft, published, shared: points[0], draftOnly: points[1] }
+      }
+
+      it("don't load draft stories", async () => {
+        const { draft, published } = await draftAndPublished()
+        expect(await store.stories.getDetail(draft.id, PUBLIC)).toBeNull()
+        expect((await store.stories.getDetail(draft.id, STAFF))?.id).toBe(draft.id)
+        expect(await store.stories.getDetail(published.id, PUBLIC)).toEqual(
+          await store.stories.getDetail(published.id, STAFF),
+        )
+      })
+
+      it("only list published stories where a point is used", async () => {
+        const { draft, published, shared, draftOnly } = await draftAndPublished()
+        const storyIds = async (id: string, opts: typeof STAFF | typeof PUBLIC) =>
+          (await store.points.detail(id, opts))!.usage.map((u) => u.storyId)
+        expect(await storyIds(shared.id, STAFF)).toEqual([draft.id, published.id])
+        expect(await storyIds(shared.id, PUBLIC)).toEqual([published.id])
+        expect(await storyIds(draftOnly.id, PUBLIC)).toEqual([])
+        // The point itself is still there (all points are public until the review queue exists).
+        expect((await store.points.detail(draftOnly.id, PUBLIC))?.point.id).toBe(draftOnly.id)
+      })
+
+      it("only count published stories on the map and in the list", async () => {
+        const { shared, draftOnly } = await draftAndPublished()
+        const inStory = async (opts: typeof STAFF | typeof PUBLIC) =>
+          Object.fromEntries((await store.points.mapList(opts)).map((p) => [p.id, p.inStory]))
+        expect(await inStory(STAFF)).toEqual({ [shared.id]: true, [draftOnly.id]: true })
+        expect(await inStory(PUBLIC)).toEqual({ [shared.id]: true, [draftOnly.id]: false })
+
+        const counts = async (opts: typeof STAFF | typeof PUBLIC) =>
+          Object.fromEntries((await store.points.page(opts)).rows.map((p) => [p.id, p.storyCount]))
+        expect(await counts(STAFF)).toEqual({ [shared.id]: 2, [draftOnly.id]: 1 })
+        expect(await counts(PUBLIC)).toEqual({ [shared.id]: 1, [draftOnly.id]: 0 })
+      })
+
+      it("stop showing a story once it's unpublished", async () => {
+        const { published, shared } = await draftAndPublished()
+        await store.stories.update(published.id, { status: "draft" })
+        expect(await store.stories.getDetail(published.id, PUBLIC)).toBeNull()
+        expect((await store.points.detail(shared.id, PUBLIC))!.usage).toEqual([])
       })
     })
 
@@ -302,12 +360,12 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         }
         await store.points.update(made[1].id, { title: "B2" })
         const titles = async (page: number) =>
-          (await store.points.page({ page, pageSize: 2 })).rows.map((p) => p.title)
+          (await store.points.page({ ...STAFF, page, pageSize: 2 })).rows.map((p) => p.title)
         expect(await titles(1)).toEqual(["B2", "E"])
         expect(await titles(2)).toEqual(["D", "C"])
         expect(await titles(3)).toEqual(["A"])
-        expect(await store.points.page({ page: 4, pageSize: 2 })).toEqual({ rows: [], total: 5 })
-        const first = (await store.points.page({ pageSize: 2 })).rows[0]
+        expect(await store.points.page({ ...STAFF, page: 4, pageSize: 2 })).toEqual({ rows: [], total: 5 })
+        const first = (await store.points.page({ ...STAFF, pageSize: 2 })).rows[0]
         expect(first).toEqual({ ...(await store.points.get(made[1].id)), storyCount: 0 })
       })
 
@@ -317,12 +375,12 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         await store.points.create(pointInput({ title: "y", placeName: "Brooklyn Bridge Park" }))
         await store.points.create(pointInput({ title: "z", tags: ["bridges"] }))
         await store.points.create(pointInput({ title: "100% sure" }))
-        const res = await store.points.page({ q: " bridge ", pageSize: 3 })
+        const res = await store.points.page({ ...STAFF, q: " bridge ", pageSize: 3 })
         expect(res.total).toBe(4)
         expect(res.rows).toHaveLength(3)
-        expect((await store.points.page({ q: "%" })).total).toBe(1)
-        expect((await store.points.page({ q: "_" })).total).toBe(0)
-        expect((await store.points.page({ q: "  " })).total).toBe(5)
+        expect((await store.points.page({ ...STAFF, q: "%" })).total).toBe(1)
+        expect((await store.points.page({ ...STAFF, q: "_" })).total).toBe(0)
+        expect((await store.points.page({ ...STAFF, q: "  " })).total).toBe(5)
       })
 
       it("counts the distinct stories each point is in", async () => {
@@ -336,14 +394,14 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
           { id: "ch_thr000000000", title: "Three", points: [{ pointId: points[0].id }] },
         ])
         const loose = await store.points.create(pointInput({ title: "Loose" }))
-        const counts = Object.fromEntries((await store.points.page({})).rows.map((r) => [r.id, r.storyCount]))
+        const counts = Object.fromEntries((await store.points.page(STAFF)).rows.map((r) => [r.id, r.storyCount]))
         expect(counts).toEqual({ [points[0].id]: 2, [points[1].id]: 0, [loose.id]: 0 })
       })
 
       it("treats bad paging input as the first page of the default size", async () => {
         await store.points.create(pointInput())
-        expect((await store.points.page({ page: 0, pageSize: 0 })).rows).toHaveLength(1)
-        expect((await store.points.page({ page: Number.NaN, pageSize: -3 })).rows).toHaveLength(1)
+        expect((await store.points.page({ ...STAFF, page: 0, pageSize: 0 })).rows).toHaveLength(1)
+        expect((await store.points.page({ ...STAFF, page: Number.NaN, pageSize: -3 })).rows).toHaveLength(1)
       })
     })
 
@@ -382,7 +440,7 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         expect(await store.collections.get(collection.id)).toBeNull()
         expect(await store.stories.get(story.id)).toBeNull()
         expect(await store.points.get(points[0].id)).not.toBeNull()
-        expect((await store.points.mapList())[0].inStory).toBe(false)
+        expect((await store.points.mapList(STAFF))[0].inStory).toBe(false)
       })
     })
 
@@ -400,7 +458,7 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         const s = await store.stories.create({ collectionId: c.id, title: "S" })
         expect(s).toMatchObject({ collectionId: c.id, title: "S", summary: "", status: "draft" })
         expect(s.id).toMatch(/^sty_/)
-        const detail = await store.stories.getDetail(s.id)
+        const detail = await store.stories.getDetail(s.id, STAFF)
         expect(detail!.collection).toEqual(c)
         expect(detail!.chapters).toHaveLength(1)
         expect(detail!.chapters[0]).toMatchObject({
@@ -452,8 +510,8 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         const { story, points } = await storyWithPoints(1)
         await store.stories.delete(story.id)
         expect(await store.stories.get(story.id)).toBeNull()
-        expect(await store.stories.getDetail(story.id)).toBeNull()
-        expect((await store.points.detail(points[0].id))!.usage).toEqual([])
+        expect(await store.stories.getDetail(story.id, STAFF)).toBeNull()
+        expect((await store.points.detail(points[0].id, STAFF))!.usage).toEqual([])
         expect(await store.points.get(points[0].id)).not.toBeNull()
       })
     })
@@ -502,7 +560,7 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         ])
         expect(march.points[0].point).toEqual(points[2])
         expect(detail.chapters[1]).toMatchObject({ connection: "timeline", route: [], camera: null })
-        expect(await store.stories.getDetail(story.id)).toEqual(detail)
+        expect(await store.stories.getDetail(story.id, STAFF)).toEqual(detail)
       })
 
       it("clears routes on timeline chapters, drops unknown and duplicate points", async () => {
@@ -560,7 +618,7 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
       const story = await store.stories.create({ collectionId: collection.id, title: "Story" })
       const points = []
       for (let i = 0; i < n; i++) points.push(await store.points.create(pointInput({ title: `P${i}` })))
-      const detail = await store.stories.getDetail(story.id)
+      const detail = await store.stories.getDetail(story.id, STAFF)
       await store.stories.saveChapters(story.id, [
         { id: detail!.chapters[0].id, title: "Chapter 1", points: points.map((p) => ({ pointId: p.id })) },
       ])

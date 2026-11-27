@@ -4,6 +4,7 @@ import { headers } from "next/headers"
 import { after } from "next/server"
 import { cache } from "react"
 import { getDb } from "@/lib/data/drizzle/client"
+import type { Audience } from "@/lib/data/repository"
 import { createAuth } from "./config"
 import { can, isRole, type Permissions, type Role } from "./permissions"
 
@@ -25,6 +26,14 @@ export const getViewer = cache(async (): Promise<Viewer | null> => {
   if (banned || !isRole(role)) return null
   return { id, name, email, role }
 })
+
+/**
+ * Which reads this request gets (see `Audience`): `staff` for a signed-in staff member, `public`
+ * for everyone else, including banned accounts. Request-time, like `getViewer`.
+ */
+export async function getAudience(): Promise<Audience> {
+  return (await getViewer()) ? "staff" : "public"
+}
 
 /** A mutation or read the viewer isn't allowed to do. Server actions turn it into an error message. */
 export class AuthError extends Error {

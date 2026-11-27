@@ -23,7 +23,7 @@ describe("seed.json → Postgres", () => {
 
   it("reads every story back with its chapters in order", async () => {
     for (const s of seed.stories) {
-      const detail = await h.store.stories.getDetail(s.id)
+      const detail = await h.store.stories.getDetail(s.id, { audience: "staff" })
       const chapters = seed.chapters.filter((c) => c.storyId === s.id).sort((a, b) => a.position - b.position)
       expect(detail!.chapters.map((c) => c.id)).toEqual(chapters.map((c) => c.id))
       for (const c of detail!.chapters) {

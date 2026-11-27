@@ -2,13 +2,16 @@ import "server-only"
 
 import { cache } from "react"
 import { connection } from "next/server"
+import { getAudience } from "@/lib/auth/server"
 import { store } from "@/lib/data"
 import type { PointPageOptions } from "@/lib/data/repository"
 
 /*
  * Read helpers for Server Components. `connection()` marks the read as request-time
- * (the JSON file or Postgres must never be baked into a prerender);
- * `cache()` dedupes calls within one request.
+ * (Postgres must never be baked into a prerender); `cache()` dedupes calls within one request.
+ *
+ * Reads that differ by viewer (draft stories) take the audience from the session here, so a page
+ * can't forget it. They read the session cookie, so they're never shared across viewers.
  */
 
 export const getPoints = cache(async () => {
@@ -24,13 +27,13 @@ export const getPoint = cache(async (id: string) => {
 /** Lightweight rows for maps that show many points (see MapPoint). */
 export const getMapPoints = cache(async () => {
   await connection()
-  return store.points.mapList()
+  return store.points.mapList({ audience: await getAudience() })
 })
 
-/** One page of the points table (see `PointRepository.page`). */
-export const getPointPage = cache(async (opts: PointPageOptions) => {
+/** One page of points (see `PointRepository.page`), for the staff table and the public list. */
+export const getPointPage = cache(async (opts: Omit<PointPageOptions, "audience">) => {
   await connection()
-  return store.points.page(opts)
+  return store.points.page({ ...opts, audience: await getAudience() })
 })
 
 export const getCollections = cache(async () => {
@@ -48,7 +51,8 @@ export const getStoriesByCollection = cache(async (collectionId: string) => {
   return store.stories.listByCollection(collectionId)
 })
 
+/** null for a missing story, and for a draft unless the viewer is staff. */
 export const getStoryDetail = cache(async (id: string) => {
   await connection()
-  return store.stories.getDetail(id)
+  return store.stories.getDetail(id, { audience: await getAudience() })
 })

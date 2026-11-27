@@ -22,7 +22,7 @@ import {
 } from "@/lib/domain/schema"
 import { newId } from "@/lib/ids"
 import { normalizePointLocation } from "@/lib/location"
-import { NotFoundError, pageBounds, type DataStore } from "@/lib/data/repository"
+import { NotFoundError, pageBounds, type Audience, type DataStore } from "@/lib/data/repository"
 import {
   fromCollection,
   fromPoint,
@@ -56,14 +56,17 @@ const outer = (table: "points" | "collections" | "stories" | "chapters", column:
 
 /* ───────────── read helpers (shared by reads and by writes inside transactions) ───────────── */
 
+/** The stories `audience` may see, as a condition on `stories` (undefined: all of them). */
+const visibleStories = (audience: Audience) => (audience === "public" ? eq(stories.status, "published") : undefined)
+
 async function getPointRow(db: Db, id: string, forUpdate = false) {
   const q = db.select().from(points).where(eq(points.id, id))
   const [row] = forUpdate ? await q.for("update") : await q
   return row ?? null
 }
 
-/** Stories/chapters that use each point (or only `onlyId`), keyed by point id. */
-async function usageMap(db: Db, onlyId?: string): Promise<Record<string, PointUsage[]>> {
+/** Stories/chapters `audience` may see that use each point (or only `onlyId`), keyed by point id. */
+async function usageMap(db: Db, audience: Audience, onlyId?: string): Promise<Record<string, PointUsage[]>> {
   const rows = await db
     .select({
       pointId: chapterPoints.pointId,
@@ -83,7 +86,7 @@ async function usageMap(db: Db, onlyId?: string): Promise<Record<string, PointUs
     .innerJoin(chapters, eq(chapters.id, chapterPoints.chapterId))
     .innerJoin(stories, eq(stories.id, chapters.storyId))
     .innerJoin(collections, eq(collections.id, stories.collectionId))
-    .where(onlyId ? eq(chapterPoints.pointId, onlyId) : undefined)
+    .where(and(onlyId ? eq(chapterPoints.pointId, onlyId) : undefined, visibleStories(audience)))
     .orderBy(asc(stories.createdAt), asc(stories.id), asc(chapters.position))
 
   const out: Record<string, PointUsage[]> = {}
@@ -91,12 +94,12 @@ async function usageMap(db: Db, onlyId?: string): Promise<Record<string, PointUs
   return out
 }
 
-async function storyDetail(db: Db, storyId: string): Promise<StoryDetail | null> {
+async function storyDetail(db: Db, storyId: string, audience: Audience): Promise<StoryDetail | null> {
   const [row] = await db
     .select({ story: stories, collection: collections })
     .from(stories)
     .innerJoin(collections, eq(collections.id, stories.collectionId))
-    .where(eq(stories.id, storyId))
+    .where(and(eq(stories.id, storyId), visibleStories(audience)))
   if (!row) return null
 
   const chapterRows = await db.select().from(chapters).where(eq(chapters.storyId, storyId)).orderBy(asc(chapters.position))
@@ -175,10 +178,18 @@ export function createDrizzleStore(db: Db): DataStore {
         // chapter_points rows go with it (ON DELETE CASCADE).
         await db.delete(points).where(eq(points.id, id))
       },
-      async mapList() {
+      async mapList({ audience }) {
         // Runs over every point, so both derived fields are computed set-wise: a per-row subquery
         // (unnesting `media`, or an `exists` per point) made this ~4x slower at 100k points.
-        const used = db.selectDistinct({ pointId: chapterPoints.pointId }).from(chapterPoints).as("used")
+        const usedQuery = db.selectDistinct({ pointId: chapterPoints.pointId }).from(chapterPoints)
+        const used = (
+          audience === "staff"
+            ? usedQuery
+            : usedQuery
+                .innerJoin(chapters, eq(chapters.id, chapterPoints.chapterId))
+                .innerJoin(stories, eq(stories.id, chapters.storyId))
+                .where(visibleStories(audience))
+        ).as("used")
         const rows = await db
           .select({
             id: points.id,
@@ -195,10 +206,10 @@ export function createDrizzleStore(db: Db): DataStore {
           .orderBy(asc(points.createdAt), asc(points.id))
         return rows.map((r): MapPoint => ({ ...r, location: [r.location[0], r.location[1]], inStory: !!r.inStory }))
       },
-      async detail(id) {
+      async detail(id, { audience }) {
         const row = await getPointRow(db, id)
         if (!row) return null
-        return { point: toPoint(row), usage: (await usageMap(db, id))[id] ?? [] }
+        return { point: toPoint(row), usage: (await usageMap(db, audience, id))[id] ?? [] }
       },
       async search({ q, near, limit = 5, maxIds = 5000 }) {
         const where = q.trim() ? sql`${points.searchText} like ${likePattern(q)}` : undefined
@@ -246,7 +257,8 @@ export function createDrizzleStore(db: Db): DataStore {
               .select({ pointId: chapterPoints.pointId, n: countDistinct(chapters.storyId) })
               .from(chapterPoints)
               .innerJoin(chapters, eq(chapters.id, chapterPoints.chapterId))
-              .where(inArray(chapterPoints.pointId, ids))
+              .innerJoin(stories, eq(stories.id, chapters.storyId))
+              .where(and(inArray(chapterPoints.pointId, ids), visibleStories(opts.audience)))
               .groupBy(chapterPoints.pointId)
           : []
         const storyCount = new Map(counts.map((c) => [c.pointId, c.n]))
@@ -336,8 +348,8 @@ export function createDrizzleStore(db: Db): DataStore {
         const [row] = await db.select().from(stories).where(eq(stories.id, id))
         return row ? toStory(row) : null
       },
-      async getDetail(id) {
-        return storyDetail(db, id)
+      async getDetail(id, { audience }) {
+        return storyDetail(db, id, audience)
       },
       async create(input) {
         const data = storyInputSchema.parse(input)
@@ -422,7 +434,7 @@ export function createDrizzleStore(db: Db): DataStore {
           }
 
           await tx.update(stories).set({ updatedAt: now() }).where(eq(stories.id, storyId))
-          return (await storyDetail(tx, storyId))!
+          return (await storyDetail(tx, storyId, "staff"))!
         })
       },
     },
