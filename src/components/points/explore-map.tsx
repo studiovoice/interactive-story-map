@@ -1,7 +1,7 @@
 "use client"
 
 import type { Map as MlMap, MapMouseEvent } from "maplibre-gl"
-import { HouseIcon, MapPinPlusIcon } from "lucide-react"
+import { HouseIcon, LayoutGridIcon, MapPinPlusIcon } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { AreaLayer } from "@/components/map/area-layer"
@@ -22,6 +22,7 @@ import { getSettings, useSettings } from "@/lib/settings"
 import { formatCaptured } from "@/lib/time"
 import { cn } from "@/lib/utils"
 import { useCan } from "@/lib/auth/client"
+import { browseHref, type BBox } from "@/lib/points/browse-filters"
 import { PointDetailPanel } from "./point-detail-panel"
 import { PointMedia } from "./point-media"
 import { usePointDetail } from "./use-point-detail"
@@ -40,6 +41,16 @@ function setPointParam(id: string | null) {
   const s = params.toString()
   // The native history API: no navigation, so the page (and every point) isn't fetched again.
   window.history.replaceState(null, "", s ? `?${s}` : window.location.pathname)
+}
+
+/** The visible area as [west, south, east, north] within ±180/±90, or undefined when the whole world shows. */
+function viewBox(map: MlMap): BBox | undefined {
+  const b = map.getBounds()
+  if (b.getEast() - b.getWest() >= 360) return undefined
+  const wrap = (lng: number) => ((((lng + 180) % 360) + 360) % 360) - 180
+  const lat = (v: number) => Math.max(-90, Math.min(90, v))
+  // After wrapping, west > east means the view crosses the antimeridian (the store handles that).
+  return [wrap(b.getWest()), lat(b.getSouth()), wrap(b.getEast()), lat(b.getNorth())]
 }
 
 /** `initialPointId` (from `?point=`) opens that point when the map loads, if it's on the map. */
@@ -234,6 +245,15 @@ export function ExploreMap({ points, initialPointId }: { points: MapPoint[]; ini
           {pointSearch.ids ? `${pointSearch.total} of ${points.length} points` : `${points.length} points`}
           <span className="hidden sm:inline"> · Click one to see its details</span>
         </span>
+        <Button
+          size="xs"
+          variant="outline"
+          className="rounded-full bg-popover/95 shadow-sm backdrop-blur"
+          title="List the points in this part of the map"
+          onClick={() => map && router.push(browseHref({ q: query, tags: [], bbox: viewBox(map) }))}
+        >
+          <LayoutGridIcon /> List these
+        </Button>
       </div>
 
       {/* Bottom-left: legend + drop-a-point */}
