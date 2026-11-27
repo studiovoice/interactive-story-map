@@ -3,7 +3,7 @@
 import type { Map as MlMap, MapMouseEvent } from "maplibre-gl"
 import { HouseIcon, MapPinPlusIcon } from "lucide-react"
 import { useRouter } from "next/navigation"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { AreaLayer } from "@/components/map/area-layer"
 import { useRegisterActiveMap } from "@/components/map/active-map"
 import { MapControl } from "@/components/map/map-control"
@@ -29,7 +29,21 @@ import { usePointDetail } from "./use-point-detail"
 /** Approximate-area circles only mean something once you're zoomed in to street level. */
 const AREA_MIN_ZOOM = 12
 
-export function ExploreMap({ points }: { points: MapPoint[] }) {
+/** How close the map opens on a point given in the URL. */
+const LINKED_POINT_ZOOM = 15
+
+/** Keep `?point=` in the address bar in step with the open point, so it can be shared or reloaded. */
+function setPointParam(id: string | null) {
+  const params = new URLSearchParams(window.location.search)
+  if (id) params.set("point", id)
+  else params.delete("point")
+  const s = params.toString()
+  // The native history API: no navigation, so the page (and every point) isn't fetched again.
+  window.history.replaceState(null, "", s ? `?${s}` : window.location.pathname)
+}
+
+/** `initialPointId` (from `?point=`) opens that point when the map loads, if it's on the map. */
+export function ExploreMap({ points, initialPointId }: { points: MapPoint[]; initialPointId?: string }) {
   const router = useRouter()
   const [map, setMap] = useState<MlMap | null>(null)
   const [query, setQuery] = useState("")
@@ -60,7 +74,10 @@ export function ExploreMap({ points }: { points: MapPoint[] }) {
 
   const coords = useMemo(() => points.map((p) => p.location), [points])
   // Called when the map is created, after the saved settings are readable.
-  const [initialView] = useState(() => () => startView(getSettings(), coords))
+  const [initialView] = useState(() => () => {
+    const linked = initialPointId ? byId.get(initialPointId) : undefined
+    return linked ? { center: linked.location, zoom: LINKED_POINT_ZOOM } : startView(getSettings(), coords)
+  })
   const home = homeView(settings, coords)
 
   // Remember the view for "Where I left off", and let the settings menu use it ("Use current map view").
@@ -71,6 +88,15 @@ export function ExploreMap({ points }: { points: MapPoint[] }) {
     return () => void map.off("moveend", save)
   }, [map])
   useRegisterActiveMap(map)
+
+  // Open the point from the URL once the map is ready (only on first load).
+  const openedLinked = useRef(false)
+  useEffect(() => {
+    if (!map || openedLinked.current) return
+    openedLinked.current = true
+    if (initialPointId && byId.has(initialPointId)) select(initialPointId)
+    else if (initialPointId) setPointParam(null) // not on the map (deleted, or a bad link)
+  })
 
   function select(id: string, keepNearby = false) {
     const point = byId.get(id)
@@ -89,6 +115,7 @@ export function ExploreMap({ points }: { points: MapPoint[] }) {
       )
     }
     setSelectedId(id)
+    setPointParam(id)
     const wide = window.matchMedia("(min-width: 768px)").matches
     map.easeTo({
       center: point.location,
@@ -99,6 +126,7 @@ export function ExploreMap({ points }: { points: MapPoint[] }) {
 
   function close() {
     setSelectedId(null)
+    setPointParam(null)
     map?.easeTo({ padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 400 })
   }
 
