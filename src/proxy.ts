@@ -17,6 +17,7 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Staff pages. The map ("/"), story playback ("/stories/[id]") and /sign-in stay public.
+  // Staff pages. Public: the map ("/"), the points list ("/browse"), story playback
+  // ("/stories/[id]", published stories only) and /sign-in.
   matcher: ["/points/:path*", "/collections/:path*", "/stories/:storyId/edit", "/admin/:path*"],
 }

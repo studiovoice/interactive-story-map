@@ -1,6 +1,6 @@
 "use client"
 
-import { FolderOpenIcon, MapIcon, MapPinIcon } from "lucide-react"
+import { FolderOpenIcon, LayoutGridIcon, MapIcon, MapPinIcon } from "lucide-react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { Button } from "@/components/ui/button"
@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils"
 
 const NAV = [
   { href: "/", label: "Map", icon: MapIcon, match: (p: string) => p === "/" },
+  { href: "/browse", label: "Browse", icon: LayoutGridIcon, match: (p: string) => p.startsWith("/browse") },
   { href: "/points", label: "Points", icon: MapPinIcon, staff: true, match: (p: string) => p.startsWith("/points") },
   {
     href: "/collections",
@@ -30,7 +31,7 @@ function HeaderWithPath() {
 }
 
 function Header({ pathname }: { pathname: string }) {
-  // Points and Collections are staff pages; the public only gets the map (for now).
+  // Points and Collections are staff pages; the public gets the map and the points list (Browse).
   const staff = useViewerRole() !== null
   return (
     <header className="sticky top-0 z-40 flex h-14 shrink-0 items-center gap-2 border-b bg-background/90 px-3 backdrop-blur sm:gap-4 sm:px-4">
