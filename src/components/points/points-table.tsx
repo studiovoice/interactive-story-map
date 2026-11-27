@@ -12,7 +12,7 @@ import {
 } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useEffect, useState, useTransition } from "react"
+import { useState, useTransition } from "react"
 import { ConfirmDelete } from "@/components/confirm-delete"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -35,11 +35,9 @@ import { mediaSummary } from "@/lib/points/media"
 import { addedByLabel } from "@/lib/points/public"
 import { cn } from "@/lib/utils"
 import { PointMedia } from "./point-media"
+import { useUrlQuery } from "./use-url-query"
 
 const fmt = new Intl.NumberFormat("en-US")
-
-/** Wait this long after the last keystroke before filtering on the server. */
-const FILTER_DELAY_MS = 250
 
 /** What the table is filtered by (`?q=`, `?from=`, `?by=`). */
 export type PointFilters = { q: string; from?: PointSource; by?: string }
@@ -86,27 +84,9 @@ export function PointsTable({
   const staffName = new Map(staff.map((m) => [m.id, m.name]))
   const router = useRouter()
   const [pending, startTransition] = useTransition()
-  const [query, setQuery] = useState(q)
-  // The query last sent to the URL, so a slower response doesn't overwrite what's being typed.
-  const [sent, setSent] = useState(q)
-  const [prevQ, setPrevQ] = useState(q)
-  if (q !== prevQ) {
-    // The URL changed (a response arrived, or back/forward): show its query unless it's one we sent.
-    setPrevQ(q)
-    if (q !== sent) {
-      setQuery(q)
-      setSent(q)
-    }
-  }
-
-  useEffect(() => {
-    if (query.trim() === sent.trim()) return
-    const t = setTimeout(() => {
-      setSent(query)
-      startTransition(() => router.replace(pageHref({ ...filters, q: query }, 1), { scroll: false }))
-    }, FILTER_DELAY_MS)
-    return () => clearTimeout(t)
-  }, [query, sent, router, filters])
+  const [query, setQuery] = useUrlQuery(q, (next) =>
+    startTransition(() => router.replace(pageHref({ ...filters, q: next }, 1), { scroll: false })),
+  )
 
   function filterAddedBy(value: string) {
     const next: PointFilters = { q: query }
