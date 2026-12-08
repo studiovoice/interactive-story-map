@@ -57,10 +57,10 @@ export const getStoryDetail = cache(async (id: string) => {
   return store.stories.getDetail(id, { audience: await getAudience() })
 })
 
-/** Tags in use with their counts, for filter menus. */
+/** Tags on points the viewer may see, with their counts, for filter menus. */
 export const getTags = cache(async () => {
   await connection()
-  return store.points.tags()
+  return store.points.tags({ audience: await getAudience() })
 })
 
 /** Stories the viewer may see (published ones for the public), for filter menus. */

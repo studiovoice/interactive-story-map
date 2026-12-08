@@ -3,7 +3,7 @@
  * how it behaves. Takes the db so tests can pass PGlite or a test database;
  * the app gets its db from `./client.ts`.
  */
-import { and, asc, count, countDistinct, desc, eq, inArray, sql, type SQL } from "drizzle-orm"
+import { and, asc, count, countDistinct, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm"
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core"
 import {
   chapterDraftSchema,
@@ -63,8 +63,34 @@ const outer = (table: "points" | "collections" | "stories" | "chapters", column:
 
 /* ───────────── read helpers (shared by reads and by writes inside transactions) ───────────── */
 
+/*
+ * What the public may see (docs/plans/submissions-curation-moderation.md, "Point status"):
+ * - a story when it's published and not held;
+ * - a point when it's accepted, not held, and in at least one such story.
+ * Staff see everything. Every read that differs takes the audience and uses these, so the rule
+ * lives here once.
+ */
+
 /** The stories `audience` may see, as a condition on `stories` (undefined: all of them). */
-const visibleStories = (audience: Audience) => (audience === "public" ? eq(stories.status, "published") : undefined)
+const visibleStories = (audience: Audience) =>
+  audience === "public" ? and(eq(stories.status, "published"), isNull(stories.heldAt)) : undefined
+
+/** A point's own part of the rule (accepted, not held), without the story part. */
+const usablePoint = sql`"points"."status" = 'accepted' and "points"."held_at" is null`
+
+/**
+ * The points `audience` may see, as a condition on `points` (undefined: all of them). Columns are
+ * written out in full: Drizzle prints them unqualified in single-table selects, which would bind
+ * to the subquery's tables.
+ */
+const visiblePoints = (audience: Audience) =>
+  audience === "public"
+    ? sql`(${usablePoint} and exists (
+        select 1 from ${chapterPoints} cp
+        join ${chapters} ch on ch.id = cp.chapter_id
+        join ${stories} s on s.id = ch.story_id
+        where cp.point_id = "points"."id" and s.status = 'published' and s.held_at is null))`
+    : undefined
 
 /** Columns for holding (a reason) or releasing (null) a point or story. */
 const holdValues = (reason: string | null) =>
@@ -93,13 +119,14 @@ function pointFilters(opts: PointPageOptions): SQL | undefined {
         ? sql`${points.media} @> ${JSON.stringify([{ kind: opts.type }])}::jsonb`
         : undefined,
     opts.bbox ? inBox(opts.bbox) : undefined,
+    visiblePoints(opts.audience),
     opts.storyId
       ? sql`exists (
           select 1 from ${chapterPoints} cp
           join ${chapters} ch on ch.id = cp.chapter_id
           join ${stories} s on s.id = ch.story_id
           where cp.point_id = ${outer("points", "id")} and s.id = ${opts.storyId}
-            ${opts.audience === "public" ? sql`and s.status = 'published'` : sql``})`
+            ${opts.audience === "public" ? sql`and s.status = 'published' and s.held_at is null` : sql``})`
       : undefined,
   )
 }
@@ -160,9 +187,14 @@ async function storyDetail(db: Db, storyId: string, audience: Audience): Promise
         .from(chapterPoints)
         .innerJoin(points, eq(points.id, chapterPoints.pointId))
         .where(
-          inArray(
-            chapterPoints.chapterId,
-            chapterRows.map((c) => c.id),
+          and(
+            inArray(
+              chapterPoints.chapterId,
+              chapterRows.map((c) => c.id),
+            ),
+            // The story is visible, so only the point's own part of the rule is left: playback skips
+            // points that were rejected or are held, while the story stays up.
+            audience === "public" ? usablePoint : undefined,
           ),
         )
         .orderBy(asc(chapterPoints.position))
@@ -273,16 +305,22 @@ export function createDrizzleStore(db: Db): DataStore {
           })
           .from(points)
           .leftJoin(used, eq(used.pointId, points.id))
+          // The public rule through the join above (`used` only has visible stories), not `visiblePoints`'
+          // per-row `exists`: same result, and this read runs over every point.
+          .where(audience === "public" ? sql`${used.pointId} is not null and ${usablePoint}` : undefined)
           .orderBy(asc(points.createdAt), asc(points.id))
         return rows.map((r): MapPoint => ({ ...r, location: [r.location[0], r.location[1]], inStory: !!r.inStory }))
       },
       async detail(id, { audience }) {
-        const row = await getPointRow(db, id)
+        const [row] = await db
+          .select()
+          .from(points)
+          .where(and(eq(points.id, id), visiblePoints(audience)))
         if (!row) return null
         return { point: toPoint(row), usage: (await usageMap(db, audience, id))[id] ?? [] }
       },
-      async search({ q, near, limit = 5, maxIds = 5000 }) {
-        const where = q.trim() ? sql`${points.searchText} like ${likePattern(q)}` : undefined
+      async search({ q, near, limit = 5, maxIds = 5000, audience }) {
+        const where = and(q.trim() ? sql`${points.searchText} like ${likePattern(q)}` : undefined, visiblePoints(audience))
         const order = near
           ? [sql`${points.location}::geography <-> ${point4326(near)}::geography`, asc(points.id)]
           : [asc(points.createdAt), asc(points.id)]
@@ -301,11 +339,12 @@ export function createDrizzleStore(db: Db): DataStore {
           top: topIds.flatMap((id) => byId.get(id) ?? []),
         }
       },
-      async tags() {
+      async tags({ audience }) {
         const tag = sql<string>`t.tag`
         const rows = await db
           .select({ tag, count: count() })
           .from(sql`${points}, unnest(${points.tags}) as t(tag)`)
+          .where(visiblePoints(audience))
           .groupBy(tag)
           .orderBy(desc(count()), asc(tag))
         return rows

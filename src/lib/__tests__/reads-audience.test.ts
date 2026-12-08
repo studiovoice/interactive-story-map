@@ -18,8 +18,13 @@ const store = vi.hoisted(() => ({
       point: { id: "pt_1", source: "staff", createdBy: null },
       usage: [],
     })),
+    search: vi.fn<(opts: ReadOptions) => Promise<unknown>>(async () => ({ ids: [], total: 0, top: [] })),
+    tags: vi.fn<(opts: ReadOptions) => Promise<never[]>>(async () => []),
   },
-  stories: { getDetail: vi.fn<(id: string, opts: ReadOptions) => Promise<null>>(async () => null) },
+  stories: {
+    getDetail: vi.fn<(id: string, opts: ReadOptions) => Promise<null>>(async () => null),
+    list: vi.fn<(opts: ReadOptions) => Promise<never[]>>(async () => []),
+  },
 }))
 
 vi.mock("@/lib/auth/config", () => ({ createAuth: () => ({ api: { getSession: async () => session.current } }) }))
@@ -31,6 +36,7 @@ vi.mock("next/server", () => ({ connection: async () => {}, after: () => {} }))
 
 const queries = await import("@/lib/queries")
 const pointRoute = await import("@/app/api/points/[pointId]/route")
+const searchRoute = await import("@/app/api/points/search/route")
 
 function signInAs(role: Role | null, extra: Record<string, unknown> = {}) {
   session.current = role
@@ -38,19 +44,32 @@ function signInAs(role: Role | null, extra: Record<string, unknown> = {}) {
     : null
 }
 
-/** The audience each read asked the store for. */
+/** The audience each read asked the store for, by read. */
 async function audiences() {
   await queries.getMapPoints()
   await queries.getPointPage({ q: "x" })
   await queries.getStoryDetail("sty_1")
+  await queries.getTags()
+  await queries.getStoryList()
   await pointRoute.GET({} as never, { params: Promise.resolve({ pointId: "pt_1" }) } as never)
-  return [
-    store.points.mapList.mock.lastCall?.[0],
-    store.points.page.mock.lastCall?.[0],
-    store.stories.getDetail.mock.lastCall?.[1],
-    store.points.detail.mock.lastCall?.[1],
-  ].map((opts) => opts?.audience)
+  await searchRoute.GET({ nextUrl: new URL("http://x/api/points/search?q=bridge") } as never)
+  const asked = {
+    mapList: store.points.mapList.mock.lastCall?.[0],
+    page: store.points.page.mock.lastCall?.[0],
+    storyDetail: store.stories.getDetail.mock.lastCall?.[1],
+    tags: store.points.tags.mock.lastCall?.[0],
+    storyList: store.stories.list.mock.lastCall?.[0],
+    pointRoute: store.points.detail.mock.lastCall?.[1],
+    searchRoute: store.points.search.mock.lastCall?.[0],
+  }
+  return Object.fromEntries(Object.entries(asked).map(([read, opts]) => [read, opts?.audience]))
 }
+
+/** Every read asked for `audience`. */
+const every = (audience: string) =>
+  Object.fromEntries(
+    ["mapList", "page", "storyDetail", "tags", "storyList", "pointRoute", "searchRoute"].map((r) => [r, audience]),
+  )
 
 describe("reads by audience", () => {
   beforeEach(() => {
@@ -59,21 +78,21 @@ describe("reads by audience", () => {
   })
 
   it("read as the public when signed out", async () => {
-    expect(await audiences()).toEqual(["public", "public", "public", "public"])
+    expect(await audiences()).toEqual(every("public"))
   })
 
   it("read as staff for curators and admins", async () => {
     for (const role of ["curator", "admin"] as const) {
       signInAs(role)
-      expect(await audiences()).toEqual(["staff", "staff", "staff", "staff"])
+      expect(await audiences()).toEqual(every("staff"))
     }
   })
 
   it("read as the public for banned accounts and unknown roles", async () => {
     signInAs("admin", { banned: true })
-    expect(await audiences()).toEqual(["public", "public", "public", "public"])
+    expect(await audiences()).toEqual(every("public"))
     signInAs("visitor" as Role)
-    expect(await audiences()).toEqual(["public", "public", "public", "public"])
+    expect(await audiences()).toEqual(every("public"))
   })
 
   it("keep the caller from choosing the audience", async () => {

@@ -28,8 +28,9 @@ import type {
 } from "@/lib/domain/schema"
 
 /**
- * Who a read is for. `public` (signed-out visitors) only sees published stories: draft stories
- * don't load, don't count and aren't listed where a point is used. `staff` sees everything.
+ * Who a read is for. `public` (signed-out visitors) only sees published stories that aren't held,
+ * and only points that are accepted, not held and in at least one of those stories: anything else
+ * doesn't load, doesn't count and isn't listed. `staff` sees everything.
  * Required on every read that differs, so a new caller has to decide (no open default).
  */
 export type Audience = "public" | "staff"
@@ -59,10 +60,10 @@ export interface PointRepository {
   mapList(opts: ReadOptions): Promise<MapPoint[]>
   /** One point plus the stories that use it (only those the audience may see), for the details panel. */
   detail(id: string, opts: ReadOptions): Promise<PointDetail | null>
-  /** Text search over title, description, place name and tags. */
+  /** Text search over title, description, place name and tags, among points the audience may see. */
   search(opts: PointSearchOptions): Promise<PointSearchResult>
-  /** Every tag in use, most used first (then A–Z). */
-  tags(): Promise<TagCount[]>
+  /** Every tag on points the audience may see, most used first (then A–Z). */
+  tags(opts: ReadOptions): Promise<TagCount[]>
   /**
    * One page of points, most recently updated first, for the points table and the public list.
    * `q` matches like `search`; every filter given must match. A page past the end has no rows (but still the total). `storyCount` only counts
@@ -108,7 +109,7 @@ export function pageBounds({ page = 1, pageSize = DEFAULT_PAGE_SIZE }: Pick<Poin
   return { limit: size, offset: (n - 1) * size }
 }
 
-export type PointSearchOptions = {
+export type PointSearchOptions = ReadOptions & {
   q: string
   /** Rank `top` by distance from here (usually the map center). */
   near?: LngLat

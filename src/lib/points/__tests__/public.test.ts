@@ -69,7 +69,10 @@ describe("public point helpers", () => {
 })
 
 const viewer = vi.hoisted(() => ({ current: null as null | { id: string; role: string } }))
-vi.mock("@/lib/auth/server", () => ({ getViewer: async () => viewer.current }))
+vi.mock("@/lib/auth/server", () => ({
+  getViewer: async () => viewer.current,
+  getAudience: async () => (viewer.current ? "staff" : "public"),
+}))
 vi.mock("@/lib/auth/staff", () => ({ listStaff: async () => [{ id: "usr_secret", name: "Cora Curator" }] }))
 vi.mock("next/server", () => ({ connection: async () => {} }))
 vi.mock("@/lib/data", () => ({

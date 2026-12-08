@@ -287,54 +287,131 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
     /* ───────────── visibility ───────────── */
 
     describe("public reads", () => {
-      /** One point in a draft story and in a published one, one point only in the draft. */
-      async function draftAndPublished() {
+      /**
+       * Every case of the rule (only accepted, unheld points in a published, unheld story are public):
+       * - `shared`: in the draft and the published story → public
+       * - `draftOnly`: only in the draft → hidden
+       * - `loose`: in no story → hidden
+       * - `rejected`, `held`, `submitted`: in the published story, but not usable → hidden
+       * - `inHeldStory`: only in a published story that's held → hidden
+       */
+      async function world() {
         const { collection, story: draft, points } = await storyWithPoints(2)
+        const [shared, draftOnly] = points
+        const make = async (title: string, tags: string[] = []) => store.points.create(pointInput({ title, tags }))
+        const loose = await make("Loose", ["loose-tag"])
+        const rejected = await make("Rejected", ["rejected-tag"])
+        const held = await make("Held", ["held-tag"])
+        const submitted = await store.points.create(pointInput({ title: "Submitted" }), { source: "public", createdBy: null })
+        const inHeldStory = await make("In held story", ["held-story-tag"])
+        await store.points.update(shared.id, { tags: ["public-tag"] })
+        await store.points.setStatus(rejected.id, "rejected")
+        await store.points.setHold(held.id, "Reported")
+
         const published = await store.stories.create({ collectionId: collection.id, title: "Out", status: "published" })
         await store.stories.saveChapters(published.id, [
-          { id: "ch_pub000000000", title: "Published", points: [{ pointId: points[0].id }] },
+          {
+            id: "ch_pub000000000",
+            title: "Published",
+            points: [shared, rejected, held, submitted].map((p) => ({ pointId: p.id })),
+          },
         ])
-        return { draft, published, shared: points[0], draftOnly: points[1] }
+        const heldStory = await store.stories.create({ collectionId: collection.id, title: "Held", status: "published" })
+        await store.stories.saveChapters(heldStory.id, [
+          { id: "ch_held00000000", title: "Held", points: [{ pointId: inHeldStory.id }] },
+        ])
+        await store.stories.setHold(heldStory.id, "Reported")
+        const all = { shared, draftOnly, loose, rejected, held, submitted, inHeldStory }
+        return { draft, published, heldStory, ...all, allIds: Object.values(all).map((p) => p.id).sort() }
       }
+      type Opts = typeof STAFF | typeof PUBLIC
+      const sorted = (ids: string[]) => [...ids].sort()
 
-      it("don't load draft stories", async () => {
-        const { draft, published } = await draftAndPublished()
-        expect(await store.stories.getDetail(draft.id, PUBLIC)).toBeNull()
-        expect((await store.stories.getDetail(draft.id, STAFF))?.id).toBe(draft.id)
-        expect(await store.stories.getDetail(published.id, PUBLIC)).toEqual(
-          await store.stories.getDetail(published.id, STAFF),
+      it("only show accepted, unheld points in a published, unheld story", async () => {
+        const w = await world()
+        const reads: Record<string, (o: Opts) => Promise<string[]>> = {
+          mapList: async (o) => (await store.points.mapList(o)).map((p) => p.id),
+          page: async (o) => (await store.points.page(o)).rows.map((p) => p.id),
+          search: async (o) => (await store.points.search({ ...o, q: "" })).ids,
+        }
+        for (const [name, read] of Object.entries(reads)) {
+          expect(sorted(await read(PUBLIC)), name).toEqual([w.shared.id])
+          expect(sorted(await read(STAFF)), name).toEqual(w.allIds)
+        }
+        expect((await store.points.page(PUBLIC)).total).toBe(1)
+        expect((await store.points.search({ ...PUBLIC, q: "" })).total).toBe(1)
+        for (const p of [w.draftOnly, w.loose, w.rejected, w.held, w.submitted, w.inHeldStory]) {
+          expect(await store.points.detail(p.id, PUBLIC), p.title).toBeNull()
+          expect((await store.points.detail(p.id, STAFF))?.point.id, p.title).toBe(p.id)
+        }
+        expect((await store.points.detail(w.shared.id, PUBLIC))?.point.id).toBe(w.shared.id)
+      })
+
+      it("only list tags of public points", async () => {
+        await world()
+        expect((await store.points.tags(PUBLIC)).map((t) => t.tag)).toEqual(["public-tag"])
+        expect((await store.points.tags(STAFF)).map((t) => t.tag)).toEqual(
+          ["held-story-tag", "held-tag", "loose-tag", "public-tag", "rejected-tag"],
         )
       })
 
-      it("only list published stories where a point is used", async () => {
-        const { draft, published, shared, draftOnly } = await draftAndPublished()
-        const storyIds = async (id: string, opts: typeof STAFF | typeof PUBLIC) =>
-          (await store.points.detail(id, opts))!.usage.map((u) => u.storyId)
-        expect(await storyIds(shared.id, STAFF)).toEqual([draft.id, published.id])
-        expect(await storyIds(shared.id, PUBLIC)).toEqual([published.id])
-        expect(await storyIds(draftOnly.id, PUBLIC)).toEqual([])
-        // The point itself is still there (all points are public until the review queue exists).
-        expect((await store.points.detail(draftOnly.id, PUBLIC))?.point.id).toBe(draftOnly.id)
+      it("only load published, unheld stories, and play only their usable points", async () => {
+        const w = await world()
+        expect(await store.stories.getDetail(w.draft.id, PUBLIC)).toBeNull()
+        expect(await store.stories.getDetail(w.heldStory.id, PUBLIC)).toBeNull()
+        const pointIds = async (o: Opts) =>
+          (await store.stories.getDetail(w.published.id, o))!.chapters.flatMap((c) => c.points.map((p) => p.pointId))
+        expect(await pointIds(PUBLIC)).toEqual([w.shared.id])
+        expect(await pointIds(STAFF)).toEqual([w.shared.id, w.rejected.id, w.held.id, w.submitted.id])
+        expect((await store.stories.list(PUBLIC)).map((s) => s.id)).toEqual([w.published.id])
+        expect((await store.stories.list(STAFF)).map((s) => s.id).sort()).toEqual(
+          sorted([w.draft.id, w.published.id, w.heldStory.id]),
+        )
       })
 
-      it("only count published stories on the map and in the list", async () => {
-        const { shared, draftOnly } = await draftAndPublished()
-        const inStory = async (opts: typeof STAFF | typeof PUBLIC) =>
-          Object.fromEntries((await store.points.mapList(opts)).map((p) => [p.id, p.inStory]))
-        expect(await inStory(STAFF)).toEqual({ [shared.id]: true, [draftOnly.id]: true })
-        expect(await inStory(PUBLIC)).toEqual({ [shared.id]: true, [draftOnly.id]: false })
-
-        const counts = async (opts: typeof STAFF | typeof PUBLIC) =>
-          Object.fromEntries((await store.points.page(opts)).rows.map((p) => [p.id, p.storyCount]))
-        expect(await counts(STAFF)).toEqual({ [shared.id]: 2, [draftOnly.id]: 1 })
-        expect(await counts(PUBLIC)).toEqual({ [shared.id]: 1, [draftOnly.id]: 0 })
+      it("only list and count visible stories where a point is used", async () => {
+        const w = await world()
+        const storyIds = async (id: string, o: Opts) => (await store.points.detail(id, o))!.usage.map((u) => u.storyId)
+        expect(await storyIds(w.shared.id, STAFF)).toEqual([w.draft.id, w.published.id])
+        expect(await storyIds(w.shared.id, PUBLIC)).toEqual([w.published.id])
+        expect((await store.points.page(PUBLIC)).rows[0].storyCount).toBe(1)
+        expect((await store.points.mapList(PUBLIC))[0].inStory).toBe(true)
+        const staffCounts = Object.fromEntries((await store.points.page(STAFF)).rows.map((p) => [p.id, p.storyCount]))
+        expect(staffCounts).toMatchObject({ [w.shared.id]: 2, [w.draftOnly.id]: 1, [w.loose.id]: 0, [w.inHeldStory.id]: 1 })
+        const staffInStory = Object.fromEntries((await store.points.mapList(STAFF)).map((p) => [p.id, p.inStory]))
+        expect(staffInStory).toMatchObject({ [w.loose.id]: false, [w.inHeldStory.id]: true })
       })
 
-      it("stop showing a story once it's unpublished", async () => {
-        const { published, shared } = await draftAndPublished()
-        await store.stories.update(published.id, { status: "draft" })
-        expect(await store.stories.getDetail(published.id, PUBLIC)).toBeNull()
-        expect((await store.points.detail(shared.id, PUBLIC))!.usage).toEqual([])
+      it("follow publishing, holds and status changes", async () => {
+        const w = await world()
+        const publicIds = async () => sorted((await store.points.mapList(PUBLIC)).map((p) => p.id))
+
+        // Releasing the held story and the held point makes them public again.
+        await store.stories.setHold(w.heldStory.id, null)
+        await store.points.setHold(w.held.id, null)
+        expect(await publicIds()).toEqual(sorted([w.shared.id, w.held.id, w.inHeldStory.id]))
+
+        // Accepting the submitted point publishes it, since it's already in a published story.
+        await store.points.setStatus(w.submitted.id, "accepted")
+        expect(await publicIds()).toContain(w.submitted.id)
+
+        // Unpublishing a story hides its points unless another published story has them.
+        await store.stories.update(w.published.id, { status: "draft" })
+        expect(await publicIds()).toEqual([w.inHeldStory.id])
+        expect(await store.stories.getDetail(w.published.id, PUBLIC)).toBeNull()
+        expect(await store.points.detail(w.shared.id, PUBLIC)).toBeNull()
+
+        // Publishing the draft brings back the shared point.
+        await store.stories.update(w.draft.id, { status: "published" })
+        expect(await publicIds()).toEqual(sorted([w.shared.id, w.draftOnly.id, w.inHeldStory.id]))
+      })
+
+      it("keep the story filter to visible stories", async () => {
+        const w = await world()
+        const ids = async (storyId: string, o: Opts) => (await store.points.page({ ...o, storyId })).rows.map((r) => r.id)
+        expect(await ids(w.published.id, PUBLIC)).toEqual([w.shared.id])
+        expect(await ids(w.heldStory.id, PUBLIC)).toEqual([])
+        expect(await ids(w.heldStory.id, STAFF)).toEqual([w.inHeldStory.id])
       })
     })
 
@@ -347,7 +424,7 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         const c = await store.points.create(pointInput({ title: "y", placeName: "Brooklyn Bridge Park" }))
         const d = await store.points.create(pointInput({ title: "z", tags: ["bridges"] }))
         await store.points.create(pointInput({ title: "Unrelated" }))
-        const res = await store.points.search({ q: "bridge" })
+        const res = await store.points.search({ ...STAFF, q: "bridge" })
         expect(res.total).toBe(4)
         expect(new Set(res.ids)).toEqual(new Set([a.id, b.id, c.id, d.id]))
       })
@@ -355,21 +432,21 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
       it("treats % and _ literally", async () => {
         await store.points.create(pointInput({ title: "100% sure" }))
         await store.points.create(pointInput({ title: "plain" }))
-        expect((await store.points.search({ q: "%" })).total).toBe(1)
-        expect((await store.points.search({ q: "_" })).total).toBe(0)
+        expect((await store.points.search({ ...STAFF, q: "%" })).total).toBe(1)
+        expect((await store.points.search({ ...STAFF, q: "_" })).total).toBe(0)
       })
 
       it("orders by distance from `near` and caps results", async () => {
         const far = await store.points.create(pointInput({ title: "match far", location: [-73.9, 40.8] }))
         const near = await store.points.create(pointInput({ title: "match near", location: [-73.99, 40.7] }))
         const mid = await store.points.create(pointInput({ title: "match mid", location: [-73.95, 40.75] }))
-        const res = await store.points.search({ q: "match", near: [-73.99, 40.701], limit: 2, maxIds: 3 })
+        const res = await store.points.search({ ...STAFF, q: "match", near: [-73.99, 40.701], limit: 2, maxIds: 3 })
         expect(res.total).toBe(3)
         expect(res.ids).toEqual([near.id, mid.id, far.id])
         expect(res.top.map((p) => p.id)).toEqual([near.id, mid.id])
         expect(res.top[0]).toEqual(near)
 
-        const capped = await store.points.search({ q: "match", maxIds: 1 })
+        const capped = await store.points.search({ ...STAFF, q: "match", maxIds: 1 })
         expect(capped.ids).toHaveLength(1)
         expect(capped.total).toBe(3)
       })
@@ -377,7 +454,7 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
       it("matches everything for an empty query", async () => {
         await store.points.create(pointInput())
         await store.points.create(pointInput())
-        expect((await store.points.search({ q: "  " })).total).toBe(2)
+        expect((await store.points.search({ ...STAFF, q: "  " })).total).toBe(2)
       })
     })
 
@@ -435,12 +512,12 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         const march = await store.points.create(pointInput({ title: "march", tags: ["march"] }))
         await store.points.create(pointInput({ title: "none" }))
         const ids = async (tags: string[]) =>
-          (await store.points.page({ ...PUBLIC, tags })).rows.map((r) => r.id).sort()
+          (await store.points.page({ ...STAFF, tags })).rows.map((r) => r.id).sort()
         expect(await ids(["march"])).toEqual([both.id, march.id].sort())
         expect(await ids(["march", "bridge"])).toEqual([both.id])
         expect(await ids(["March"])).toEqual([]) // exact, like the tag chips
         expect(await ids(["it's"])).toEqual([])
-        expect((await store.points.page({ ...PUBLIC, tags: [] })).total).toBe(3)
+        expect((await store.points.page({ ...STAFF, tags: [] })).total).toBe(3)
       })
 
       it("filters by the day captured, inclusive, leaving out points without a time", async () => {
@@ -451,12 +528,12 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         await at("2026-03-16T00:00")
         await at(null)
         const ids = async (capturedFrom?: string, capturedTo?: string) =>
-          (await store.points.page({ ...PUBLIC, capturedFrom, capturedTo })).rows.map((r) => r.id).sort()
+          (await store.points.page({ ...STAFF, capturedFrom, capturedTo })).rows.map((r) => r.id).sort()
         expect(await ids("2026-03-14", "2026-03-15")).toEqual([start, end].sort())
         expect(await ids(undefined, "2026-03-14")).toEqual([early, start].sort())
         expect((await ids("2026-03-14")).length).toBe(3)
-        expect((await store.points.page(PUBLIC)).total).toBe(5)
-        await expect(store.points.page({ ...PUBLIC, capturedFrom: "14/03/2026" })).rejects.toThrow(/YYYY-MM-DD/)
+        expect((await store.points.page(STAFF)).total).toBe(5)
+        await expect(store.points.page({ ...STAFF, capturedFrom: "14/03/2026" })).rejects.toThrow(/YYYY-MM-DD/)
       })
 
       it("filters by type: has a file of that kind, or no files for notes", async () => {
@@ -471,7 +548,7 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         const doc = await store.points.create(pointInput({ media: [file("document", 1)] }))
         const note = await store.points.create(pointInput())
         const ids = async (type: "image" | "video" | "audio" | "document" | "note") =>
-          (await store.points.page({ ...PUBLIC, type })).rows.map((r) => r.id).sort()
+          (await store.points.page({ ...STAFF, type })).rows.map((r) => r.id).sort()
         expect(await ids("image")).toEqual([photo.id])
         expect(await ids("video")).toEqual([mixed.id])
         expect(await ids("audio")).toEqual([mixed.id])
@@ -484,7 +561,7 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         const fiji = await store.points.create(pointInput({ location: [179.5, -17] }))
         const samoa = await store.points.create(pointInput({ location: [-172, -13.8] }))
         const ids = async (bbox: [number, number, number, number]) =>
-          (await store.points.page({ ...PUBLIC, bbox })).rows.map((r) => r.id).sort()
+          (await store.points.page({ ...STAFF, bbox })).rows.map((r) => r.id).sort()
         expect(await ids([-74.1, 40.6, -73.9, 40.8])).toEqual([nyc.id])
         expect(await ids([170, -20, -170, -10])).toEqual([fiji.id, samoa.id].sort())
         expect(await ids([0, 0, 10, 10])).toEqual([])
@@ -510,7 +587,7 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         await store.points.create(pointInput({ title: "Bridge", tags: ["march"], capturedAt: "2026-03-14T10:00" }))
         await store.points.create(pointInput({ title: "Bridge", tags: ["march"] }))
         await store.points.create(pointInput({ title: "Park", tags: ["march"], capturedAt: "2026-03-14T10:00" }))
-        const res = await store.points.page({ ...PUBLIC, q: "bridge", tags: ["march"], capturedFrom: "2026-03-01" })
+        const res = await store.points.page({ ...STAFF, q: "bridge", tags: ["march"], capturedFrom: "2026-03-01" })
         expect(res.total).toBe(1)
       })
 
@@ -526,7 +603,7 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         await store.points.create(pointInput({ tags: ["march", "bridge"] }))
         await store.points.create(pointInput({ tags: ["march", "art"] }))
         await store.points.create(pointInput())
-        expect(await store.points.tags()).toEqual([
+        expect(await store.points.tags(STAFF)).toEqual([
           { tag: "march", count: 2 },
           { tag: "art", count: 1 },
           { tag: "bridge", count: 1 },
