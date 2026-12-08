@@ -9,6 +9,7 @@ import {
   chapterDraftSchema,
   collectionInputSchema,
   pointInputSchema,
+  pointStatusSchema,
   storyInputSchema,
   type ChapterWithPoints,
   type CollectionSummary,
@@ -64,6 +65,10 @@ const outer = (table: "points" | "collections" | "stories" | "chapters", column:
 
 /** The stories `audience` may see, as a condition on `stories` (undefined: all of them). */
 const visibleStories = (audience: Audience) => (audience === "public" ? eq(stories.status, "published") : undefined)
+
+/** Columns for holding (a reason) or releasing (null) a point or story. */
+const holdValues = (reason: string | null) =>
+  reason === null ? { heldAt: null, heldReason: null } : { heldAt: now(), heldReason: reason.trim() || "Held" }
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 
@@ -195,6 +200,10 @@ export function createDrizzleStore(db: Db): DataStore {
         const point: StoredPoint = {
           ...parsed,
           ...normalizePointLocation(parsed),
+          // Public submissions wait for screening; staff points go straight to the pool.
+          status: origin.source === "public" ? "submitted" : "accepted",
+          heldAt: null,
+          heldReason: null,
           source: origin.source,
           createdBy: origin.createdBy,
           id: newId("pt"),
@@ -223,6 +232,21 @@ export function createDrizzleStore(db: Db): DataStore {
       async delete(id) {
         // chapter_points rows go with it (ON DELETE CASCADE).
         await db.delete(points).where(eq(points.id, id))
+      },
+      // Workflow state isn't an edit: neither changes `updatedAt`.
+      async setStatus(id, status) {
+        const [row] = await db
+          .update(points)
+          .set({ status: pointStatusSchema.parse(status) })
+          .where(eq(points.id, id))
+          .returning()
+        if (!row) throw new NotFoundError("Point", id)
+        return toPoint(row)
+      },
+      async setHold(id, reason) {
+        const [row] = await db.update(points).set(holdValues(reason)).where(eq(points.id, id)).returning()
+        if (!row) throw new NotFoundError("Point", id)
+        return toPoint(row)
       },
       async mapList({ audience }) {
         // Runs over every point, so both derived fields are computed set-wise: a per-row subquery
@@ -420,7 +444,7 @@ export function createDrizzleStore(db: Db): DataStore {
           const ts = now().toISOString()
           const [row] = await tx
             .insert(stories)
-            .values(fromStory({ ...data, id: newId("sty"), createdAt: ts, updatedAt: ts }))
+            .values(fromStory({ ...data, id: newId("sty"), heldAt: null, heldReason: null, createdAt: ts, updatedAt: ts }))
             .returning()
           // Every story starts with one empty chapter so the editor has somewhere to put points.
           await tx.insert(chapters).values({
@@ -451,6 +475,11 @@ export function createDrizzleStore(db: Db): DataStore {
       },
       async delete(id) {
         await db.delete(stories).where(eq(stories.id, id))
+      },
+      async setHold(id, reason) {
+        const [row] = await db.update(stories).set(holdValues(reason)).where(eq(stories.id, id)).returning()
+        if (!row) throw new NotFoundError("Story", id)
+        return toStory(row)
       },
       async saveChapters(storyId, drafts) {
         const parsed = drafts.map((d) => chapterDraftSchema.parse(d))

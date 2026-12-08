@@ -19,13 +19,16 @@ const point: Point = {
   tags: ["march"],
   contributor: "J. Ortiz",
   media: [],
+  status: "accepted",
+  heldAt: "2026-03-15T10:00:00.000Z",
+  heldReason: "Reported: shares personal information",
   source: "staff",
   createdBy: "usr_secret",
   createdAt: "2026-03-14T10:05:00.000Z",
   updatedAt: "2026-03-14T10:05:00.000Z",
 }
 
-const STAFF_ONLY = /usr_secret|J\. Ortiz|"source"|"createdBy"|"contributor"/
+const STAFF_ONLY = /usr_secret|J\. Ortiz|"source"|"createdBy"|"contributor"|"heldAt"|"heldReason"|Reported:|"accepted"/
 
 describe("public point helpers", () => {
   it("drop staff-only fields and keep the rest", () => {
@@ -33,6 +36,9 @@ describe("public point helpers", () => {
     expect(pub).not.toHaveProperty("createdBy")
     expect(pub).not.toHaveProperty("source")
     expect(pub).not.toHaveProperty("contributor")
+    expect(pub).not.toHaveProperty("status")
+    expect(pub).not.toHaveProperty("heldAt")
+    expect(pub).not.toHaveProperty("heldReason")
     expect(pub).toMatchObject({ id: "pt_1", title: "Crowd on the bridge", tags: ["march"] })
     expect(point.createdBy).toBe("usr_secret") // the input isn't changed
   })

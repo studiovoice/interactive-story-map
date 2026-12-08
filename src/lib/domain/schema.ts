@@ -114,11 +114,35 @@ export const pointSources = ["staff", "public"] as const
 export const pointSourceSchema = z.enum(pointSources)
 export type PointSource = z.infer<typeof pointSourceSchema>
 
+/**
+ * Where a point is in the content workflow (docs/plans/submissions-curation-moderation.md):
+ * - `submitted`: a public submission waiting for screening. Only admins see it.
+ * - `accepted`: in the pool, for curators to use in stories. Staff-added points start here.
+ * - `rejected`: turned down at screening or removed by a moderator; purged after a while.
+ * A status never makes a point public on its own: only accepted points in a published story are.
+ */
+export const pointStatuses = ["submitted", "accepted", "rejected"] as const
+export const pointStatusSchema = z.enum(pointStatuses)
+export type PointStatus = z.infer<typeof pointStatusSchema>
+
+/**
+ * A takedown: set when something public is held for moderation (a report, or an admin), cleared
+ * when a moderator restores it. Held points and stories aren't public, whatever their status.
+ */
+export const holdSchema = z.object({
+  heldAt: z.string().nullable().default(null),
+  heldReason: z.string().nullable().default(null),
+})
+export type Hold = z.infer<typeof holdSchema>
+
 /** Who made a point. Not user input: the server sets it from the session. */
 export type PointOrigin = { source: PointSource; createdBy: string | null }
 
 export const pointSchema = pointInputSchema.extend({
   id: idSchema,
+  /** Not user input: set from `source` on create, then only by screening and moderation. */
+  status: pointStatusSchema.default("accepted"),
+  ...holdSchema.shape,
   source: pointSourceSchema.default("staff"),
   /** The staff member's user id; null for public submissions and points from before sign-in existed. */
   createdBy: idSchema.nullable().default(null),
@@ -130,10 +154,10 @@ export type StoredPoint = z.infer<typeof pointSchema>
 
 /**
  * Fields only staff see. Public responses (the map's point panel, search, story playback) leave
- * them out: who added a point and where it came from are internal, and `contributor` is free
- * text that's being retired (uploads are anonymous). See `toPublicPoint`.
+ * them out: who added a point, where it came from and its workflow state are internal, and
+ * `contributor` is free text that's being retired (uploads are anonymous). See `toPublicPoint`.
  */
-export const staffOnlyPointFields = ["source", "createdBy", "contributor"] as const
+export const staffOnlyPointFields = ["source", "createdBy", "contributor", "status", "heldAt", "heldReason"] as const
 type StaffOnlyPointField = (typeof staffOnlyPointFields)[number]
 
 /** A point as the UI gets it: complete for staff, without the staff-only fields for the public. */
@@ -170,6 +194,7 @@ export type StoryInput = z.input<typeof storyInputSchema>
 
 export const storySchema = storyInputSchema.extend({
   id: idSchema,
+  ...holdSchema.shape,
   createdAt: z.string(),
   updatedAt: z.string(),
 })

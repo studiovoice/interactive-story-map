@@ -24,6 +24,7 @@ import {
   chapterConnections,
   locationPrecisions,
   pointSources,
+  pointStatuses,
   storyStatuses,
   timePrecisions,
   type Camera,
@@ -62,6 +63,11 @@ export const points = pgTable(
      * older points. RESTRICT: a staff account with points can't be deleted; ban it instead.
      */
     createdBy: text("created_by").references(() => users.id, { onDelete: "restrict" }),
+    /** Workflow state (see `pointStatuses`). Public only when `accepted`, not held, and in a published story. */
+    status: text("status").$type<(typeof pointStatuses)[number]>().notNull(),
+    /** Set while held for moderation (a takedown); null otherwise. */
+    heldAt: timestamp("held_at", { withTimezone: true, mode: "date", precision: 3 }),
+    heldReason: text("held_reason"),
     media: jsonb("media").$type<MediaAsset[]>().notNull().default(sql`'[]'::jsonb`),
     /**
      * Lower-cased title, description, place name and tags joined by U+001F, kept in sync by the
@@ -78,6 +84,7 @@ export const points = pgTable(
     check("points_location_precision_check", oneOf(t.locationPrecision, locationPrecisions)),
     check("points_time_precision_check", oneOf(t.timePrecision, timePrecisions)),
     check("points_source_check", oneOf(t.source, pointSources)),
+    check("points_status_check", oneOf(t.status, pointStatuses)),
     index("points_created_by_idx").on(t.createdBy),
   ],
 )
@@ -104,6 +111,9 @@ export const stories = pgTable(
     title: text("title").notNull(),
     summary: text("summary").notNull().default(""),
     status: text("status").$type<(typeof storyStatuses)[number]>().notNull(),
+    /** Set while held for moderation (a takedown); null otherwise. */
+    heldAt: timestamp("held_at", { withTimezone: true, mode: "date", precision: 3 }),
+    heldReason: text("held_reason"),
     createdAt: instant("created_at"),
     updatedAt: instant("updated_at"),
   },

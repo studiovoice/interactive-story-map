@@ -60,6 +60,9 @@ export function toPoint(r: PointRow): StoredPoint {
     tags: r.tags,
     contributor: r.contributor,
     media: r.media,
+    status: r.status,
+    heldAt: r.heldAt ? toIso(r.heldAt) : null,
+    heldReason: r.heldReason,
     source: r.source,
     createdBy: r.createdBy,
     createdAt: toIso(r.createdAt),
@@ -72,6 +75,7 @@ export function fromPoint(p: StoredPoint): PointRow {
     ...p,
     capturedAt: fromLocalDateTime(p.capturedAt),
     searchText: searchText(p),
+    heldAt: p.heldAt ? new Date(p.heldAt) : null,
     createdAt: new Date(p.createdAt),
     updatedAt: new Date(p.updatedAt),
   }
@@ -92,13 +96,20 @@ export function toStory(r: StoryRow): Story {
     title: r.title,
     summary: r.summary,
     status: r.status,
+    heldAt: r.heldAt ? toIso(r.heldAt) : null,
+    heldReason: r.heldReason,
     createdAt: toIso(r.createdAt),
     updatedAt: toIso(r.updatedAt),
   }
 }
 
 export function fromStory(s: Story): StoryRow {
-  return { ...s, createdAt: new Date(s.createdAt), updatedAt: new Date(s.updatedAt) }
+  return {
+    ...s,
+    heldAt: s.heldAt ? new Date(s.heldAt) : null,
+    createdAt: new Date(s.createdAt),
+    updatedAt: new Date(s.updatedAt),
+  }
 }
 
 export function toChapter(r: ChapterRow): Chapter {

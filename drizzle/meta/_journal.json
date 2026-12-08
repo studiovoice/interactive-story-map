@@ -36,6 +36,13 @@
       "when": 1795681119761,
       "tag": "0004_point_creator",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796768631203,
+      "tag": "0005_content_states",
+      "breakpoints": true
     }
   ]
 }

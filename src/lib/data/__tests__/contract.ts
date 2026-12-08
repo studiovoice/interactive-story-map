@@ -64,6 +64,9 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
           tags: [],
           contributor: "",
           media: [],
+          status: "accepted",
+          heldAt: null,
+          heldReason: null,
           source: "staff",
           createdBy: null,
         })
@@ -80,6 +83,35 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         // An update can't change the origin, even if it's smuggled into the input.
         const sneaky = await store.points.update(p.id, { title: "Again", source: "staff" } as never)
         expect(sneaky.source).toBe("public")
+      })
+
+      it("starts public submissions as submitted and staff points as accepted", async () => {
+        const pub = await store.points.create(pointInput(), { source: "public", createdBy: null })
+        const staff = await store.points.create(pointInput(), { source: "staff", createdBy: null })
+        expect(pub.status).toBe("submitted")
+        expect(staff.status).toBe("accepted")
+      })
+
+      it("changes status only through setStatus, without bumping updatedAt", async () => {
+        const p = await store.points.create(pointInput(), { source: "public", createdBy: null })
+        await sleep(5)
+        const accepted = await store.points.setStatus(p.id, "accepted")
+        expect(accepted).toMatchObject({ status: "accepted", updatedAt: p.updatedAt })
+        // An edit can't change it, even if it's smuggled into the input.
+        const edited = await store.points.update(p.id, { title: "Renamed", status: "rejected" } as never)
+        expect(edited.status).toBe("accepted")
+        await expect(store.points.setStatus(p.id, "published" as never)).rejects.toThrow()
+        await expect(store.points.setStatus("pt_missing", "accepted")).rejects.toThrow(NotFoundError)
+      })
+
+      it("holds and releases a point, keeping the hold through edits", async () => {
+        const p = await store.points.create(pointInput())
+        const held = await store.points.setHold(p.id, "Shares personal information")
+        expect(held.heldAt).toMatch(ISO)
+        expect(held).toMatchObject({ heldReason: "Shares personal information", updatedAt: p.updatedAt })
+        expect((await store.points.update(p.id, { title: "Renamed" })).heldReason).toBe("Shares personal information")
+        expect(await store.points.setHold(p.id, null)).toMatchObject({ heldAt: null, heldReason: null })
+        await expect(store.points.setHold("pt_missing", "x")).rejects.toThrow(NotFoundError)
       })
 
       it("updates only the metadata fields given, leaving the rest", async () => {
@@ -614,6 +646,18 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
           { id: late.id, title: "Zebra", status: "published", collectionTitle: "A collection" },
           { id: early.id, title: "Apple", status: "published", collectionTitle: "B collection" },
         ])
+      })
+
+      it("holds and releases a story, keeping the hold through edits", async () => {
+        const collection = await store.collections.create({ title: "C" })
+        const story = await store.stories.create({ collectionId: collection.id, title: "S", status: "published" })
+        expect(story).toMatchObject({ heldAt: null, heldReason: null })
+        const held = await store.stories.setHold(story.id, "Reported")
+        expect(held).toMatchObject({ heldReason: "Reported", status: "published", updatedAt: story.updatedAt })
+        expect((await store.stories.update(story.id, { title: "Renamed" })).heldReason).toBe("Reported")
+        expect((await store.stories.getDetail(story.id, STAFF))?.heldReason).toBe("Reported")
+        expect(await store.stories.setHold(story.id, null)).toMatchObject({ heldAt: null, heldReason: null })
+        await expect(store.stories.setHold("sty_missing", "x")).rejects.toThrow(NotFoundError)
       })
 
       it("deletes a story and its chapters", async () => {

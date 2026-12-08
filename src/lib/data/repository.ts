@@ -17,6 +17,7 @@ import type {
   PointInput,
   PointOrigin,
   PointSource,
+  PointStatus,
   PointType,
   Story,
   StoryListItem,
@@ -39,12 +40,17 @@ export interface PointRepository {
   get(id: string): Promise<Point | null>
   /**
    * `origin` says who made it (default: staff, creator unknown). Set by the server from the
-   * session, never from user input.
+   * session, never from user input. Public points start `submitted`, staff points `accepted`.
+   * `update` never changes origin, status or holds.
    */
   create(input: PointInput, origin?: PointOrigin): Promise<Point>
   update(id: string, input: Partial<PointInput>): Promise<Point>
   /** Also removes the point from any chapters it is in. */
   delete(id: string): Promise<void>
+  /** Screening and moderation move a point between statuses. Doesn't change `updatedAt`. */
+  setStatus(id: string, status: PointStatus): Promise<Point>
+  /** Hold for moderation (with a reason) or release (null). Doesn't change `updatedAt`. */
+  setHold(id: string, reason: string | null): Promise<Point>
   /**
    * Lightweight rows for drawing points on a map.
    * Stage 2 (see README): takes a map tile / bbox and returns only the points (or clusters) in it.
@@ -131,6 +137,8 @@ export interface StoryRepository {
   create(input: StoryInput): Promise<Story>
   update(id: string, input: Partial<Omit<StoryInput, "collectionId">>): Promise<Story>
   delete(id: string): Promise<void>
+  /** Hold for moderation (with a reason) or release (null). Doesn't change `updatedAt`. */
+  setHold(id: string, reason: string | null): Promise<Story>
   /** Replace the story's chapters (and their point memberships) with `chapters`, in order. */
   saveChapters(storyId: string, chapters: ChapterDraft[]): Promise<StoryDetail>
 }
