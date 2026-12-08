@@ -21,7 +21,7 @@ import type { PlaceResult } from "@/lib/geocoding/types"
 import { getSettings, useSettings } from "@/lib/settings"
 import { formatCaptured } from "@/lib/time"
 import { cn } from "@/lib/utils"
-import { useCan } from "@/lib/auth/client"
+import { useCan, useViewerRole } from "@/lib/auth/client"
 import { browseHref, type BBox } from "@/lib/points/browse-filters"
 import { PointDetailPanel } from "./point-detail-panel"
 import { PointMedia } from "./point-media"
@@ -63,6 +63,8 @@ export function ExploreMap({ points, initialPointId }: { points: MapPoint[]; ini
   const [dropMode, setDropMode] = useState(false)
   // Adding points is for staff (the public can submit points later, through their own form).
   const canAdd = useCan({ point: ["create"] })
+  // The public only sees points in a published story, so "in a story or not" is for staff.
+  const staff = useViewerRole() !== null
   const settings = useSettings()
   const { showApproxAreas } = settings
   const [place, setPlace] = useState<PlaceResult | null>(null)
@@ -270,12 +272,16 @@ export function ExploreMap({ points, initialPointId }: { points: MapPoint[]; ini
           </Button>
         )}
         <div className="flex items-center gap-3 rounded-lg border bg-popover/95 px-2.5 py-1 text-[11px] text-muted-foreground shadow-sm backdrop-blur">
-          <span className="flex items-center gap-1.5">
-            <i className="inline-block size-2.5 rounded-full bg-primary" /> In a story
-          </span>
-          <span className="flex items-center gap-1.5">
-            <i className="inline-block size-2.5 rounded-full border-[1.5px] border-foreground" /> Not in a story
-          </span>
+          {staff && (
+            <>
+              <span className="flex items-center gap-1.5">
+                <i className="inline-block size-2.5 rounded-full bg-primary" /> In a story
+              </span>
+              <span className="flex items-center gap-1.5">
+                <i className="inline-block size-2.5 rounded-full border-[1.5px] border-foreground" /> Not in a story
+              </span>
+            </>
+          )}
           <span className="flex items-center gap-1.5" title="Approximate or hidden-for-privacy location">
             <i className="inline-grid size-3.5 place-items-center rounded-full border border-foreground/50">
               <i className="size-1.5 rounded-full border border-foreground" />
