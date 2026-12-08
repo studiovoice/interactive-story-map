@@ -1,0 +1,1 @@
+CREATE INDEX "points_media_idx" ON "points" USING gin ("media" jsonb_path_ops);

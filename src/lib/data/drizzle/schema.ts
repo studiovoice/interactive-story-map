@@ -86,6 +86,9 @@ export const points = pgTable(
     check("points_source_check", oneOf(t.source, pointSources)),
     check("points_status_check", oneOf(t.status, pointStatuses)),
     index("points_created_by_idx").on(t.createdBy),
+    // Finding the point a file belongs to (`media @> '[{"id": …}]'`), for the media route; also
+    // serves the type filter (`media @> '[{"kind": …}]'`).
+    index("points_media_idx").using("gin", sql`${t.media} jsonb_path_ops`),
   ],
 )
 

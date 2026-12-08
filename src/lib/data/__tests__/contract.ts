@@ -406,6 +406,29 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         expect(await publicIds()).toEqual(sorted([w.shared.id, w.draftOnly.id, w.inHeldStory.id]))
       })
 
+      it("only find a file's point when the audience may see it", async () => {
+        const file = (id: string) => ({ id, kind: "image" as const, source: "storage" as const, storageKey: `points/${id}/image.jpg` })
+        const { story } = await storyWithPoints(0)
+        const inStory = await store.points.create(pointInput({ media: [file("med_aaaaaaaaaaaa"), file("med_bbbbbbbbbbbb")] }))
+        const loose = await store.points.create(pointInput({ media: [file("med_cccccccccccc")] }))
+        await store.stories.saveChapters(story.id, [
+          { id: "ch_one000000000", title: "One", points: [{ pointId: inStory.id }] },
+        ])
+        // A draft story: nothing is public yet.
+        expect(await store.points.mediaOwner("med_aaaaaaaaaaaa", PUBLIC)).toBeNull()
+        expect(await store.points.mediaOwner("med_aaaaaaaaaaaa", STAFF)).toBe(inStory.id)
+
+        await store.stories.update(story.id, { status: "published" })
+        expect(await store.points.mediaOwner("med_aaaaaaaaaaaa", PUBLIC)).toBe(inStory.id)
+        expect(await store.points.mediaOwner("med_bbbbbbbbbbbb", PUBLIC)).toBe(inStory.id)
+        expect(await store.points.mediaOwner("med_cccccccccccc", PUBLIC)).toBeNull()
+        expect(await store.points.mediaOwner("med_cccccccccccc", STAFF)).toBe(loose.id)
+        expect(await store.points.mediaOwner("med_dddddddddddd", STAFF)).toBeNull()
+
+        await store.points.setHold(inStory.id, "Reported")
+        expect(await store.points.mediaOwner("med_aaaaaaaaaaaa", PUBLIC)).toBeNull()
+      })
+
       it("keep the story filter to visible stories", async () => {
         const w = await world()
         const ids = async (storyId: string, o: Opts) => (await store.points.page({ ...o, storyId })).rows.map((r) => r.id)

@@ -53,6 +53,11 @@ export interface PointRepository {
   /** Hold for moderation (with a reason) or release (null). Doesn't change `updatedAt`. */
   setHold(id: string, reason: string | null): Promise<Point>
   /**
+   * The id of the point that has the file with this media id, if the audience may see that point;
+   * otherwise null. For the media route: a file is only served when its point is.
+   */
+  mediaOwner(mediaId: string, opts: ReadOptions): Promise<string | null>
+  /**
    * Lightweight rows for drawing points on a map.
    * Stage 2 (see README): takes a map tile / bbox and returns only the points (or clusters) in it.
    * `inStory` only counts stories the audience may see.

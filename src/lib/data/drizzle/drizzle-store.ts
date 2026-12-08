@@ -280,6 +280,15 @@ export function createDrizzleStore(db: Db): DataStore {
         if (!row) throw new NotFoundError("Point", id)
         return toPoint(row)
       },
+      async mediaOwner(mediaId, { audience }) {
+        const [row] = await db
+          .select({ id: points.id })
+          .from(points)
+          // `@>` on the media list uses points_media_idx.
+          .where(and(sql`${points.media} @> ${JSON.stringify([{ id: mediaId }])}::jsonb`, visiblePoints(audience)))
+          .limit(1)
+        return row?.id ?? null
+      },
       async mapList({ audience }) {
         // Runs over every point, so both derived fields are computed set-wise: a per-row subquery
         // (unnesting `media`, or an `exists` per point) made this ~4x slower at 100k points.
