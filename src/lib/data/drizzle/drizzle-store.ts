@@ -522,7 +522,7 @@ export function createDrizzleStore(db: Db): DataStore {
       async getDetail(id, { audience }) {
         return storyDetail(db, id, audience)
       },
-      async create(input, createdBy = null) {
+      async create(input, { createdBy = null, status = "draft" } = {}) {
         const data = storyInputSchema.parse(input)
         return db.transaction(async (tx) => {
           const [collection] = await tx
@@ -537,6 +537,7 @@ export function createDrizzleStore(db: Db): DataStore {
               fromStory({
                 ...data,
                 id: newId("sty"),
+                status,
                 createdBy,
                 submittedAt: null,
                 submittedBy: null,
@@ -568,10 +569,10 @@ export function createDrizzleStore(db: Db): DataStore {
         return db.transaction(async (tx) => {
           const [prev] = await tx.select().from(stories).where(eq(stories.id, id)).for("update")
           if (!prev) throw new NotFoundError("Story", id)
-          const data = storyInputSchema.parse({ ...toStory(prev), ...input, collectionId: prev.collectionId, status: undefined })
+          const data = storyInputSchema.parse({ ...toStory(prev), ...input, collectionId: prev.collectionId })
           const [row] = await tx
             .update(stories)
-            .set({ title: data.title, summary: data.summary, status: input.status ?? prev.status, updatedAt: now() })
+            .set({ title: data.title, summary: data.summary, updatedAt: now() })
             .where(eq(stories.id, id))
             .returning()
           return toStory(row)

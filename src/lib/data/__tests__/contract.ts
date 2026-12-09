@@ -48,6 +48,19 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
       await h?.close?.()
     })
 
+    /** A staff member to act as in the moves below. */
+    const staffUser = async () => {
+      await h.addUser("usr_staff")
+      return "usr_staff"
+    }
+
+    /** Submit and approve a draft, as the app does. */
+    const publish = async (storyId: string) => {
+      const by = await staffUser()
+      await store.stories.submit(storyId, by)
+      return store.stories.review(storyId, { approve: true, by, note: null })
+    }
+
     /* ───────────── points ───────────── */
 
     describe("points", () => {
@@ -310,7 +323,7 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         await store.points.setStatus(rejected.id, "rejected")
         await store.points.setHold(held.id, "Reported")
 
-        const published = await store.stories.create({ collectionId: collection.id, title: "Out", status: "published" })
+        const published = await store.stories.create({ collectionId: collection.id, title: "Out" }, { status: "published" })
         await store.stories.saveChapters(published.id, [
           {
             id: "ch_pub000000000",
@@ -318,7 +331,7 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
             points: [shared, rejected, held, submitted].map((p) => ({ pointId: p.id })),
           },
         ])
-        const heldStory = await store.stories.create({ collectionId: collection.id, title: "Held", status: "published" })
+        const heldStory = await store.stories.create({ collectionId: collection.id, title: "Held" }, { status: "published" })
         await store.stories.saveChapters(heldStory.id, [
           { id: "ch_held00000000", title: "Held", points: [{ pointId: inHeldStory.id }] },
         ])
@@ -398,13 +411,13 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         expect(await publicIds()).toContain(w.submitted.id)
 
         // Unpublishing a story hides its points unless another published story has them.
-        await store.stories.update(w.published.id, { status: "draft" })
+        await store.stories.withdraw(w.published.id, await staffUser())
         expect(await publicIds()).toEqual([w.inHeldStory.id])
         expect(await store.stories.getDetail(w.published.id, PUBLIC)).toBeNull()
         expect(await store.points.detail(w.shared.id, PUBLIC)).toBeNull()
 
         // Publishing the draft brings back the shared point.
-        await store.stories.update(w.draft.id, { status: "published" })
+        await publish(w.draft.id)
         expect(await publicIds()).toEqual(sorted([w.shared.id, w.draftOnly.id, w.inHeldStory.id]))
       })
 
@@ -420,7 +433,7 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         expect(await store.points.mediaOwner("med_aaaaaaaaaaaa", PUBLIC)).toBeNull()
         expect(await store.points.mediaOwner("med_aaaaaaaaaaaa", STAFF)).toBe(inStory.id)
 
-        await store.stories.update(story.id, { status: "published" })
+        await publish(story.id)
         expect(await store.points.mediaOwner("med_aaaaaaaaaaaa", PUBLIC)).toBe(inStory.id)
         expect(await store.points.mediaOwner("med_bbbbbbbbbbbb", PUBLIC)).toBe(inStory.id)
         expect(await store.points.mediaOwner("med_cccccccccccc", PUBLIC)).toBeNull()
@@ -594,7 +607,7 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
 
       it("filters by story, and only by stories the audience may see", async () => {
         const { collection, story: draft, points } = await storyWithPoints(2)
-        const published = await store.stories.create({ collectionId: collection.id, title: "Out", status: "published" })
+        const published = await store.stories.create({ collectionId: collection.id, title: "Out" }, { status: "published" })
         await store.stories.saveChapters(published.id, [
           { id: "ch_pub000000000", title: "A", points: [{ pointId: points[1].id }] },
           { id: "ch_pub100000000", title: "B", points: [{ pointId: points[1].id }] },
@@ -707,8 +720,8 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
 
       it("updates without moving collections", async () => {
         const { story } = await storyWithPoints(0)
-        const u = await store.stories.update(story.id, { title: "New", status: "published" })
-        expect(u).toMatchObject({ title: "New", status: "published", collectionId: story.collectionId })
+        const u = await store.stories.update(story.id, { title: "New", summary: "Changed" })
+        expect(u).toMatchObject({ title: "New", summary: "Changed", status: "draft", collectionId: story.collectionId })
         expect(await store.stories.get(story.id)).toEqual(u)
         await expect(store.stories.update("sty_missing", { title: "x" })).rejects.toBeInstanceOf(NotFoundError)
       })
@@ -740,8 +753,8 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
       it("lists stories by collection and title, published only for the public", async () => {
         const a = await store.collections.create({ title: "A collection" })
         const b = await store.collections.create({ title: "B collection" })
-        const late = await store.stories.create({ collectionId: a.id, title: "Zebra", status: "published" })
-        const early = await store.stories.create({ collectionId: b.id, title: "Apple", status: "published" })
+        const late = await store.stories.create({ collectionId: a.id, title: "Zebra" }, { status: "published" })
+        const early = await store.stories.create({ collectionId: b.id, title: "Apple" }, { status: "published" })
         const draft = await store.stories.create({ collectionId: a.id, title: "Draft" })
         expect((await store.stories.list(STAFF)).map((s) => s.id)).toEqual([draft.id, late.id, early.id])
         expect(await store.stories.list(PUBLIC)).toEqual([
@@ -752,7 +765,7 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
 
       it("holds and releases a story, keeping the hold through edits", async () => {
         const collection = await store.collections.create({ title: "C" })
-        const story = await store.stories.create({ collectionId: collection.id, title: "S", status: "published" })
+        const story = await store.stories.create({ collectionId: collection.id, title: "S" }, { status: "published" })
         expect(story).toMatchObject({ heldAt: null, heldReason: null })
         const held = await store.stories.setHold(story.id, "Reported")
         expect(held).toMatchObject({ heldReason: "Reported", status: "published", updatedAt: story.updatedAt })
@@ -765,7 +778,7 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
       it("records who started a story", async () => {
         await h.addUser("usr_cora")
         const c = await store.collections.create({ title: "C" })
-        const s = await store.stories.create({ collectionId: c.id, title: "S" }, "usr_cora")
+        const s = await store.stories.create({ collectionId: c.id, title: "S" }, { createdBy: "usr_cora" })
         expect(s).toMatchObject({
           createdBy: "usr_cora",
           submittedAt: null,
@@ -781,7 +794,7 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         await h.addUser("usr_cora")
         await h.addUser("usr_ada")
         const c = await store.collections.create({ title: "C" })
-        const s = await store.stories.create({ collectionId: c.id, title: "S" }, "usr_cora")
+        const s = await store.stories.create({ collectionId: c.id, title: "S" }, { createdBy: "usr_cora" })
 
         const submitted = await store.stories.submit(s.id, "usr_cora")
         expect(submitted).toMatchObject({ status: "in_review", submittedBy: "usr_cora" })
@@ -807,7 +820,7 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         const c = await store.collections.create({ title: "C" })
         const inReview = await store.stories.submit((await store.stories.create({ collectionId: c.id, title: "A" })).id, "usr_cora")
         expect(await store.stories.withdraw(inReview.id, "usr_cora")).toMatchObject({ status: "draft", submittedBy: "usr_cora" })
-        const live = await store.stories.create({ collectionId: c.id, title: "B", status: "published" })
+        const live = await store.stories.create({ collectionId: c.id, title: "B" }, { status: "published" })
         const withdrawn = await store.stories.withdraw(live.id, "usr_cora")
         expect(withdrawn.status).toBe("draft")
         expect(withdrawn.updatedAt >= live.updatedAt).toBe(true)
@@ -818,7 +831,7 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         await h.addUser("usr_ada")
         const c = await store.collections.create({ title: "C" })
         const draft = await store.stories.create({ collectionId: c.id, title: "Draft" })
-        const live = await store.stories.create({ collectionId: c.id, title: "Live", status: "published" })
+        const live = await store.stories.create({ collectionId: c.id, title: "Live" }, { status: "published" })
         const refused = [
           store.stories.review(draft.id, { approve: true, by: "usr_ada", note: null }),
           store.stories.withdraw(draft.id, "usr_ada"),
@@ -871,7 +884,7 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         await h.addUser("usr_cora")
         await h.addUser("usr_ada")
         const c = await store.collections.create({ title: "C" })
-        const s = await store.stories.create({ collectionId: c.id, title: "Bridge march" }, "usr_cora")
+        const s = await store.stories.create({ collectionId: c.id, title: "Bridge march" }, { createdBy: "usr_cora" })
         await store.stories.submit(s.id, "usr_cora")
         await sleep(2)
         await store.stories.review(s.id, { approve: false, by: "usr_ada", note: "Add dates" })

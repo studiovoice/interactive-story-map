@@ -11,8 +11,9 @@
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
 import { can, type Permissions } from "@/lib/auth/permissions"
-import { AuthError, getViewer, requirePermission } from "@/lib/auth/server"
-import { store, NotFoundError } from "@/lib/data"
+import { AuthError, getViewer, requirePermission, type Viewer } from "@/lib/auth/server"
+import { store, NotFoundError, WorkflowError } from "@/lib/data"
+import { canDeleteStory, canEditStory, editLockReason } from "@/lib/stories/workflow"
 import { getStorage, mediaMaxBytes } from "@/lib/storage"
 import {
   createMediaUpload as presignMediaUpload,
@@ -56,7 +57,12 @@ async function run<T>(fn: () => Promise<T>, { revalidate = true } = {}): Promise
         fieldErrors: z.flattenError(err).fieldErrors as Record<string, string[]>,
       }
     }
-    if (err instanceof NotFoundError || err instanceof MediaError || err instanceof AuthError) {
+    if (
+      err instanceof NotFoundError ||
+      err instanceof WorkflowError ||
+      err instanceof MediaError ||
+      err instanceof AuthError
+    ) {
       return { ok: false, error: err.message }
     }
     console.error(err)
@@ -150,42 +156,40 @@ export async function updateCollection(id: string, input: CollectionInput): Prom
   })
 }
 
-/** Also deletes the collection's stories (never its points). */
+/**
+ * Also deletes the collection's stories (never its points), so the viewer must be allowed to delete
+ * each of them: for a curator, only a collection of their own drafts.
+ */
 export async function deleteCollection(id: string): Promise<ActionResult> {
   return run(async () => {
-    await requirePermission({ collection: ["delete"] })
+    const viewer = await requirePermission({ collection: ["delete"] })
+    const stories = await store.stories.listByCollection(id)
+    if (!stories.every((s) => canDeleteStory(viewer, s))) throw new AuthError("forbidden")
     await store.collections.delete(id)
+    for (const s of stories) await recordStoryDelete(viewer, s, "Deleted with its collection")
     return undefined
   })
 }
 
 /* ───────────── stories ───────────── */
 
+/** A new draft, started by the viewer. */
 export async function createStory(input: StoryInput): Promise<ActionResult<Story>> {
   return run(async () => {
-    const data = storyInputSchema.parse(input)
-    await requirePermission(data.status === "published" ? { story: ["create", "publish"] } : { story: ["create"] })
-    return store.stories.create(data)
+    const viewer = await requirePermission({ story: ["create"] })
+    return store.stories.create(storyInputSchema.parse(input), { createdBy: viewer.id })
   })
 }
 
 export async function updateStory(id: string, input: Omit<StoryInput, "collectionId">): Promise<ActionResult<Story>> {
   return run(async () => {
     const data = storyInputSchema.omit({ collectionId: true }).parse(input)
-    await requireStoryEdit(id, data.status)
+    await requireStoryEdit(id)
     return store.stories.update(id, data)
   })
 }
 
-export async function deleteStory(id: string): Promise<ActionResult> {
-  return run(async () => {
-    await requirePermission({ story: ["delete"] })
-    await store.stories.delete(id)
-    return undefined
-  })
-}
-
-/** Save the editor's chapter list (and optionally the story's own fields) in one go. */
+/** Save the editor's chapter list and the story's own fields in one go. */
 export async function saveStory(
   id: string,
   input: { story: Omit<StoryInput, "collectionId">; chapters: ChapterDraft[] },
@@ -193,18 +197,76 @@ export async function saveStory(
   return run(async () => {
     const story = storyInputSchema.omit({ collectionId: true }).parse(input.story)
     const chapters = z.array(chapterDraftSchema).parse(input.chapters)
-    await requireStoryEdit(id, story.status)
+    await requireStoryEdit(id)
     await store.stories.update(id, story)
     return store.stories.saveChapters(id, chapters)
   })
 }
 
-/** Editing a story; publishing or unpublishing it (a status change) needs `story:publish` too. */
-async function requireStoryEdit(id: string, status: StoryInput["status"]) {
+/** Send a draft to the admins for review. It's locked until it's reviewed or withdrawn. */
+export async function submitStory(id: string): Promise<ActionResult<Story>> {
+  return run(async () => {
+    const viewer = await requirePermission({ story: ["submit"] })
+    return store.stories.submit(id, viewer.id)
+  })
+}
+
+/** Approve (publish) a story waiting for review, or send it back to draft saying what to change. */
+export async function reviewStory(
+  id: string,
+  input: { approve: boolean; note?: string },
+): Promise<ActionResult<Story>> {
+  return run(async () => {
+    const viewer = await requirePermission({ story: ["review"] })
+    const { approve, note } = z
+      .object({ approve: z.boolean(), note: z.string().trim().max(2000).default("") })
+      .refine((d) => d.approve || d.note, { message: "Say what needs to change", path: ["note"] })
+      .parse(input)
+    return store.stories.review(id, { approve, by: viewer.id, note: note || null })
+  })
+}
+
+/** Take a story in review or published back to draft to edit it. A published story goes offline. */
+export async function withdrawStory(id: string): Promise<ActionResult<Story>> {
+  return run(async () => {
+    const viewer = await requirePermission({ story: ["submit"] })
+    return store.stories.withdraw(id, viewer.id)
+  })
+}
+
+/** Admins delete any story; curators only drafts they started. */
+export async function deleteStory(id: string): Promise<ActionResult> {
+  return run(async () => {
+    const viewer = await requireAny([{ story: ["delete"] }, { story: ["delete-own-draft"] }])
+    const story = await store.stories.get(id)
+    if (!story) throw new NotFoundError("Story", id)
+    if (!canDeleteStory(viewer, story)) throw new AuthError("forbidden")
+    await store.stories.delete(id)
+    await recordStoryDelete(viewer, story)
+    return undefined
+  })
+}
+
+type StoryRef = Pick<Story, "id" | "title" | "status"> & { createdBy?: string | null }
+
+function recordStoryDelete(viewer: Viewer, story: StoryRef, note?: string) {
+  return store.audit.record({
+    actorId: viewer.id,
+    action: "story.delete",
+    entityType: "story",
+    entityId: story.id,
+    note,
+    details: { title: story.title, status: story.status },
+  })
+}
+
+/** Editing a story's text and chapters; see `canEditStory` for which statuses allow it. */
+async function requireStoryEdit(id: string) {
+  const viewer = await requirePermission({ story: ["edit"] })
   const current = await store.stories.get(id)
   if (!current) throw new NotFoundError("Story", id)
-  const statusChanges = status !== undefined && status !== current.status
-  await requirePermission(statusChanges ? { story: ["edit", "publish"] } : { story: ["edit"] })
+  if (!canEditStory(viewer, current)) throw new WorkflowError(editLockReason(current) ?? "This story can't be edited")
+  return viewer
 }
 
 /** Like `requirePermission`, but any one of these sets of permissions is enough. */

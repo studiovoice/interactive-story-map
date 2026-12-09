@@ -40,7 +40,7 @@ async function Editor({ params }: Pick<PageProps<"/stories/[storyId]/edit">, "pa
   if (!story) notFound()
   return (
     <FreshOnNavigate>
-      <StoryEditor story={story} points={points} />
+      <StoryEditor story={story} points={points} viewer={{ id: viewer.id, role: viewer.role }} />
     </FreshOnNavigate>
   )
 }

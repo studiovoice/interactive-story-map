@@ -24,6 +24,7 @@ import type {
   PointType,
   StoredStory,
   StoryListItem,
+  StoryStatus,
   TagCount,
   StoryDetail,
   StoryInput,
@@ -151,9 +152,12 @@ export interface StoryRepository {
   get(id: string): Promise<StoredStory | null>
   /** The story with its chapters and points; null if it's missing or the audience may not see it (a draft, for the public). */
   getDetail(id: string, opts: ReadOptions): Promise<StoryDetail | null>
-  /** `createdBy` is the staff user who started it (null for seeded or imported stories). */
-  create(input: StoryInput, createdBy?: string | null): Promise<StoredStory>
-  /** Leaves the status alone unless `input.status` is given. */
+  /**
+   * A new draft. `createdBy` is the staff member who started it (null for imported stories).
+   * `status` is for imports and tests only; the app moves stories with the methods below.
+   */
+  create(input: StoryInput, options?: { createdBy?: string | null; status?: StoryStatus }): Promise<StoredStory>
+  /** Title and summary; the status only changes through the moves below. */
   update(id: string, input: Partial<Omit<StoryInput, "collectionId">>): Promise<StoredStory>
   delete(id: string): Promise<void>
   /** Hold for moderation (with a reason) or release (null). Doesn't change `updatedAt`. */

@@ -11,7 +11,8 @@ import type { Role } from "@/lib/auth/permissions"
 const session = vi.hoisted(() => ({ current: null as null | { user: Record<string, unknown> } }))
 const store = vi.hoisted(() => {
   const point = { id: "pt_1", media: [], source: "staff", createdBy: null }
-  const story = { id: "sty_1", status: "draft" }
+  // A draft the curator started (so they may delete it).
+  const story = { id: "sty_1", title: "A story", status: "draft", createdBy: "usr_curator" }
   return {
     points: {
       create: vi.fn(async () => point),
@@ -30,6 +31,13 @@ const store = vi.hoisted(() => {
       update: vi.fn(async () => story),
       delete: vi.fn(async () => {}),
       saveChapters: vi.fn(async () => story),
+      listByCollection: vi.fn(async () => [story]),
+      submit: vi.fn(async () => story),
+      review: vi.fn(async () => story),
+      withdraw: vi.fn(async () => story),
+    },
+    audit: {
+      record: vi.fn(async () => ({})),
     },
   }
 })
@@ -38,7 +46,10 @@ vi.mock("@/lib/auth/config", () => ({ createAuth: () => ({ api: { getSession: as
 vi.mock("@/lib/data/drizzle/client", () => ({ getDb: () => ({}) }))
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }))
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }))
-vi.mock("@/lib/data", async () => ({ store, NotFoundError: (await import("@/lib/data/repository")).NotFoundError }))
+vi.mock("@/lib/data", async () => {
+  const { NotFoundError, WorkflowError } = await import("@/lib/data/repository")
+  return { store, NotFoundError, WorkflowError }
+})
 vi.mock("@/lib/storage", () => ({ getStorage: () => ({}), mediaMaxBytes: () => 1000 }))
 vi.mock("@/lib/storage/media", () => ({
   MediaError: class extends Error {},
@@ -58,7 +69,7 @@ function signInAs(role: Role | null, extra: Record<string, unknown> = {}) {
 }
 
 const pointInput = { title: "A point", location: [-73.99, 40.7] as [number, number] }
-const story = { title: "A story", status: "draft" as const }
+const story = { title: "A story" }
 
 /** Each action, called the way the UI calls it. */
 const calls: Record<string, () => Promise<{ ok: boolean; error?: string }>> = {
@@ -73,9 +84,11 @@ const calls: Record<string, () => Promise<{ ok: boolean; error?: string }>> = {
   deleteCollection: () => actions.deleteCollection("col_1"),
   createStory: () => actions.createStory({ collectionId: "col_1", ...story }),
   updateStory: () => actions.updateStory("sty_1", story),
-  publishStory: () => actions.updateStory("sty_1", { ...story, status: "published" }),
   deleteStory: () => actions.deleteStory("sty_1"),
   saveStory: () => actions.saveStory("sty_1", { story, chapters: [] }),
+  submitStory: () => actions.submitStory("sty_1"),
+  reviewStory: () => actions.reviewStory("sty_1", { approve: true }),
+  withdrawStory: () => actions.withdrawStory("sty_1"),
 }
 
 /** Who may call what (docs/plans/auth-and-roles.md). */
@@ -90,9 +103,11 @@ const allowed: Record<string, Role[]> = {
   deleteCollection: ["curator", "admin"],
   createStory: ["curator", "admin"],
   updateStory: ["curator", "admin"],
-  publishStory: ["curator", "admin"],
-  deleteStory: ["curator", "admin"],
+  deleteStory: ["curator", "admin"], // a curator: only their own draft (see below)
   saveStory: ["curator", "admin"],
+  submitStory: ["curator", "admin"],
+  reviewStory: ["admin"],
+  withdrawStory: ["curator", "admin"],
 }
 
 beforeEach(() => vi.clearAllMocks())
@@ -157,10 +172,93 @@ describe("server actions check permissions", () => {
   })
 })
 
+describe("story review", () => {
+  const draftBy = (createdBy: string, status = "draft") => ({ id: "sty_1", title: "S", status, createdBy })
+
+  it("records who started a story, and acts as the viewer", async () => {
+    signInAs("curator")
+    await actions.createStory({ collectionId: "col_1", title: "S" })
+    expect(store.stories.create).toHaveBeenCalledWith(expect.anything(), { createdBy: "usr_curator" })
+    await actions.submitStory("sty_1")
+    expect(store.stories.submit).toHaveBeenCalledWith("sty_1", "usr_curator")
+    await actions.withdrawStory("sty_1")
+    expect(store.stories.withdraw).toHaveBeenCalledWith("sty_1", "usr_curator")
+    signInAs("admin")
+    await actions.reviewStory("sty_1", { approve: false, note: " Add dates " })
+    expect(store.stories.review).toHaveBeenCalledWith("sty_1", { approve: false, by: "usr_admin", note: "Add dates" })
+  })
+
+  it("needs a note to send a story back", async () => {
+    signInAs("admin")
+    expect(await actions.reviewStory("sty_1", { approve: false, note: "  " })).toMatchObject({
+      ok: false,
+      fieldErrors: { note: ["Say what needs to change"] },
+    })
+    expect(store.stories.review).not.toHaveBeenCalled()
+  })
+
+  it("locks a story in review for everyone, and a published one for curators", async () => {
+    for (const role of ["curator", "admin"] as const) {
+      signInAs(role)
+      store.stories.get.mockResolvedValueOnce(draftBy("usr_curator", "in_review"))
+      expect(await actions.saveStory("sty_1", { story, chapters: [] })).toMatchObject({
+        ok: false,
+        error: expect.stringMatching(/waiting for review/),
+      })
+    }
+    signInAs("curator")
+    store.stories.get.mockResolvedValueOnce(draftBy("usr_curator", "published"))
+    expect(await actions.updateStory("sty_1", story)).toMatchObject({
+      ok: false,
+      error: expect.stringMatching(/Withdraw/),
+    })
+    expectNoWrites()
+
+    signInAs("admin") // small fixes in place
+    store.stories.get.mockResolvedValueOnce(draftBy("usr_curator", "published"))
+    expect(await actions.updateStory("sty_1", story)).toMatchObject({ ok: true })
+  })
+
+  it("lets curators delete only their own drafts, and logs deletes", async () => {
+    signInAs("curator")
+    for (const other of [
+      draftBy("usr_someone"),
+      draftBy("usr_curator", "published"),
+      draftBy("usr_curator", "in_review"),
+    ]) {
+      store.stories.get.mockResolvedValueOnce(other)
+      expect(await actions.deleteStory("sty_1")).toMatchObject({
+        ok: false,
+        error: expect.stringMatching(/permission/),
+      })
+    }
+    expectNoWrites()
+
+    signInAs("admin")
+    store.stories.get.mockResolvedValueOnce(draftBy("usr_curator", "published"))
+    expect(await actions.deleteStory("sty_1")).toMatchObject({ ok: true })
+    expect(store.audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({ actorId: "usr_admin", action: "story.delete", entityId: "sty_1" }),
+    )
+  })
+
+  it("lets curators delete a collection only when every story in it is their own draft", async () => {
+    signInAs("curator")
+    store.stories.listByCollection.mockResolvedValueOnce([draftBy("usr_curator"), draftBy("usr_curator", "published")])
+    expect(await actions.deleteCollection("col_1")).toMatchObject({ ok: false })
+    expectNoWrites()
+
+    signInAs("admin")
+    store.stories.listByCollection.mockResolvedValueOnce([draftBy("usr_curator", "published")])
+    expect(await actions.deleteCollection("col_1")).toMatchObject({ ok: true })
+    expect(store.audit.record).toHaveBeenCalledWith(expect.objectContaining({ note: "Deleted with its collection" }))
+  })
+})
+
 function expectNoWrites() {
   for (const repo of Object.values(store)) {
     for (const [method, fn] of Object.entries(repo)) {
-      if (method === "get") continue
+      if (method === "get" || method === "listByCollection") continue
       expect(fn, method).not.toHaveBeenCalled()
     }
   }

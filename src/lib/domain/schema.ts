@@ -196,8 +196,6 @@ export const storyInputSchema = z.object({
   collectionId: idSchema,
   title: z.string().trim().min(1, "Give the story a title").max(200),
   summary: z.string().trim().max(5000).default(""),
-  // TODO(review): goes away once the editor uses the workflow actions (submit, approve, withdraw).
-  status: z.enum(["draft", "published"]).default("draft"),
 })
 export type StoryInput = z.input<typeof storyInputSchema>
 

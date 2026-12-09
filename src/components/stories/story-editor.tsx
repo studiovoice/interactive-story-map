@@ -30,8 +30,9 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { deleteStory, saveStory } from "@/lib/actions"
+import type { Role } from "@/lib/auth/permissions"
+import { canDeleteStory, canEditStory } from "@/lib/stories/workflow"
 import type { LngLat, Point, StoryDetail } from "@/lib/domain/schema"
 import { boundsOf } from "@/lib/geo"
 import { formatCaptured } from "@/lib/time"
@@ -43,20 +44,31 @@ import {
   stateFromStory,
   toDrafts,
   type EditorChapter,
-  type EditorMeta,
   type EditorMode,
   type EditorState,
 } from "./editor-types"
 import { PointBrowserDialog } from "./point-browser-dialog"
+import { StoryReviewBar } from "./story-review-bar"
 
-export function StoryEditor({ story, points }: { story: StoryDetail; points: Point[] }) {
+export function StoryEditor({
+  story,
+  points,
+  viewer,
+}: {
+  story: StoryDetail
+  points: Point[]
+  viewer: { id: string; role: Role }
+}) {
   const router = useRouter()
   const colors = useThemeColors()
   const mapRef = useRef<MlMap | null>(null)
   const [saving, startSave] = useTransition()
 
   const [baseline, setBaseline] = useState<EditorState>(() => stateFromStory(story))
-  const [state, setState] = useState<EditorState>(baseline)
+  const [state, setEditableState] = useState<EditorState>(baseline)
+  // In review, or published for a curator: nothing changes until it's withdrawn (the server refuses too).
+  const editable = canEditStory(viewer, story)
+  const setState: typeof setEditableState = editable ? setEditableState : () => {}
   const [activeId, setActiveId] = useState<string | null>(state.chapters[0]?.id ?? null)
   const [mode, setMode] = useState<EditorMode>("select")
   const [selectedPointId, setSelectedPointId] = useState<string | null>(null)
@@ -294,9 +306,11 @@ export function StoryEditor({ story, points }: { story: StoryDetail; points: Poi
               </BreadcrumbItem>
             </BreadcrumbList>
           </Breadcrumb>
-          <Button size="sm" onClick={() => save()} disabled={!dirty || saving}>
-            <SaveIcon /> {saving ? "Saving…" : dirty ? "Save" : "Saved"}
-          </Button>
+          {editable && (
+            <Button size="sm" onClick={() => save()} disabled={!dirty || saving}>
+              <SaveIcon /> {saving ? "Saving…" : dirty ? "Save" : "Saved"}
+            </Button>
+          )}
           <Button
             size="sm"
             variant="outline"
@@ -307,98 +321,89 @@ export function StoryEditor({ story, points }: { story: StoryDetail; points: Poi
           >
             <PlayIcon className="fill-current" /> {dirty ? "Save & play" : "Play"}
           </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button size="icon-sm" variant="ghost" aria-label="More story actions">
-                <MoreHorizontalIcon />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem variant="destructive" onSelect={() => setDeletingStory(true)}>
-                <Trash2Icon /> Delete story
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          {canDeleteStory(viewer, story) && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button size="icon-sm" variant="ghost" aria-label="More story actions">
+                  <MoreHorizontalIcon />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem variant="destructive" onSelect={() => setDeletingStory(true)}>
+                  <Trash2Icon /> Delete story
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
         </div>
 
         <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-3">
-          {/* Story details */}
-          <section className="flex flex-col gap-3">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="story-title">Story title</Label>
-              <Input
-                id="story-title"
-                value={meta.title}
-                onChange={(e) => setState((s) => ({ ...s, meta: { ...s.meta, title: e.target.value } }))}
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="story-summary">Summary</Label>
-              <Textarea
-                id="story-summary"
-                rows={2}
-                value={meta.summary}
-                onChange={(e) => setState((s) => ({ ...s, meta: { ...s.meta, summary: e.target.value } }))}
-              />
-            </div>
-            <div className="flex items-center gap-3">
-              <Label>Status</Label>
-              <ToggleGroup
-                type="single"
-                size="sm"
-                variant="outline"
-                value={meta.status}
-                onValueChange={(v) =>
-                  v && setState((s) => ({ ...s, meta: { ...s.meta, status: v as EditorMeta["status"] } }))
-                }
-              >
-                <ToggleGroupItem value="draft">Draft</ToggleGroupItem>
-                <ToggleGroupItem value="published">Published</ToggleGroupItem>
-              </ToggleGroup>
-            </div>
-          </section>
+          <StoryReviewBar story={story} viewer={viewer} dirty={dirty} saveFirst={(then) => save(then)} />
 
-          {/* Chapters */}
-          <section className="flex flex-col gap-2">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-medium">
-                Chapters <span className="text-muted-foreground tabular-nums">({chapters.length})</span>
-              </h2>
-              <Button size="sm" variant="outline" onClick={addChapter}>
-                <PlusIcon /> Add chapter
-              </Button>
-            </div>
-            {chapters.length === 0 && (
-              <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
-                A story is told in chapters. Add one to start placing points.
-              </p>
-            )}
-            {chapters.map((c, i) => (
-              <ChapterCard
-                key={c.id}
-                chapter={c}
-                index={i}
-                count={chapters.length}
-                active={c.id === activeId}
-                mode={mode}
-                pointsById={pointsById}
-                highlightedPointId={highlightedPointId ?? selectedPointId}
-                onActivate={() => activate(c.id)}
-                onChange={(fn) => updateChapter(c.id, fn)}
-                onMove={(d) => moveChapter(c.id, d)}
-                onDelete={() => (c.points.length ? setDeletingChapter(c.id) : deleteChapter(c.id))}
-                onSetMode={setMode}
-                onHighlight={setHighlightedPointId}
-                onBrowse={() => setBrowsing(true)}
-                onUseCurrentView={() => {
-                  if (!mapRef.current) return
-                  updateChapter(c.id, (x) => ({ ...x, camera: currentCamera(mapRef.current!) }))
-                  toast.success("Saved this view as the chapter camera")
-                }}
-                onPreviewCamera={() => c.camera && mapRef.current?.flyTo({ ...c.camera, duration: 900 })}
-              />
-            ))}
-          </section>
+          <fieldset disabled={!editable} className="contents">
+            {/* Story details */}
+            <section className="flex flex-col gap-3">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="story-title">Story title</Label>
+                <Input
+                  id="story-title"
+                  value={meta.title}
+                  onChange={(e) => setState((s) => ({ ...s, meta: { ...s.meta, title: e.target.value } }))}
+                />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="story-summary">Summary</Label>
+                <Textarea
+                  id="story-summary"
+                  rows={2}
+                  value={meta.summary}
+                  onChange={(e) => setState((s) => ({ ...s, meta: { ...s.meta, summary: e.target.value } }))}
+                />
+              </div>
+            </section>
+
+            {/* Chapters */}
+            <section className="flex flex-col gap-2">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-medium">
+                  Chapters <span className="text-muted-foreground tabular-nums">({chapters.length})</span>
+                </h2>
+                <Button size="sm" variant="outline" onClick={addChapter}>
+                  <PlusIcon /> Add chapter
+                </Button>
+              </div>
+              {chapters.length === 0 && (
+                <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
+                  A story is told in chapters. Add one to start placing points.
+                </p>
+              )}
+              {chapters.map((c, i) => (
+                <ChapterCard
+                  key={c.id}
+                  chapter={c}
+                  index={i}
+                  count={chapters.length}
+                  active={c.id === activeId}
+                  mode={mode}
+                  pointsById={pointsById}
+                  highlightedPointId={highlightedPointId ?? selectedPointId}
+                  onActivate={() => activate(c.id)}
+                  onChange={(fn) => updateChapter(c.id, fn)}
+                  onMove={(d) => moveChapter(c.id, d)}
+                  onDelete={() => (c.points.length ? setDeletingChapter(c.id) : deleteChapter(c.id))}
+                  onSetMode={setMode}
+                  onHighlight={setHighlightedPointId}
+                  onBrowse={() => setBrowsing(true)}
+                  onUseCurrentView={() => {
+                    if (!mapRef.current) return
+                    updateChapter(c.id, (x) => ({ ...x, camera: currentCamera(mapRef.current!) }))
+                    toast.success("Saved this view as the chapter camera")
+                  }}
+                  onPreviewCamera={() => c.camera && mapRef.current?.flyTo({ ...c.camera, duration: 900 })}
+                />
+              ))}
+            </section>
+          </fieldset>
         </div>
       </div>
 
@@ -546,12 +551,12 @@ export function StoryEditor({ story, points }: { story: StoryDetail; points: Poi
                 {selectedChapter === undefined ? "Not in this story" : `In ${chapterLabel(selectedChapter)}`}
               </div>
               <div className="flex flex-wrap gap-1.5">
-                {active && selectedChapter !== activeIndex && (
+                {editable && active && selectedChapter !== activeIndex && (
                   <Button size="xs" onClick={() => addToActive(selected.id)}>
                     <PlusIcon /> {selectedChapter === undefined ? "Add to" : "Move to"} chapter {activeIndex + 1}
                   </Button>
                 )}
-                {selectedChapter !== undefined && (
+                {editable && selectedChapter !== undefined && (
                   <Button size="xs" variant="outline" onClick={() => removeFromStory(selected.id)}>
                     Remove from story
                   </Button>

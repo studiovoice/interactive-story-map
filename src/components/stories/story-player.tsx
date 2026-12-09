@@ -455,9 +455,9 @@ function PlayerHeader({ story, timeline }: { story: StoryDetail; timeline: Timel
       <div className="min-w-48 flex-1">
         <h1 className="flex items-center gap-2 text-[17px] font-semibold tracking-tight">
           {story.title}
-          {story.status === "draft" && (
+          {story.status !== "published" && (
             <span className="rounded-full border px-2 py-px text-[10.5px] font-medium text-muted-foreground">
-              Draft
+              {story.status === "in_review" ? "In review" : "Draft"}
             </span>
           )}
         </h1>

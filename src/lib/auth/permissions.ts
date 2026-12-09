@@ -4,9 +4,11 @@
  *
  * Only staff have accounts. The public never signs in (see docs/plans/auth-and-roles.md).
  *
- *   admin    everything: content, approving uploads, users and roles
- *   curator  stories and collections (incl. publishing and deleting), adding points,
- *            and a point's metadata (tags, time, time precision)
+ *   admin    everything: content, approving uploads, reviewing (publishing) stories, users and roles
+ *   curator  collections and draft stories, submitting stories for review, deleting their own
+ *            drafts, adding points, and a point's metadata (tags, time, time precision)
+ *
+ * The full matrix, with what each permission covers: docs/plans/auth-and-roles.md.
  */
 import { createAccessControl } from "better-auth/plugins/access"
 import { defaultStatements } from "better-auth/plugins/admin/access"
@@ -15,7 +17,10 @@ export const statements = {
   // Better Auth's own: managing users and their sessions.
   ...defaultStatements,
   point: ["create", "edit-metadata", "edit", "delete", "approve"],
-  story: ["create", "edit", "publish", "delete"],
+  // submit: send a draft for review, or withdraw one (in review or published) to edit it.
+  // review: approve (publish) or send back; also edit a published story in place.
+  // delete: any story; delete-own-draft: a draft you started.
+  story: ["create", "edit", "submit", "review", "delete", "delete-own-draft"],
   collection: ["create", "edit", "delete"],
 } as const
 
@@ -27,12 +32,13 @@ export const roles = {
     user: ["create", "list", "set-role", "ban", "delete", "set-email", "get", "update"],
     session: ["list", "revoke", "delete"],
     point: ["create", "edit-metadata", "edit", "delete", "approve"],
-    story: ["create", "edit", "publish", "delete"],
+    story: ["create", "edit", "submit", "review", "delete", "delete-own-draft"],
     collection: ["create", "edit", "delete"],
   }),
   curator: ac.newRole({
     point: ["create", "edit-metadata"],
-    story: ["create", "edit", "publish", "delete"],
+    story: ["create", "edit", "submit", "delete-own-draft"],
+    // Only collections whose stories are all drafts they may delete (checked in the action).
     collection: ["create", "edit", "delete"],
   }),
 }
