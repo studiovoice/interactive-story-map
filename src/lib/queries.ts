@@ -94,6 +94,8 @@ export const getSubmissions = cache(async (tab: "waiting" | "rejected", page: nu
   return store.points.page({
     audience: "screener",
     status: tab === "waiting" ? "submitted" : "rejected",
+    // Waiting: only once their files are processed (metadata stripped).
+    processingStatus: tab === "waiting" ? "ready" : undefined,
     sort: tab === "waiting" ? "oldest" : "screened",
     page,
     pageSize: SUBMISSIONS_PAGE_SIZE,

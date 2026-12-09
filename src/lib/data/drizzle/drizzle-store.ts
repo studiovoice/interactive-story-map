@@ -57,6 +57,7 @@ import {
   collections,
   issues,
   points,
+  requestLimits,
   schema,
   spaceTypes,
   stories,
@@ -132,6 +133,7 @@ function pointFilters(opts: PointPageOptions): SQL | undefined {
     q ? sql`${points.searchText} like ${likePattern(q)}` : undefined,
     opts.source ? eq(points.source, opts.source) : undefined,
     opts.createdBy ? eq(points.createdBy, opts.createdBy) : undefined,
+    opts.processingStatus ? eq(points.processingStatus, opts.processingStatus) : undefined,
     tags.length ? sql`${points.tags} @> array[${sql.join(tags.map((t) => sql`${t}`), sql`, `)}]::text[]` : undefined,
     opts.capturedFrom ? sql`${points.capturedAt} >= ${opts.capturedFrom}::date` : undefined,
     // Through the end of that day.
@@ -320,18 +322,25 @@ export function createDrizzleStore(db: Db): DataStore {
       async create(input, origin = { source: "staff", createdBy: null }) {
         const parsed = pointInputSchema.parse(input)
         const ts = now().toISOString()
+        const isPublic = origin.source === "public"
+        if (isPublic && !origin.termsVersion.trim()) throw new WorkflowError("A submission needs agreed terms")
         const point: StoredPoint = {
           ...parsed,
           ...normalizePointLocation(parsed),
           // Public submissions wait for screening; staff points go straight to the pool.
-          status: origin.source === "public" ? "submitted" : "accepted",
+          status: isPublic ? "submitted" : "accepted",
           heldAt: null,
           heldReason: null,
           screenedAt: null,
           screenedBy: null,
           rejectedReason: null,
+          // A submission's files are processed (metadata stripped) before anyone screens it.
+          processingStatus: isPublic && parsed.media.length ? "processing" : "ready",
+          termsVersion: isPublic ? origin.termsVersion.trim() : null,
+          termsAgreedAt: isPublic ? ts : null,
+          submitterHash: isPublic ? (origin.submitterHash ?? null) : null,
           source: origin.source,
-          createdBy: origin.createdBy,
+          createdBy: isPublic ? null : origin.createdBy,
           id: newId("pt"),
           createdAt: ts,
           updatedAt: ts,
@@ -389,7 +398,7 @@ export function createDrizzleStore(db: Db): DataStore {
               screenedBy: decision.by,
               rejectedReason: reason,
             })
-            .where(and(inArray(points.id, ids), eq(points.status, "submitted")))
+            .where(and(inArray(points.id, ids), eq(points.status, "submitted"), eq(points.processingStatus, "ready")))
             .returning()
           for (const row of rows) {
             await insertAudit(tx, {
@@ -466,8 +475,19 @@ export function createDrizzleStore(db: Db): DataStore {
         })
       },
       async countSubmitted() {
-        const [{ n }] = await db.select({ n: count() }).from(points).where(eq(points.status, "submitted"))
+        const [{ n }] = await db
+          .select({ n: count() })
+          .from(points)
+          .where(and(eq(points.status, "submitted"), eq(points.processingStatus, "ready")))
         return n
+      },
+      async clearSubmitterHashes(before) {
+        const rows = await db
+          .update(points)
+          .set({ submitterHash: null })
+          .where(and(sql`${points.submitterHash} is not null`, sql`${points.createdAt} < ${before.toISOString()}`))
+          .returning({ id: points.id })
+        return rows.length
       },
       async mediaOwner(mediaId, { audience }) {
         const [row] = await db
@@ -838,6 +858,34 @@ export function createDrizzleStore(db: Db): DataStore {
           .where(and(eq(auditLog.entityType, entityType), eq(auditLog.entityId, entityId)))
           .orderBy(desc(auditLog.at), desc(auditLog.id))
         return rows.map((r) => toAuditEntry(r.entry, r.actorName))
+      },
+    },
+    limits: {
+      async hit(key, { max, windowSeconds }) {
+        const at = now()
+        const resetAt = new Date(at.getTime() + windowSeconds * 1000)
+        // One statement: a new window if there's none or it has ended, otherwise one more hit.
+        const expired = sql`${requestLimits.resetAt} <= ${at.toISOString()}`
+        const [row] = await db
+          .insert(requestLimits)
+          .values({ key, count: 1, resetAt })
+          .onConflictDoUpdate({
+            target: requestLimits.key,
+            set: {
+              count: sql`case when ${expired} then 1 else ${requestLimits.count} + 1 end`,
+              resetAt: sql`case when ${expired} then ${resetAt.toISOString()}::timestamptz else ${requestLimits.resetAt} end`,
+            },
+          })
+          .returning()
+        const retryAfterSeconds = Math.max(0, Math.ceil((row.resetAt.getTime() - at.getTime()) / 1000))
+        return { allowed: row.count <= max, count: row.count, retryAfterSeconds }
+      },
+      async purgeExpired(before) {
+        const rows = await db
+          .delete(requestLimits)
+          .where(sql`${requestLimits.resetAt} < ${before.toISOString()}`)
+          .returning({ key: requestLimits.key })
+        return rows.length
       },
     },
     vocab: {

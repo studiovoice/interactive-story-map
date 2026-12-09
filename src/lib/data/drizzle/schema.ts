@@ -27,6 +27,9 @@ import {
   locationPrecisions,
   pointSources,
   pointStatuses,
+  processingStatuses,
+  sourcingTypes,
+  textTypes,
   storyStatuses,
   timePrecisions,
   type Camera,
@@ -79,6 +82,16 @@ export const points = pgTable(
     screenedAt: timestamp("screened_at", { withTimezone: true, mode: "date", precision: 3 }),
     screenedBy: text("screened_by").references(() => users.id, { onDelete: "restrict" }),
     rejectedReason: text("rejected_reason"),
+    textType: text("text_type").$type<(typeof textTypes)[number]>().notNull().default("description"),
+    language: text("language"),
+    sourcingType: text("sourcing_type").$type<(typeof sourcingTypes)[number]>(),
+    sourceUrl: text("source_url"),
+    /** Public submissions: files being processed, ready for screening, or failed. Staff points: ready. */
+    processingStatus: text("processing_status").$type<(typeof processingStatuses)[number]>().notNull().default("ready"),
+    termsVersion: text("terms_version"),
+    termsAgreedAt: timestamp("terms_agreed_at", { withTimezone: true, mode: "date", precision: 3 }),
+    /** Keyed hash of the submitter's IP (daily key); cleared after a few days by the cleanup route. */
+    submitterHash: text("submitter_hash"),
     /**
      * The point's files, in display order (`MediaAsset`: kind, where the bytes are, space type…).
      * Kept on the point as jsonb, not a table of their own yet: every read gets a point and its files
@@ -103,6 +116,9 @@ export const points = pgTable(
     check("points_time_precision_check", oneOf(t.timePrecision, timePrecisions)),
     check("points_source_check", oneOf(t.source, pointSources)),
     check("points_status_check", oneOf(t.status, pointStatuses)),
+    check("points_text_type_check", oneOf(t.textType, textTypes)),
+    check("points_sourcing_type_check", oneOf(t.sourcingType, sourcingTypes)),
+    check("points_processing_status_check", oneOf(t.processingStatus, processingStatuses)),
     index("points_created_by_idx").on(t.createdBy),
     // The screening queue (oldest submitted first) and the purge (rejected, oldest decision first).
     index("points_status_created_idx").on(t.status, t.createdAt),
@@ -245,4 +261,19 @@ export const auditLog = pgTable(
   ],
 )
 
-export const schema = { points, collections, stories, chapters, chapterPoints, auditLog, issues, spaceTypes }
+/**
+ * Counters for rate limits on public forms (submissions, later reports), one row per key and fixed
+ * window: e.g. `submit:<ip hash>`. Kept in Postgres so limits hold across serverless instances.
+ * Expired rows are deleted by the cleanup route.
+ */
+export const requestLimits = pgTable(
+  "request_limits",
+  {
+    key: text("key").primaryKey(),
+    count: integer("count").notNull(),
+    resetAt: timestamp("reset_at", { withTimezone: true, mode: "date", precision: 3 }).notNull(),
+  },
+  (t) => [index("request_limits_reset_at_idx").on(t.resetAt)],
+)
+
+export const schema = { requestLimits, points, collections, stories, chapters, chapterPoints, auditLog, issues, spaceTypes }

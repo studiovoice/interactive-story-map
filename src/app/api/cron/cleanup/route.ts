@@ -1,0 +1,32 @@
+import { connection } from "next/server"
+import { isCronRequest } from "@/lib/cron/auth"
+import { store } from "@/lib/data"
+import { getStorage } from "@/lib/storage"
+import { deleteStoredMedia, removedStorageKeys } from "@/lib/storage/media"
+
+const DAY = 24 * 60 * 60 * 1000
+/** Rejected submissions are kept this long (to restore a mistake), then deleted with their files. */
+const KEEP_REJECTED_DAYS = 30
+/** Submitters' IP hashes are kept this long (to spot a burst of spam), then forgotten. */
+const KEEP_IP_HASH_DAYS = 7
+
+/**
+ * GET /api/cron/cleanup, daily; needs `Authorization: Bearer <CRON_SECRET>`.
+ * - Deletes submissions rejected more than 30 days ago, and their files (each in the audit log,
+ *   with the title and the rejection reason).
+ * - Forgets submitters' IP hashes after 7 days.
+ * - Deletes rate-limit counters whose window has ended.
+ */
+export async function GET(request: Request) {
+  await connection()
+  if (!isCronRequest(request)) return Response.json({ error: "Not found" }, { status: 404 })
+  const now = Date.now()
+  const purged = await store.points.purgeRejected(new Date(now - KEEP_REJECTED_DAYS * DAY))
+  await deleteStoredMedia(
+    getStorage(),
+    purged.flatMap((p) => removedStorageKeys(p.media, [])),
+  )
+  const ipHashesCleared = await store.points.clearSubmitterHashes(new Date(now - KEEP_IP_HASH_DAYS * DAY))
+  const limitsDeleted = await store.limits.purgeExpired(new Date(now))
+  return Response.json({ purged: purged.length, ipHashesCleared, limitsDeleted })
+}

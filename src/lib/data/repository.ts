@@ -23,6 +23,7 @@ import type {
   PointOrigin,
   PointSource,
   PointStatus,
+  ProcessingStatus,
   StoredPoint,
   PointType,
   ReviewQueueItem,
@@ -68,8 +69,9 @@ export interface PointRepository {
   setStatus(id: string, status: PointStatus): Promise<Point>
   /**
    * Screening: submitted → accepted (into the pool) or → rejected (with a reason), recorded in the
-   * audit log. Points that are no longer `submitted` are skipped (another screener got there first),
-   * so it returns only the points it moved. Doesn't change `updatedAt`.
+   * audit log. Points that are no longer `submitted` (another screener got there first) or whose
+   * files aren't processed yet are skipped, so it returns only the points it moved. Doesn't change
+   * `updatedAt`.
    */
   screen(ids: string[], decision: ScreenDecision): Promise<StoredPoint[]>
   /** rejected → submitted: back in the screening queue, with the decision cleared. */
@@ -81,8 +83,10 @@ export interface PointRepository {
   deleteSubmissions(ids: string[], by: string, note: string): Promise<StoredPoint[]>
   /** Deletes points rejected before `before` (the 30-day purge), recorded as the system. Returns them. */
   purgeRejected(before: Date): Promise<StoredPoint[]>
-  /** Submissions waiting for screening. */
+  /** Submissions waiting for screening (their files processed). */
   countSubmitted(): Promise<number>
+  /** Forgets submitters' IP hashes on points created before `before`. Returns how many it cleared. */
+  clearSubmitterHashes(before: Date): Promise<number>
   /** Hold for moderation (with a reason) or release (null). Doesn't change `updatedAt`. */
   setHold(id: string, reason: string | null): Promise<Point>
   /**
@@ -135,6 +139,8 @@ export type PointPageOptions = ReadOptions & {
   storyId?: string
   /** Only points in this workflow state (the pool: `accepted`). */
   status?: PointStatus
+  /** Only submissions whose files are at this stage (the screening queue: `ready`). */
+  processingStatus?: ProcessingStatus
   /**
    * `updated` (default): most recently updated first. `oldest`: oldest created first (the
    * screening queue). `screened`: most recent screening decision first (the Rejected tab).
@@ -230,6 +236,19 @@ export interface StoryRepository {
   saveChapters(storyId: string, chapters: ChapterDraft[]): Promise<StoryDetail>
 }
 
+/**
+ * Fixed-window counters for rate limits on public forms. `hit` counts one request for `key` and
+ * says whether it's within `max` per `windowSeconds`; the window starts at the first hit. Atomic, so
+ * concurrent requests can't both slip under the limit.
+ */
+export interface RequestLimitRepository {
+  hit(key: string, limit: { max: number; windowSeconds: number }): Promise<RequestLimitResult>
+  /** Deletes counters whose window ended before `before`. Returns how many. */
+  purgeExpired(before: Date): Promise<number>
+}
+
+export type RequestLimitResult = { allowed: boolean; count: number; retryAfterSeconds: number }
+
 export interface AuditRepository {
   record(entry: AuditEntryInput): Promise<AuditEntry>
   /** Everything recorded about one thing, newest first. */
@@ -250,6 +269,7 @@ export interface DataStore {
   stories: StoryRepository
   audit: AuditRepository
   vocab: VocabRepository
+  limits: RequestLimitRepository
 }
 
 export class NotFoundError extends Error {

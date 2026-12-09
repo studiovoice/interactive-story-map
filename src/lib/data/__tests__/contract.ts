@@ -20,6 +20,8 @@ export type StoreHarness = {
 }
 
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/
+/** A public submission's origin: agreed terms, no account. */
+const PUBLIC_ORIGIN = { source: "public", termsVersion: "test-terms" } as const
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 /** Reads as a signed-in staff member (sees drafts). */
@@ -92,8 +94,8 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
       })
 
       it("records where a point came from, and keeps it on updates", async () => {
-        const p = await store.points.create(pointInput(), { source: "public", createdBy: null })
-        expect(p).toMatchObject({ source: "public", createdBy: null })
+        const p = await store.points.create(pointInput(), PUBLIC_ORIGIN)
+        expect(p).toMatchObject({ source: "public", createdBy: null, termsVersion: "test-terms" })
         const updated = await store.points.update(p.id, { title: "Renamed" })
         expect(updated).toMatchObject({ title: "Renamed", source: "public", createdBy: null })
         // An update can't change the origin, even if it's smuggled into the input.
@@ -102,14 +104,14 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
       })
 
       it("starts public submissions as submitted and staff points as accepted", async () => {
-        const pub = await store.points.create(pointInput(), { source: "public", createdBy: null })
+        const pub = await store.points.create(pointInput(), PUBLIC_ORIGIN)
         const staff = await store.points.create(pointInput(), { source: "staff", createdBy: null })
         expect(pub.status).toBe("submitted")
         expect(staff.status).toBe("accepted")
       })
 
       it("changes status only through setStatus, without bumping updatedAt", async () => {
-        const p = await store.points.create(pointInput(), { source: "public", createdBy: null })
+        const p = await store.points.create(pointInput(), PUBLIC_ORIGIN)
         await sleep(5)
         const accepted = await store.points.setStatus(p.id, "accepted")
         expect(accepted).toMatchObject({ status: "accepted", updatedAt: p.updatedAt })
@@ -318,7 +320,7 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         const loose = await make("Loose", ["loose-tag"])
         const rejected = await make("Rejected", ["rejected-tag"])
         const held = await make("Held", ["held-tag"])
-        const submitted = await store.points.create(pointInput({ title: "Submitted" }), { source: "public", createdBy: null })
+        const submitted = await store.points.create(pointInput({ title: "Submitted" }), PUBLIC_ORIGIN)
         const inHeldStory = await make("In held story", ["held-story-tag"])
         await store.points.update(shared.id, { tags: ["public-tag"] })
         await store.points.setStatus(rejected.id, "rejected")
@@ -1105,7 +1107,7 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
 
     describe("screening", () => {
       const submit = (title: string) =>
-        store.points.create(pointInput({ title }), { source: "public", createdBy: null })
+        store.points.create(pointInput({ title }), PUBLIC_ORIGIN)
 
       it("accepts or rejects only waiting submissions, and logs each one", async () => {
         await h.addUser("usr_ada")
@@ -1184,6 +1186,112 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         await store.points.screen([first.id], { accept: false, by: "usr_ada", reason: "y" })
         const rejected = await store.points.page({ ...SCREENER, status: "rejected", sort: "screened" })
         expect(rejected.rows.map((p) => p.id)).toEqual([first.id, second.id])
+      })
+    })
+
+    /* ───────────── public submissions ───────────── */
+
+    describe("public submissions", () => {
+      const photo = { id: "med_photo0000000", kind: "image" as const, url: "https://example.org/a.jpg" }
+
+      it("records the terms and the submitter's hash, and never a staff creator", async () => {
+        const p = await store.points.create(
+          pointInput({ textType: "testimony", language: "pt-BR", sourcingType: "online", sourceUrl: "https://x.org/a" }),
+          { ...PUBLIC_ORIGIN, submitterHash: "abc123" },
+        )
+        expect(p).toMatchObject({
+          textType: "testimony",
+          language: "pt-BR",
+          sourcingType: "online",
+          sourceUrl: "https://x.org/a",
+          termsVersion: "test-terms",
+          termsAgreedAt: p.createdAt,
+          submitterHash: "abc123",
+          processingStatus: "ready", // no files to process
+          createdBy: null,
+        })
+        // Edits keep them.
+        expect(await store.points.update(p.id, { title: "Renamed" })).toMatchObject({
+          termsVersion: "test-terms",
+          submitterHash: "abc123",
+          language: "pt-BR",
+        })
+        await expect(store.points.create(pointInput(), { source: "public", termsVersion: " " })).rejects.toThrow(
+          WorkflowError,
+        )
+      })
+
+      it("starts staff points without terms, and checks the new fields", async () => {
+        const staff = await store.points.create(pointInput())
+        expect(staff).toMatchObject({
+          textType: "description",
+          language: null,
+          sourcingType: null,
+          sourceUrl: null,
+          termsVersion: null,
+          termsAgreedAt: null,
+          submitterHash: null,
+          processingStatus: "ready",
+        })
+        for (const bad of [{ language: "English!" }, { sourceUrl: "javascript:alert(1)" }, { textType: "poem" }]) {
+          await expect(store.points.create(pointInput(bad as never)), JSON.stringify(bad)).rejects.toThrow()
+        }
+      })
+
+      it("keeps submissions with files out of the queue until they're processed", async () => {
+        await h.addUser("usr_ada")
+        const withFiles = await store.points.create(pointInput({ media: [photo] }), PUBLIC_ORIGIN)
+        const noFiles = await store.points.create(pointInput(), PUBLIC_ORIGIN)
+        expect(withFiles.processingStatus).toBe("processing")
+        expect(await store.points.countSubmitted()).toBe(1)
+        const queue = await store.points.page({ ...SCREENER, status: "submitted", processingStatus: "ready" })
+        expect(queue.rows.map((p) => p.id)).toEqual([noFiles.id])
+        // Can't be screened yet, even by id.
+        expect(await store.points.screen([withFiles.id], { accept: true, by: "usr_ada" })).toEqual([])
+      })
+
+      it("forgets submitters' IP hashes after the cutoff", async () => {
+        const p = await store.points.create(pointInput(), { ...PUBLIC_ORIGIN, submitterHash: "abc123" })
+        expect(await store.points.clearSubmitterHashes(new Date(Date.now() - 60_000))).toBe(0)
+        expect(await store.points.clearSubmitterHashes(new Date(Date.now() + 60_000))).toBe(1)
+        expect((await store.points.get(p.id))?.submitterHash).toBeNull()
+      })
+    })
+
+    /* ───────────── rate limits ───────────── */
+
+    describe("limits", () => {
+      it("counts hits in a window and refuses past the max", async () => {
+        const limit = { max: 2, windowSeconds: 60 }
+        const results = []
+        for (let i = 0; i < 3; i++) results.push(await store.limits.hit("submit:a", limit))
+        expect(results.map((r) => [r.allowed, r.count])).toEqual([
+          [true, 1],
+          [true, 2],
+          [false, 3],
+        ])
+        expect(results[2].retryAfterSeconds).toBeGreaterThan(55)
+        expect(results[2].retryAfterSeconds).toBeLessThanOrEqual(60)
+        // Keys are separate.
+        expect(await store.limits.hit("submit:b", limit)).toMatchObject({ allowed: true, count: 1 })
+      })
+
+      it("counts concurrent hits exactly", async () => {
+        const limit = { max: 5, windowSeconds: 60 }
+        const results = await Promise.all(Array.from({ length: 8 }, () => store.limits.hit("burst", limit)))
+        expect(results.map((r) => r.count).sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
+        expect(results.filter((r) => r.allowed)).toHaveLength(5)
+      })
+
+      it("starts a new window once the old one ends, and purges ended ones", async () => {
+        const limit = { max: 1, windowSeconds: 0.05 }
+        expect((await store.limits.hit("k", limit)).allowed).toBe(true)
+        expect((await store.limits.hit("k", limit)).allowed).toBe(false)
+        await sleep(80)
+        expect(await store.limits.hit("k", limit)).toMatchObject({ allowed: true, count: 1 })
+        await sleep(80)
+        expect(await store.limits.purgeExpired(new Date())).toBe(1)
+        expect(await store.limits.purgeExpired(new Date())).toBe(0)
       })
     })
 

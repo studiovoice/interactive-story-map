@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { isCronRequest } from "@/lib/cron/auth"
 
 const request = (authorization?: string) =>
-  new Request("http://x/api/cron/purge-rejected", authorization ? { headers: { authorization } } : undefined)
+  new Request("http://x/api/cron/cleanup", authorization ? { headers: { authorization } } : undefined)
 
 describe("isCronRequest", () => {
   afterEach(() => vi.unstubAllEnvs())

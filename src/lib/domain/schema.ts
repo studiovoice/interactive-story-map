@@ -79,6 +79,16 @@ export const locationPrecisions = ["exact", "approximate", "obscured"] as const
 export const locationPrecisionSchema = z.enum(locationPrecisions)
 export type LocationPrecision = z.infer<typeof locationPrecisionSchema>
 
+/** What the point's text is: a description of what happened, someone's testimony, or a quote. */
+export const textTypes = ["description", "testimony", "quote"] as const
+export const textTypeSchema = z.enum(textTypes)
+export type TextType = z.infer<typeof textTypeSchema>
+
+/** Where the files came from, as the submitter says: they took them, someone they know did, or online. */
+export const sourcingTypes = ["own", "acquaintance", "online"] as const
+export const sourcingTypeSchema = z.enum(sourcingTypes)
+export type SourcingType = z.infer<typeof sourcingTypeSchema>
+
 export const pointInputSchema = z.object({
   title: z.string().trim().min(1, "Give the point a title").max(200),
   description: z.string().trim().max(5000).default(""),
@@ -96,6 +106,21 @@ export const pointInputSchema = z.object({
   contributor: z.string().trim().max(120).default(""),
   /** In display order: the first image or video is the cover (see lib/points/media.ts). */
   media: z.array(mediaAssetSchema).max(20).default([]),
+  textType: textTypeSchema.default("description"),
+  /** The language of the title and description, as a BCP 47 tag ("en", "es", "pt-BR"); null if not given. */
+  language: z
+    .string()
+    .trim()
+    .regex(/^[a-z]{2,3}(-[a-z0-9]{2,8})*$/i, "Use a language code such as en or pt-BR")
+    .nullable()
+    .default(null),
+  sourcingType: sourcingTypeSchema.nullable().default(null),
+  /** Where it was found or first published (for `online`, or to credit the source). */
+  sourceUrl: z
+    .url({ protocol: /^https?$/, error: "Enter a web address starting with http:// or https://" })
+    .max(2000)
+    .nullable()
+    .default(null),
 })
 export type PointInput = z.input<typeof pointInputSchema>
 
@@ -154,8 +179,22 @@ export const screeningSchema = z.object({
   rejectedReason: z.string().nullable().default(null),
 })
 
-/** Who made a point. Not user input: the server sets it from the session. */
-export type PointOrigin = { source: PointSource; createdBy: string | null }
+/**
+ * Whether a public submission's files are ready: `processing` while metadata is stripped (and later
+ * faces blurred, thumbnails made), then `ready`, or `failed`. Only `ready` submissions reach the
+ * screening queue. Staff points and submissions without files are `ready` from the start.
+ */
+export const processingStatuses = ["processing", "ready", "failed"] as const
+export const processingStatusSchema = z.enum(processingStatuses)
+export type ProcessingStatus = z.infer<typeof processingStatusSchema>
+
+/**
+ * Who made a point. Not user input: the server sets it from the session, or for a public submission
+ * from the form: the terms version they agreed to, and a hash of their IP (see lib/submissions/ip.ts).
+ */
+export type PointOrigin =
+  | { source: "staff"; createdBy: string | null }
+  | { source: "public"; termsVersion: string; submitterHash?: string | null }
 
 export const pointSchema = pointInputSchema.extend({
   id: idSchema,
@@ -163,6 +202,15 @@ export const pointSchema = pointInputSchema.extend({
   status: pointStatusSchema.default("accepted"),
   ...holdSchema.shape,
   ...screeningSchema.shape,
+  processingStatus: processingStatusSchema.default("ready"),
+  /** The terms a public submitter agreed to, and when; null for staff points. */
+  termsVersion: z.string().nullable().default(null),
+  termsAgreedAt: z.string().nullable().default(null),
+  /**
+   * A keyed hash of the submitter's IP (key rotated daily), to spot several submissions from one
+   * place on the same day. Cleared after a few days; never shown.
+   */
+  submitterHash: z.string().nullable().default(null),
   source: pointSourceSchema.default("staff"),
   /** The staff member's user id; null for public submissions and points from before sign-in existed. */
   createdBy: idSchema.nullable().default(null),
@@ -187,6 +235,10 @@ export const staffOnlyPointFields = [
   "screenedAt",
   "screenedBy",
   "rejectedReason",
+  "processingStatus",
+  "termsVersion",
+  "termsAgreedAt",
+  "submitterHash",
 ] as const
 type StaffOnlyPointField = (typeof staffOnlyPointFields)[number]
 

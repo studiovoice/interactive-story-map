@@ -148,6 +148,14 @@ export function PointForm({
     }
   }
 
+  // Not editable here yet: kept as they are, so saving doesn't reset a submission's own values.
+  const kept = {
+    textType: point?.textType ?? "description",
+    language: point?.language ?? null,
+    sourcingType: point?.sourcingType ?? null,
+    sourceUrl: point?.sourceUrl ?? null,
+  } satisfies Partial<PointInput>
+
   const draftPoint: Point = {
     id: point?.id ?? "preview",
     title,
@@ -162,6 +170,7 @@ export function PointForm({
     issueIds,
     contributor,
     media: media.filter((m) => m.url || m.storageKey),
+    ...kept,
     source: point?.source ?? "staff",
     createdBy: point?.createdBy ?? null,
     createdAt: "",
@@ -183,6 +192,7 @@ export function PointForm({
       return
     }
     const input: PointInput = {
+      ...kept,
       title,
       description,
       location,
