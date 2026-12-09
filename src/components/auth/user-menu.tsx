@@ -1,6 +1,6 @@
 "use client"
 
-import { LogInIcon, LogOutIcon, UserIcon, UsersIcon } from "lucide-react"
+import { LogInIcon, LogOutIcon, UsersIcon } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
@@ -15,6 +15,20 @@ import {
 import { signOut, useSession } from "@/lib/auth/client"
 import { can, isRole, roleLabels } from "@/lib/auth/permissions"
 
+/** /sign-in, coming back here afterwards. */
+function signInHref(pathname: string): string {
+  return pathname && pathname !== "/" && pathname !== "/sign-in"
+    ? `/sign-in?next=${encodeURIComponent(pathname)}`
+    : "/sign-in"
+}
+
+/** "Ada Lovelace" → "AL", "ada@example.org" → "A". */
+function initials(name: string | null | undefined, email: string): string {
+  const words = (name ?? "").trim().split(/\s+/).filter(Boolean)
+  const letters = words.length > 1 ? words[0][0] + words[words.length - 1][0] : (words[0] ?? email)[0]
+  return (letters ?? "?").toUpperCase()
+}
+
 /** Header: "Sign in" for the public, or the staff member's menu. */
 export function UserMenu({ pathname }: { pathname: string }) {
   const router = useRouter()
@@ -25,11 +39,10 @@ export function UserMenu({ pathname }: { pathname: string }) {
 
   if (!session) {
     if (pathname === "/sign-in") return null
-    const next = pathname && pathname !== "/" ? `?next=${encodeURIComponent(pathname)}` : ""
     return (
       <Button asChild variant="ghost" size="sm" className="text-muted-foreground">
-        <Link href={`/sign-in${next}`}>
-          <LogInIcon /> <span className="hidden sm:inline">Sign in</span>
+        <Link href={signInHref(pathname)} aria-label="Staff sign in">
+          <LogInIcon /> <span className="hidden sm:inline">Staff sign in</span>
         </Link>
       </Button>
     )
@@ -39,15 +52,19 @@ export function UserMenu({ pathname }: { pathname: string }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label="Account">
-          <UserIcon />
+        <Button variant="ghost" size="icon" className="rounded-full" aria-label={`Account: ${name || email}`}>
+          <span className="grid size-7 place-items-center rounded-full bg-muted text-[11px] font-semibold">
+            {initials(name, email)}
+          </span>
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-60">
+      <DropdownMenuContent align="end" className="w-56">
         <DropdownMenuLabel className="font-normal">
-          <div className="truncate text-sm font-medium">{name}</div>
-          <div className="truncate text-xs text-muted-foreground">{email}</div>
-          {isRole(role) && <div className="mt-1 text-xs text-muted-foreground">{roleLabels[role]}</div>}
+          <div className="truncate text-sm font-medium text-foreground">{name}</div>
+          <div className="truncate text-xs text-muted-foreground">
+            {email}
+            {isRole(role) && ` · ${roleLabels[role]}`}
+          </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         {!session.user.banned && isRole(role) && can(role, { user: ["list"] }) && (

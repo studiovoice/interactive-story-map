@@ -1,12 +1,12 @@
 "use client"
 
-import { ArrowLeftIcon, LoaderCircleIcon, LogOutIcon, MailIcon } from "lucide-react"
+import { LoaderCircleIcon } from "lucide-react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
-import { useEffect, useState, type FormEvent } from "react"
+import { useEffect, useState, type FormEvent, type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
+import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { authClient, signOut, useSession } from "@/lib/auth/client"
 import type { SignInDelivery } from "@/lib/auth/config"
@@ -86,155 +86,175 @@ export function SignInForm({ delivery }: { delivery: SignInDelivery }) {
   // here (an admin trying a link they made) isn't switched to another account by surprise.
   if (link && !sessionPending) {
     const signedInAs = session?.user.email
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle>Sign in as {link.email}</CardTitle>
-          <CardDescription>
-            {signedInAs
-              ? `You're signed in here as ${signedInAs}. Sign out first to use this link, or keep it for ${link.email}.`
-              : "From the sign-in link an admin sent you. It works once."}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          {error && <FieldError>{error}</FieldError>}
-          <div className="flex flex-wrap gap-2">
-            {signedInAs ? (
-              <>
-                <Button onClick={() => signOut()}>
-                  <LogOutIcon /> Sign out
-                </Button>
-                <Button variant="outline" asChild>
-                  <Link href={next}>Stay signed in</Link>
-                </Button>
-              </>
-            ) : error ? (
-              <Button variant="outline" onClick={() => setLink(null)}>
-                <ArrowLeftIcon /> Back to sign-in
-              </Button>
-            ) : (
-              <Button
-                disabled={busy}
-                onClick={() => signInWith("This link has expired or was already used. Ask an admin for a new one.")}
-              >
-                {busy && <LoaderCircleIcon className="animate-spin" />} {busy ? "Signing in…" : "Sign in"}
-              </Button>
-            )}
-          </div>
-        </CardContent>
-      </Card>
+    return signedInAs ? (
+      <Panel
+        title="You're already signed in"
+        description={
+          <>
+            As <Strong>{signedInAs}</Strong>. Sign out to use the link for <Strong>{link.email}</Strong>.
+          </>
+        }
+      >
+        <Button onClick={() => signOut().then(() => router.refresh())}>Sign out</Button>
+        <Button variant="ghost" asChild>
+          <Link href={next}>Stay signed in</Link>
+        </Button>
+      </Panel>
+    ) : (
+      <Panel title={`Sign in as ${link.email}`} description="From the sign-in link an admin sent you. It works once.">
+        {error && <FieldError className="text-center">{error}</FieldError>}
+        {error ? (
+          <Button variant="ghost" onClick={() => setLink(null)}>
+            Back to sign-in
+          </Button>
+        ) : (
+          <Button
+            disabled={busy}
+            autoFocus
+            onClick={() => signInWith("This link has expired or was already used. Ask an admin for a new one.")}
+          >
+            {busy && <LoaderCircleIcon className="animate-spin" />}
+            {busy ? "Signing in…" : "Sign in"}
+          </Button>
+        )}
+      </Panel>
     )
   }
 
   if (session && !sessionPending) {
     return (
-      <Card>
-        <CardHeader>
-          <CardTitle>You&apos;re signed in</CardTitle>
-          <CardDescription>As {session.user.email}.</CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-wrap gap-2">
-          <Button asChild>
-            <Link href={next}>Continue</Link>
+      <Panel
+        title="You're signed in"
+        description={
+          <>
+            as <Strong>{session.user.email}</Strong>
+          </>
+        }
+      >
+        <Button asChild>
+          <Link href={next}>Continue</Link>
+        </Button>
+        <Button variant="ghost" onClick={() => signOut().then(() => router.refresh())}>
+          Sign out
+        </Button>
+      </Panel>
+    )
+  }
+
+  if (step === "email") {
+    return (
+      <Panel description="Invite only. We'll email you a one-time code.">
+        <form onSubmit={sendCode} className="flex flex-col gap-4">
+          <Field data-invalid={!!error}>
+            <FieldLabel htmlFor="email">Email</FieldLabel>
+            <Input
+              id="email"
+              type="email"
+              autoComplete="email"
+              required
+              autoFocus
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+            <FieldError>{error}</FieldError>
+          </Field>
+          <Button type="submit" disabled={busy || !email.trim()}>
+            {busy && <LoaderCircleIcon className="animate-spin" />}
+            Continue
           </Button>
-          <Button variant="outline" onClick={() => signOut()}>
-            <LogOutIcon /> Sign out
-          </Button>
-        </CardContent>
-      </Card>
+        </form>
+      </Panel>
     )
   }
 
   return (
+    <Panel
+      title={delivery === "email" ? "Check your email" : undefined}
+      description={
+        delivery === "email" ? (
+          <>
+            Enter the code sent to <Strong>{email.trim()}</Strong>
+          </>
+        ) : (
+          "Invite only. Use the sign-in link an admin sent you, or enter its email and code."
+        )
+      }
+    >
+      <form onSubmit={verify} className="flex flex-col gap-4">
+        {delivery === "links" && (
+          <Field>
+            <FieldLabel htmlFor="email">Email</FieldLabel>
+            <Input
+              id="email"
+              type="email"
+              autoComplete="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+          </Field>
+        )}
+        <Field data-invalid={!!error}>
+          <FieldLabel htmlFor="code">Code</FieldLabel>
+          <Input
+            id="code"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            pattern="[0-9]*"
+            maxLength={6}
+            required
+            autoFocus={delivery === "email"}
+            value={code}
+            onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
+            placeholder="000000"
+            className="h-11 text-center font-mono text-lg tracking-[0.5em] placeholder:text-muted-foreground/40"
+          />
+          <FieldError>{error}</FieldError>
+        </Field>
+        <Button type="submit" disabled={busy || code.length < 6 || !email.trim()}>
+          {busy && <LoaderCircleIcon className="animate-spin" />}
+          {busy ? "Signing in…" : "Sign in"}
+        </Button>
+      </form>
+      <p className="pt-1 text-center text-xs text-muted-foreground">
+        {delivery === "email" ? (
+          <>
+            <button
+              type="button"
+              className="hover:text-foreground"
+              onClick={() => {
+                setStep("email")
+                setError(null)
+              }}
+            >
+              Use a different email
+            </button>
+            {" · "}
+            <button type="button" className="hover:text-foreground" disabled={busy} onClick={() => sendCode()}>
+              Resend code
+            </button>
+          </>
+        ) : (
+          "No link, or it expired? Ask an admin for a new one."
+        )}
+      </p>
+    </Panel>
+  )
+}
+
+/** The sign-in card. No title on the first step: the page heading already says "Staff sign-in". */
+function Panel({ title, description, children }: { title?: string; description: ReactNode; children: ReactNode }) {
+  return (
     <Card>
       <CardHeader>
-        <CardTitle>Sign in</CardTitle>
-        <CardDescription>
-          {delivery === "links"
-            ? "For staff (admins and curators). Open the sign-in link an admin sent you, or enter the code from it. Don't have one, or it expired? Ask an admin for a new one."
-            : step === "email"
-              ? "For staff (admins and curators). We'll email you a one-time code."
-              : `If ${email.trim()} has an account, a code is on its way. It works once and expires in 10 minutes.`}
-        </CardDescription>
+        {title && <CardTitle>{title}</CardTitle>}
+        <CardDescription>{description}</CardDescription>
       </CardHeader>
-      <CardContent>
-        {step === "email" ? (
-          <form onSubmit={sendCode} className="flex flex-col gap-4">
-            <Field data-invalid={!!error}>
-              <FieldLabel htmlFor="email">Email</FieldLabel>
-              <Input
-                id="email"
-                type="email"
-                autoComplete="email"
-                required
-                autoFocus
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-              <FieldError>{error}</FieldError>
-            </Field>
-            <Button type="submit" disabled={busy || !email.trim()}>
-              {busy ? <LoaderCircleIcon className="animate-spin" /> : <MailIcon />} Email me a code
-            </Button>
-          </form>
-        ) : (
-          <form onSubmit={verify} className="flex flex-col gap-4">
-            {delivery === "links" && (
-              <Field>
-                <FieldLabel htmlFor="email">Email</FieldLabel>
-                <Input
-                  id="email"
-                  type="email"
-                  autoComplete="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                />
-              </Field>
-            )}
-            <Field data-invalid={!!error}>
-              <FieldLabel htmlFor="code">Code</FieldLabel>
-              <Input
-                id="code"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                pattern="[0-9]*"
-                maxLength={6}
-                required
-                autoFocus={delivery === "email"}
-                value={code}
-                onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
-                className="font-mono text-lg tracking-[0.4em]"
-              />
-              <FieldError>{error}</FieldError>
-              {delivery === "email" && (
-                <FieldDescription>Didn&apos;t get it? Check spam, or send a new one.</FieldDescription>
-              )}
-            </Field>
-            <Button type="submit" disabled={busy || code.length < 6 || !email.trim()}>
-              {busy && <LoaderCircleIcon className="animate-spin" />} {busy ? "Signing in…" : "Sign in"}
-            </Button>
-            {delivery === "email" && (
-              <div className="flex justify-between gap-2">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    setStep("email")
-                    setError(null)
-                  }}
-                >
-                  <ArrowLeftIcon /> Different email
-                </Button>
-                <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => sendCode()}>
-                  Send a new code
-                </Button>
-              </div>
-            )}
-          </form>
-        )}
-      </CardContent>
+      <CardContent className="flex flex-col gap-3">{children}</CardContent>
     </Card>
   )
+}
+
+function Strong({ children }: { children: ReactNode }) {
+  return <span className="font-medium text-foreground">{children}</span>
 }
