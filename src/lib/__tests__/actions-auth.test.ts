@@ -67,6 +67,10 @@ const store = vi.hoisted(() => {
     audit: {
       record: vi.fn(async () => ({})),
     },
+    moderation: {
+      decide: vi.fn(async () => ({ deleted: null })),
+      hold: vi.fn(async () => {}),
+    },
   }
 })
 
@@ -138,6 +142,8 @@ const calls: Record<string, () => Promise<{ ok: boolean; error?: string }>> = {
   restoreSubmission: () => actions.restoreSubmission("pt_1"),
   deleteSubmissions: () => actions.deleteSubmissions(["pt_1"]),
   retrySubmissionProcessing: () => actions.retrySubmissionProcessing("pt_1"),
+  decideModeration: () => actions.decideModeration({ type: "point", id: "pt_1" }, { action: "keep" }),
+  holdContent: () => actions.holdContent({ type: "story", id: "sty_1" }, "Shows a home address"),
   inviteUser: () => actions.inviteUser({ email: "new@example.org", role: "curator" }),
   setUserRole: () => actions.setUserRole("usr_other", "admin"),
   banUser: () => actions.banUser("usr_other"),
@@ -167,6 +173,8 @@ const allowed: Record<string, Role[]> = {
   restoreSubmission: ["admin"],
   deleteSubmissions: ["admin"],
   retrySubmissionProcessing: ["admin"],
+  decideModeration: ["admin"],
+  holdContent: ["admin"],
   inviteUser: ["admin"],
   setUserRole: ["admin"],
   banUser: ["admin"],
@@ -212,6 +220,26 @@ describe("server actions check permissions", () => {
       })
     })
   }
+
+  it("moderates as the admin, and deletes a removed point's files", async () => {
+    signInAs("admin")
+    const target = { type: "point" as const, id: "pt_1" }
+    expect(await actions.decideModeration(target, { action: "remove", note: "  " })).toMatchObject({
+      ok: false,
+      error: "Say why it's removed",
+    })
+    store.moderation.decide.mockResolvedValueOnce({
+      deleted: { id: "pt_1", media: [{ storageKey: "points/med_1/a.jpg" }] },
+    } as never)
+    await actions.decideModeration(target, { action: "remove", note: "Home address", deleteNow: true })
+    expect(store.moderation.decide).toHaveBeenCalledWith(target, {
+      action: "remove",
+      note: "Home address",
+      deleteNow: true,
+      by: "usr_admin",
+    })
+    expect(deleteStoredMedia).toHaveBeenCalledWith({}, ["points/med_1/a.jpg"])
+  })
 
   it("records the staff member who created a point", async () => {
     signInAs("curator")

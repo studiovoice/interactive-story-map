@@ -6,6 +6,8 @@ import { getAudience } from "@/lib/auth/server"
 import { store } from "@/lib/data"
 import { mediaProcessingEnabled } from "@/lib/jobs/config"
 import type { PointPageOptions } from "@/lib/data/repository"
+import type { ModerationItem } from "@/lib/domain/schema"
+import { fileLabels } from "@/lib/points/media"
 
 /*
  * Read helpers for Server Components. `connection()` marks the read as request-time
@@ -132,6 +134,38 @@ export const getSubmissionProcessing = cache(async () => {
 })
 
 /** A story's audit log (submissions, reviews, withdrawals), newest first. */
+/** A reported or held item, with names for the files its reports are about ("Photo 2"). */
+export type ModerationEntry = ModerationItem & { fileNames: Record<string, string> }
+
+/** The moderation queue (severe first, then oldest). Check `report: ["moderate"]` before calling. */
+export const getModerationQueue = cache(async (): Promise<ModerationEntry[]> => {
+  await connection()
+  const items = await store.moderation.queue()
+  return Promise.all(
+    items.map(async (item) => {
+      if (item.target.type !== "point" || !item.reports.some((r) => r.mediaId)) return { ...item, fileNames: {} }
+      const point = await store.points.get(item.target.id)
+      return { ...item, fileNames: Object.fromEntries(fileLabels(point?.media ?? []).map((f) => [f.id, f.label])) }
+    }),
+  )
+})
+
+/** Items with open reports or holds, for the Review badge. Moderators only. */
+export const getModerationCount = cache(async () => {
+  await connection()
+  return store.moderation.countQueue()
+})
+
+/**
+ * Whether a story the viewer can't see was taken down for moderation (published and held), so its
+ * page can say it's under review rather than "not found". Says nothing about drafts.
+ */
+export const isStoryHeld = cache(async (id: string) => {
+  await connection()
+  const story = await store.stories.get(id)
+  return !!story && story.status === "published" && story.heldAt !== null
+})
+
 export const getStoryHistory = cache(async (storyId: string) => {
   await connection()
   return store.audit.forEntity("story", storyId)

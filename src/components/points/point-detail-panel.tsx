@@ -15,6 +15,7 @@ import { AttachmentList } from "./point-media"
 import { PointMediaViewer } from "./point-media-viewer"
 import { areaLabel } from "@/lib/points/place-label"
 import { ReportButton } from "@/components/reports/report-button"
+import { HoldButton } from "@/components/moderation/moderation-queue"
 
 export function PointDetailPanel({
   summary,
@@ -52,6 +53,7 @@ export function PointDetailPanel({
   const canEditAll = useCan({ point: ["edit"] })
   const canEditMetadata = useCan({ point: ["edit-metadata"] })
   const canEdit = canEditAll || canEditMetadata
+  const canModerate = useCan({ report: ["moderate"] })
   return (
     <aside
       aria-label="Point details"
@@ -63,6 +65,8 @@ export function PointDetailPanel({
       <div className="flex shrink-0 items-center gap-1 border-b py-1.5 pr-1.5 pl-3">
         <Badge variant="secondary">{mediaSummary(summary.mediaKinds)}</Badge>
         <span className="flex-1" />
+        {point?.heldAt && <Badge variant="destructive">Taken down</Badge>}
+        {point && !point.heldAt && canModerate && <HoldButton target={{ type: "point", id: point.id }} iconOnly />}
         {point && <ReportButton target={{ type: "point", id: point.id }} files={fileLabels(point.media)} iconOnly />}
         {canEdit && (
           <Button asChild variant="ghost" size="icon-sm" aria-label="Edit point">

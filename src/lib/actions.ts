@@ -35,6 +35,7 @@ import {
   collectionInputSchema,
   pointInputSchema,
   pointMetadataSchema,
+  reportTargetTypes,
   storyInputSchema,
   type ChapterDraft,
   type Collection,
@@ -222,6 +223,49 @@ export async function deleteSubmissions(ids: string[]): Promise<ActionResult<Scr
       deleted.flatMap((p) => removedStorageKeys(p.media, [])),
     )
     return { done: deleted.length, skipped: list.length - deleted.length }
+  })
+}
+
+/* ───────────── moderation ───────────── */
+
+const targetSchema = z.object({ type: z.enum(reportTargetTypes), id: z.string().min(1).max(100) })
+export type ModerationTarget = z.input<typeof targetSchema>
+
+const moderationNote = z.string().trim().max(1000)
+const decisionSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("keep"), note: moderationNote.default("") }),
+  z.object({ action: z.literal("fixed"), note: moderationNote.min(1, "Say what you changed") }),
+  z.object({
+    action: z.literal("remove"),
+    note: moderationNote.min(1, "Say why it's removed"),
+    deleteNow: z.boolean().default(false),
+  }),
+])
+export type ModerationInput = z.input<typeof decisionSchema>
+
+/**
+ * A moderator's decision on a reported or held item (see `ModerationDecision`). A point deleted at
+ * once takes its files with it.
+ */
+export async function decideModeration(target: ModerationTarget, decision: ModerationInput): Promise<ActionResult> {
+  return run(async () => {
+    const viewer = await requirePermission({ report: ["moderate"] })
+    const t = targetSchema.parse(target)
+    const d = decisionSchema.parse(decision)
+    const { deleted } = await store.moderation.decide(t, { ...d, by: viewer.id })
+    if (deleted) await deleteStoredMedia(getStorage(), removedStorageKeys(deleted.media, []))
+    return undefined
+  })
+}
+
+/** Take something down now, without a report (it joins the moderation queue). */
+export async function holdContent(target: ModerationTarget, reason: string): Promise<ActionResult> {
+  return run(async () => {
+    const viewer = await requirePermission({ report: ["moderate"] })
+    const t = targetSchema.parse(target)
+    const why = z.string().trim().min(1, "Say why it's held").max(500).parse(reason)
+    await store.moderation.hold(t, why, viewer.id)
+    return undefined
   })
 }
 

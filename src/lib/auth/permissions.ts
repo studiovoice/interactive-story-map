@@ -4,7 +4,8 @@
  *
  * Only staff have accounts. The public never signs in (see docs/plans/auth-and-roles.md).
  *
- *   admin    everything: content, approving uploads, reviewing (publishing) stories, users and roles
+ *   admin    everything: content, approving uploads, reviewing (publishing) stories, moderating
+ *            reports, users and roles
  *   curator  collections and draft stories, submitting stories for review, deleting their own
  *            drafts, adding points, and a point's metadata (tags, time, time precision)
  *
@@ -23,6 +24,8 @@ export const statements = {
   // delete: any story; delete-own-draft: a draft you started.
   story: ["create", "edit", "submit", "review", "delete", "delete-own-draft"],
   collection: ["create", "edit", "delete"],
+  // moderate: see reports and holds, hold anything, and keep up, fix or remove reported content.
+  report: ["moderate"],
 } as const
 
 export const ac = createAccessControl(statements)
@@ -35,6 +38,7 @@ export const roles = {
     point: ["create", "edit-metadata", "edit", "delete", "screen"],
     story: ["create", "edit", "submit", "review", "delete", "delete-own-draft"],
     collection: ["create", "edit", "delete"],
+    report: ["moderate"],
   }),
   curator: ac.newRole({
     point: ["create", "edit-metadata"],

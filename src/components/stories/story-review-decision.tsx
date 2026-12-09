@@ -27,6 +27,9 @@ const actionLabels: Partial<Record<AuditAction, string>> = {
   "story.withdraw": "Withdrawn to draft",
   "story.delete": "Deleted",
   "story.publish": "Published without review",
+  "story.hold": "Taken down for moderation",
+  "story.release": "Back up after moderation",
+  "story.remove": "Taken offline by a moderator",
 }
 
 /**

@@ -15,6 +15,7 @@ import { PointMediaViewer } from "@/components/points/point-media-viewer"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { ReportButton } from "@/components/reports/report-button"
+import { HoldButton } from "@/components/moderation/moderation-queue"
 import { fileLabels, hasVideo } from "@/lib/points/media"
 import type { StoryDetail } from "@/lib/domain/schema"
 import { boundsOf, lineFeature } from "@/lib/geo"
@@ -44,11 +45,14 @@ export function StoryPlayer({
   story,
   startAtPointId,
   autoplay = false,
+  held = false,
   banner,
 }: {
   story: StoryDetail
   startAtPointId?: string
   autoplay?: boolean
+  /** Taken down for moderation (the story passed in has no staff fields, so it's said here). */
+  held?: boolean
   /** Shown above the player, e.g. the review decision for admins. */
   banner?: ReactNode
 }) {
@@ -58,7 +62,7 @@ export function StoryPlayer({
     return (
       <div className="flex h-[calc(100dvh-3.5rem)] flex-col">
         {banner}
-        <PlayerHeader story={story} timeline={timeline} />
+        <PlayerHeader story={story} timeline={timeline} held={held} />
         <Empty className="m-4 border">
           <EmptyHeader>
             <EmptyTitle>This story has no points yet</EmptyTitle>
@@ -80,7 +84,14 @@ export function StoryPlayer({
     )
   }
   return (
-    <Player story={story} timeline={timeline} startAtPointId={startAtPointId} autoplay={autoplay} banner={banner} />
+    <Player
+      story={story}
+      timeline={timeline}
+      startAtPointId={startAtPointId}
+      autoplay={autoplay}
+      held={held}
+      banner={banner}
+    />
   )
 }
 
@@ -89,10 +100,12 @@ function Player({
   timeline,
   startAtPointId,
   autoplay,
+  held,
   banner,
 }: {
   story: StoryDetail
   timeline: Timeline
+  held: boolean
   banner: ReactNode
   startAtPointId?: string
   autoplay: boolean
@@ -236,7 +249,7 @@ function Player({
   return (
     <div className="flex flex-col md:h-[calc(100dvh-3.5rem)]">
       {banner}
-      <PlayerHeader story={story} timeline={timeline} />
+      <PlayerHeader story={story} timeline={timeline} held={held} />
 
       <div className="relative px-3 sm:px-4 md:min-h-0 md:flex-1">
         <div className="relative h-[45dvh] overflow-hidden rounded-xl border md:h-full [&_.maplibregl-ctrl-top-left]:top-[78px]!">
@@ -451,7 +464,7 @@ function Player({
   )
 }
 
-function PlayerHeader({ story, timeline }: { story: StoryDetail; timeline: Timeline }) {
+function PlayerHeader({ story, timeline, held }: { story: StoryDetail; timeline: Timeline; held: boolean }) {
   const when =
     timeline.startsAt === null
       ? null
@@ -459,6 +472,7 @@ function PlayerHeader({ story, timeline }: { story: StoryDetail; timeline: Timel
         ? `${formatDate(timeline.startsAt)} – ${formatDate(timeline.endsAt)}`
         : formatDate(timeline.startsAt)
   const canEdit = useCan({ story: ["edit"] })
+  const canModerate = useCan({ report: ["moderate"] })
   // Collection pages are staff only for now.
   const staff = useViewerRole() !== null
   return (
@@ -484,7 +498,8 @@ function PlayerHeader({ story, timeline }: { story: StoryDetail; timeline: Timel
           )}
         </p>
       </div>
-      {story.status === "published" && <ReportButton target={{ type: "story", id: story.id }} />}
+      {story.status === "published" && !held && canModerate && <HoldButton target={{ type: "story", id: story.id }} />}
+      {story.status === "published" && !held && <ReportButton target={{ type: "story", id: story.id }} />}
       {canEdit && (
         <Button asChild variant="outline" size="sm">
           <Link href={`/stories/${story.id}/edit`}>

@@ -1,10 +1,10 @@
 import Link from "next/link"
 import { can, type Role } from "@/lib/auth/permissions"
-import { getReviewCount, getSubmissionCount } from "@/lib/queries"
+import { getModerationCount, getReviewCount, getSubmissionCount } from "@/lib/queries"
 import { cn } from "@/lib/utils"
 
 /** Links between the review queues the viewer can work on, each with what's waiting. */
-export async function ReviewTabs({ role, current }: { role: Role; current: "submissions" | "stories" }) {
+export async function ReviewTabs({ role, current }: { role: Role; current: "submissions" | "stories" | "reports" }) {
   const tabs = [
     can(role, { point: ["screen"] }) && {
       key: "submissions",
@@ -17,6 +17,12 @@ export async function ReviewTabs({ role, current }: { role: Role; current: "subm
       label: "Stories",
       href: "/admin/review/stories",
       count: getReviewCount(),
+    },
+    can(role, { report: ["moderate"] }) && {
+      key: "reports",
+      label: "Reports",
+      href: "/admin/review/reports",
+      count: getModerationCount(),
     },
   ].filter((t) => !!t)
   if (tabs.length < 2) return null
