@@ -124,7 +124,6 @@ export function PointForm({
   const [approximate, setApproximate] = useState(point?.timePrecision === "approximate")
   const [tags, setTags] = useState(point?.tags.join(", ") ?? "")
   const [issueIds, setIssueIds] = useState(point?.issueIds ?? [])
-  const [contributor, setContributor] = useState(point?.contributor ?? "")
   const [media, setMedia] = useState<MediaRow[]>(
     point?.media.map((m) => ({ ...m, durationText: m.durationSec?.toString() })) ?? [],
   )
@@ -182,7 +181,7 @@ export function PointForm({
     timePrecision: approximate ? "approximate" : "exact",
     tags: [],
     issueIds,
-    contributor,
+    contributor: point?.contributor ?? "",
     media: media.filter((m) => m.url || m.storageKey),
     ...kept,
     // Area names come from the server after saving; the preview keeps the current ones.
@@ -238,7 +237,8 @@ export function PointForm({
         ),
       ],
       issueIds,
-      contributor,
+      // No longer asked for (uploads are anonymous); pass through what an older point has so a save keeps it.
+      contributor: point?.contributor ?? "",
       media: media
         .filter((m) => (m.source === "storage" ? m.storageKey : m.url?.trim() || m.fileName?.trim()))
         // eslint-disable-next-line @typescript-eslint/no-unused-vars -- localName is form-only, never sent
@@ -346,16 +346,6 @@ export function PointForm({
             Where the text was found or first published, such as a quote&apos;s source.
           </FieldDescription>
           <FieldError errors={err("textSourceUrl")} />
-        </Field>
-
-        <Field>
-          <FieldLabel htmlFor="contributor">Uploaded by</FieldLabel>
-          <Input
-            id="contributor"
-            value={contributor}
-            onChange={(e) => setContributor(e.target.value)}
-            placeholder="Anonymous contributor"
-          />
         </Field>
 
         <FieldSet>
