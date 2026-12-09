@@ -170,6 +170,8 @@ export interface StoryRepository {
   submit(id: string, by: string): Promise<StoredStory>
   /** in_review → published (approve) or draft (changes needed, explained in `note`). */
   review(id: string, decision: ReviewDecision): Promise<StoredStory>
+  /** draft → published without review: for reviewers' own stories. Counts as submitted and reviewed by `by`. */
+  publish(id: string, by: string): Promise<StoredStory>
   /** in_review or published → draft, to edit it again. */
   withdraw(id: string, by: string): Promise<StoredStory>
   /** Replace the story's chapters (and their point memberships) with `chapters`, in order. */

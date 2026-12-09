@@ -1,4 +1,4 @@
-import { BookOpenIcon, PencilIcon, PlayIcon, PlusIcon } from "lucide-react"
+import { BookOpenIcon, EyeIcon, PencilIcon, PlayIcon, PlusIcon } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
@@ -7,7 +7,7 @@ import { CollectionActions, StoryRowMenu } from "@/components/collections/collec
 import { NewStoryDialog } from "@/components/collections/collection-dialogs"
 import { PageContainer, PageHeader } from "@/components/page-header"
 import { PageLoading } from "@/components/page-loading"
-import { Badge } from "@/components/ui/badge"
+import { StatusBadge } from "@/components/stories/story-status-badge"
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -21,6 +21,7 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTi
 import { requireStaff } from "@/lib/auth/page"
 import { getViewer } from "@/lib/auth/server"
 import { getCollection, getStoriesByCollection } from "@/lib/queries"
+import { canDeleteStory, canEditStory } from "@/lib/stories/workflow"
 import { formatRange } from "@/lib/time"
 
 export async function generateMetadata({ params }: PageProps<"/collections/[collectionId]">): Promise<Metadata> {
@@ -41,8 +42,8 @@ export default function CollectionPage({ params }: PageProps<"/collections/[coll
 
 async function CollectionDetail({ params }: Pick<PageProps<"/collections/[collectionId]">, "params">) {
   const { collectionId } = await params
-  // Staff only for now; both roles may manage collections and stories.
-  await requireStaff(`/collections/${collectionId}`)
+  // Staff only; what each person may do to a story depends on its status (src/lib/stories/workflow.ts).
+  const viewer = await requireStaff(`/collections/${collectionId}`)
   const [collection, stories] = await Promise.all([getCollection(collectionId), getStoriesByCollection(collectionId)])
   if (!collection) notFound()
 
@@ -79,7 +80,12 @@ async function CollectionDetail({ params }: Pick<PageProps<"/collections/[collec
         description={collection.description}
         actions={
           <>
-            <CollectionActions collection={collection} storyCount={stories.length} />
+            <CollectionActions
+              collection={collection}
+              storyCount={stories.length}
+              // Deleting a collection deletes its stories, so it needs leave to delete each one.
+              canDelete={stories.every((s) => canDeleteStory(viewer, s))}
+            />
             {newStory}
           </>
         }
@@ -107,6 +113,7 @@ async function CollectionDetail({ params }: Pick<PageProps<"/collections/[collec
         <ul className="divide-y overflow-hidden rounded-xl border">
           {stories.map((s) => {
             const range = formatRange(s.startsAt, s.endsAt)
+            const editable = canEditStory(viewer, s)
             return (
               <li key={s.id} className="flex items-center gap-3 p-3 sm:gap-4 sm:p-4">
                 <Button asChild size="icon-lg" className="shrink-0 rounded-full" aria-label={`Play ${s.title}`}>
@@ -119,7 +126,7 @@ async function CollectionDetail({ params }: Pick<PageProps<"/collections/[collec
                     <Link href={`/stories/${s.id}`} className="truncate font-medium hover:underline">
                       {s.title}
                     </Link>
-                    {s.status === "draft" && <Badge variant="outline">Draft</Badge>}
+                    <StatusBadge status={s.status} />
                   </div>
                   {s.summary && <p className="line-clamp-1 text-sm text-muted-foreground">{s.summary}</p>}
                   <p className="mt-0.5 text-xs text-muted-foreground">
@@ -134,10 +141,10 @@ async function CollectionDetail({ params }: Pick<PageProps<"/collections/[collec
                 </div>
                 <Button asChild variant="outline" size="sm" className="hidden sm:inline-flex">
                   <Link href={`/stories/${s.id}/edit`}>
-                    <PencilIcon /> Edit
+                    {editable ? <PencilIcon /> : <EyeIcon />} {editable ? "Edit" : "View"}
                   </Link>
                 </Button>
-                <StoryRowMenu story={s} />
+                <StoryRowMenu story={s} editable={editable} canDelete={canDeleteStory(viewer, s)} />
               </li>
             )
           })}

@@ -26,6 +26,7 @@ const actionLabels: Record<AuditAction, string> = {
   "story.request_changes": "Sent back for changes",
   "story.withdraw": "Withdrawn to draft",
   "story.delete": "Deleted",
+  "story.publish": "Published without review",
 }
 
 /**

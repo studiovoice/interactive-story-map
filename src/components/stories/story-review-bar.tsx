@@ -1,24 +1,25 @@
 "use client"
 
-import { CircleAlertIcon, ClockIcon, GlobeIcon, SendIcon, Undo2Icon } from "lucide-react"
+import { CircleAlertIcon, GlobeIcon, SendIcon, Undo2Icon } from "lucide-react"
 import { useState, useTransition } from "react"
 import { toast } from "sonner"
 import { ConfirmDelete } from "@/components/confirm-delete"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { submitStory, withdrawStory } from "@/lib/actions"
+import { publishStory, submitStory, withdrawStory } from "@/lib/actions"
 import type { Role } from "@/lib/auth/permissions"
 import type { StoryDetail } from "@/lib/domain/schema"
-import { canEditStory, canSubmitStory, canWithdrawStory } from "@/lib/stories/workflow"
+import { canEditStory, canPublishStory, canSubmitStory, canWithdrawStory } from "@/lib/stories/workflow"
 import { cn } from "@/lib/utils"
+import { StatusBadge } from "./story-status-badge"
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" })
 const when = (iso: string | null | undefined) => (iso ? dateFormat.format(new Date(iso)) : null)
 
 /**
  * Where the story is in review, at the top of the editor, with the move the viewer can make next:
- * submit a draft, or withdraw a story in review or published to edit it. A draft sent back shows
- * the reviewer's note. `saveFirst` saves unsaved changes before submitting.
+ * submit a draft (admins may also publish theirs directly), or withdraw a story in review or
+ * published to edit it. A draft sent back shows the reviewer's note. `saveFirst` saves unsaved changes before
+ * submitting or publishing.
  */
 export function StoryReviewBar({
   story,
@@ -33,6 +34,7 @@ export function StoryReviewBar({
 }) {
   const [pending, start] = useTransition()
   const [withdrawing, setWithdrawing] = useState(false)
+  const [publishing, setPublishing] = useState(false)
 
   function submit() {
     start(async () => {
@@ -63,8 +65,23 @@ export function StoryReviewBar({
               ? "Live. Saving updates the public story."
               : "Live. Withdraw it to make changes; it's offline until approved again.")}
         </span>
+        {canPublishStory(viewer, story) && (
+          <Button
+            size="sm"
+            disabled={pending}
+            onClick={() => (dirty ? saveFirst(() => setPublishing(true)) : setPublishing(true))}
+          >
+            <GlobeIcon /> {dirty ? "Save & publish" : "Publish"}
+          </Button>
+        )}
         {canSubmitStory(viewer, story) && (
-          <Button size="sm" disabled={pending} onClick={() => (dirty ? saveFirst(submit) : submit())}>
+          // Secondary for admins, who'd usually publish their own story directly.
+          <Button
+            size="sm"
+            variant={canPublishStory(viewer, story) ? "outline" : "default"}
+            disabled={pending}
+            onClick={() => (dirty ? saveFirst(submit) : submit())}
+          >
             <SendIcon /> {pending ? "Sending…" : dirty ? "Save & submit" : "Submit for review"}
           </Button>
         )}
@@ -90,27 +107,21 @@ export function StoryReviewBar({
             : "It goes back to draft so you can edit it. Submit it again when it's ready."
         }
         confirmLabel="Withdraw"
+        pendingLabel="Withdrawing…"
         successMessage="Withdrawn to draft"
         action={() => withdrawStory(story.id)}
       />
+      <ConfirmDelete
+        open={publishing}
+        onOpenChange={setPublishing}
+        title="Publish this story?"
+        description="It goes live straight away, without review, and its points show on the public map."
+        confirmLabel="Publish"
+        pendingLabel="Publishing…"
+        destructive={false}
+        successMessage="Published"
+        action={() => publishStory(story.id)}
+      />
     </section>
   )
-}
-
-export function StatusBadge({ status }: { status: StoryDetail["status"] }) {
-  if (status === "published") {
-    return (
-      <Badge variant="secondary" className="gap-1">
-        <GlobeIcon /> Published
-      </Badge>
-    )
-  }
-  if (status === "in_review") {
-    return (
-      <Badge variant="outline" className="gap-1 border-amber-500/50">
-        <ClockIcon /> In review
-      </Badge>
-    )
-  }
-  return <Badge variant="outline">Draft</Badge>
 }

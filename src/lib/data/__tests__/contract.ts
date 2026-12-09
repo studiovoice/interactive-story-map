@@ -815,6 +815,21 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         expect(await store.stories.get(s.id)).toEqual(published)
       })
 
+      it("publishes a draft directly, counting it as submitted and reviewed", async () => {
+        await h.addUser("usr_ada")
+        const c = await store.collections.create({ title: "C" })
+        const s = await store.stories.create({ collectionId: c.id, title: "S" }, { createdBy: "usr_ada" })
+        const published = await store.stories.publish(s.id, "usr_ada")
+        expect(published).toMatchObject({ status: "published", submittedBy: "usr_ada", reviewedBy: "usr_ada", reviewNote: null })
+        expect(published.reviewedAt).toBe(published.submittedAt)
+        expect(await store.stories.getDetail(s.id, PUBLIC)).not.toBeNull()
+        expect((await store.audit.forEntity("story", s.id)).map((e) => e.action)).toEqual(["story.publish"])
+
+        await store.stories.withdraw(s.id, "usr_ada")
+        await store.stories.submit(s.id, "usr_ada")
+        await expect(store.stories.publish(s.id, "usr_ada")).rejects.toBeInstanceOf(WorkflowError) // in review: review it
+      })
+
       it("withdraws an in-review or published story to draft", async () => {
         await h.addUser("usr_cora")
         const c = await store.collections.create({ title: "C" })

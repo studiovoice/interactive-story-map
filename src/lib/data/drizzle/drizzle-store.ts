@@ -609,6 +609,19 @@ export function createDrizzleStore(db: Db): DataStore {
           { action: approve ? "story.approve" : "story.request_changes", by, note: reviewNote },
         )
       },
+      async publish(id, by) {
+        const at = now()
+        return moveStory(
+          id,
+          {
+            from: ["draft"],
+            to: "published",
+            set: { submittedAt: at, submittedBy: by, reviewedAt: at, reviewedBy: by, reviewNote: null },
+            refusal: "Only a draft can be published directly",
+          },
+          { action: "story.publish", by },
+        )
+      },
       async withdraw(id, by) {
         return moveStory(
           id,

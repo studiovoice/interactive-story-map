@@ -383,6 +383,7 @@ export const auditActions = [
   "story.request_changes",
   "story.withdraw",
   "story.delete",
+  "story.publish", // an admin's own draft, published without review
 ] as const
 export type AuditAction = (typeof auditActions)[number]
 

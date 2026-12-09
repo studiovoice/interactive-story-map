@@ -15,12 +15,14 @@ import {
 } from "@/components/ui/alert-dialog"
 import type { ActionResult } from "@/lib/actions"
 
-/** A destructive action behind a confirmation dialog. */
+/** An action behind a confirmation dialog: destructive (a delete) unless `destructive` is false. */
 export function ConfirmDelete({
   trigger,
   title,
   description,
   confirmLabel = "Delete",
+  pendingLabel = "Deleting…",
+  destructive = true,
   action,
   onDone,
   successMessage = "Deleted",
@@ -34,6 +36,8 @@ export function ConfirmDelete({
   title: string
   description: ReactNode
   confirmLabel?: string
+  pendingLabel?: string
+  destructive?: boolean
   action: () => Promise<ActionResult<unknown>>
   onDone?: () => void
   successMessage?: string
@@ -56,7 +60,7 @@ export function ConfirmDelete({
         <AlertDialogFooter>
           <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
           <AlertDialogAction
-            variant="destructive"
+            variant={destructive ? "destructive" : "default"}
             disabled={pending}
             onClick={(e) => {
               e.preventDefault()
@@ -72,7 +76,7 @@ export function ConfirmDelete({
               })
             }}
           >
-            {pending ? "Deleting…" : confirmLabel}
+            {pending ? pendingLabel : confirmLabel}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

@@ -1,6 +1,6 @@
 "use client"
 
-import { MoreHorizontalIcon, PencilIcon, PlayIcon, Trash2Icon } from "lucide-react"
+import { EyeIcon, MoreHorizontalIcon, PencilIcon, PlayIcon, Trash2Icon } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
@@ -17,7 +17,16 @@ import { deleteCollection, deleteStory } from "@/lib/actions"
 import type { Collection, StorySummary } from "@/lib/domain/schema"
 import { CollectionDialog } from "./collection-dialogs"
 
-export function CollectionActions({ collection, storyCount }: { collection: Collection; storyCount: number }) {
+/** Edit the collection; delete it only if `canDelete` (the viewer may delete every story in it). */
+export function CollectionActions({
+  collection,
+  storyCount,
+  canDelete,
+}: {
+  collection: Collection
+  storyCount: number
+  canDelete: boolean
+}) {
   const router = useRouter()
   return (
     <>
@@ -29,27 +38,38 @@ export function CollectionActions({ collection, storyCount }: { collection: Coll
           </Button>
         }
       />
-      <ConfirmDelete
-        title="Delete this collection?"
-        description={
-          storyCount
-            ? `“${collection.title}” and its ${storyCount} ${storyCount === 1 ? "story" : "stories"} will be deleted. Points are kept.`
-            : `“${collection.title}” will be deleted.`
-        }
-        action={() => deleteCollection(collection.id)}
-        successMessage="Collection deleted"
-        onDone={() => router.push("/collections")}
-        trigger={
-          <Button variant="destructive" size="icon" aria-label="Delete collection">
-            <Trash2Icon />
-          </Button>
-        }
-      />
+      {canDelete && (
+        <ConfirmDelete
+          title="Delete this collection?"
+          description={
+            storyCount
+              ? `“${collection.title}” and its ${storyCount} ${storyCount === 1 ? "story" : "stories"} will be deleted. Points are kept.`
+              : `“${collection.title}” will be deleted.`
+          }
+          action={() => deleteCollection(collection.id)}
+          successMessage="Collection deleted"
+          onDone={() => router.push("/collections")}
+          trigger={
+            <Button variant="destructive" size="icon" aria-label="Delete collection">
+              <Trash2Icon />
+            </Button>
+          }
+        />
+      )}
     </>
   )
 }
 
-export function StoryRowMenu({ story }: { story: StorySummary }) {
+/** `editable` / `canDelete`: from src/lib/stories/workflow.ts, worked out on the server. */
+export function StoryRowMenu({
+  story,
+  editable,
+  canDelete,
+}: {
+  story: StorySummary
+  editable: boolean
+  canDelete: boolean
+}) {
   const [confirming, setConfirming] = useState(false)
   return (
     <>
@@ -67,13 +87,17 @@ export function StoryRowMenu({ story }: { story: StorySummary }) {
           </DropdownMenuItem>
           <DropdownMenuItem asChild>
             <Link href={`/stories/${story.id}/edit`}>
-              <PencilIcon /> Edit
+              {editable ? <PencilIcon /> : <EyeIcon />} {editable ? "Edit" : "View in editor"}
             </Link>
           </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem variant="destructive" onSelect={() => setConfirming(true)}>
-            <Trash2Icon /> Delete
-          </DropdownMenuItem>
+          {canDelete && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem variant="destructive" onSelect={() => setConfirming(true)}>
+                <Trash2Icon /> Delete
+              </DropdownMenuItem>
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
       <ConfirmDelete

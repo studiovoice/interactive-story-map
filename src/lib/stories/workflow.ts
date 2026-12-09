@@ -2,7 +2,7 @@
  * Who may do what to a story in each status (docs/plans/submissions-curation-moderation.md). Pure,
  * so the server actions (the real check) and the editor (which buttons to show) agree.
  *
- *   draft      edit, submit, delete (admins; curators their own)
+ *   draft      edit, submit, publish directly (admins), delete (admins; curators their own)
  *   in_review  locked: withdraw it to edit; admins approve or send it back
  *   published  withdraw it to edit (it goes offline); admins may also fix it in place
  */
@@ -19,8 +19,13 @@ export function canEditStory(who: Who, story: StoryState): boolean {
   return true
 }
 
+/** Curators submit their drafts; admins may too, for another admin's opinion. */
 export const canSubmitStory = (who: Who, story: StoryState) =>
   story.status === "draft" && !!who && can(who.role, { story: ["submit"] })
+
+/** Admins publish their own drafts without review. */
+export const canPublishStory = (who: Who, story: StoryState) =>
+  story.status === "draft" && !!who && can(who.role, { story: ["review"] })
 
 export const canReviewStory = (who: Who, story: StoryState) =>
   story.status === "in_review" && !!who && can(who.role, { story: ["review"] })

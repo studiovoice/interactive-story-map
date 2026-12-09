@@ -226,6 +226,14 @@ export async function reviewStory(
   })
 }
 
+/** Publish a draft without review: admins' own stories. */
+export async function publishStory(id: string): Promise<ActionResult<Story>> {
+  return run(async () => {
+    const viewer = await requirePermission({ story: ["review"] })
+    return store.stories.publish(id, viewer.id)
+  })
+}
+
 /** Take a story in review or published back to draft to edit it. A published story goes offline. */
 export async function withdrawStory(id: string): Promise<ActionResult<Story>> {
   return run(async () => {

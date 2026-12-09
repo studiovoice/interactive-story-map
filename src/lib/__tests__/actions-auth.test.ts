@@ -35,6 +35,7 @@ const store = vi.hoisted(() => {
       submit: vi.fn(async () => story),
       review: vi.fn(async () => story),
       withdraw: vi.fn(async () => story),
+      publish: vi.fn(async () => story),
     },
     audit: {
       record: vi.fn(async () => ({})),
@@ -89,6 +90,7 @@ const calls: Record<string, () => Promise<{ ok: boolean; error?: string }>> = {
   submitStory: () => actions.submitStory("sty_1"),
   reviewStory: () => actions.reviewStory("sty_1", { approve: true }),
   withdrawStory: () => actions.withdrawStory("sty_1"),
+  publishStory: () => actions.publishStory("sty_1"),
 }
 
 /** Who may call what (docs/plans/auth-and-roles.md). */
@@ -108,6 +110,7 @@ const allowed: Record<string, Role[]> = {
   submitStory: ["curator", "admin"],
   reviewStory: ["admin"],
   withdrawStory: ["curator", "admin"],
+  publishStory: ["admin"],
 }
 
 beforeEach(() => vi.clearAllMocks())
@@ -184,6 +187,8 @@ describe("story review", () => {
     await actions.withdrawStory("sty_1")
     expect(store.stories.withdraw).toHaveBeenCalledWith("sty_1", "usr_curator")
     signInAs("admin")
+    await actions.publishStory("sty_1")
+    expect(store.stories.publish).toHaveBeenCalledWith("sty_1", "usr_admin")
     await actions.reviewStory("sty_1", { approve: false, note: " Add dates " })
     expect(store.stories.review).toHaveBeenCalledWith("sty_1", { approve: false, by: "usr_admin", note: "Add dates" })
   })
