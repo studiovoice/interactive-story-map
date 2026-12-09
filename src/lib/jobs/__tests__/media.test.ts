@@ -158,3 +158,34 @@ describe("media.process jobs (the worker routes' logic)", () => {
     )
   })
 })
+
+describe("MEDIA_PROCESSING=off", () => {
+  let h: StoreHarness
+  beforeAll(async () => {
+    h = await pgliteHarness({ mediaProcessing: false })
+  })
+  afterAll(async () => {
+    await h.close?.()
+  })
+
+  it("lets submissions with files straight into the queue and serves their files, but still queues jobs", async () => {
+    const p = await h.store.points.create(
+      { title: "Sent in", location: [0, 0], media: [photo("med_photo0000000")] },
+      { source: "public", termsVersion: "t" },
+    )
+    expect(p.processingStatus).toBe("ready")
+    expect(await h.store.points.countSubmitted()).toBe(1)
+    // Queued anyway, so turning processing on later handles the backlog.
+    expect((await h.store.jobs.forPoint(p.id)).map((j) => j.status)).toEqual(["queued"])
+
+    // The public gets unprocessed files of a published point.
+    await h.addUser("usr_staff")
+    await h.store.points.screen([p.id], { accept: true, by: "usr_staff" })
+    const collection = await h.store.collections.create({ title: "C" })
+    const story = await h.store.stories.create({ collectionId: collection.id, title: "S" })
+    await h.store.stories.saveChapters(story.id, [{ id: "ch_one000000000", title: "One", points: [{ pointId: p.id }] }])
+    await h.store.stories.submit(story.id, "usr_staff")
+    await h.store.stories.review(story.id, { approve: true, by: "usr_staff", note: null })
+    expect(await h.store.points.mediaOwner("med_photo0000000", { audience: "public" })).toBe(p.id)
+  })
+})

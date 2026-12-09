@@ -4,6 +4,7 @@ import { cache } from "react"
 import { connection } from "next/server"
 import { getAudience } from "@/lib/auth/server"
 import { store } from "@/lib/data"
+import { mediaProcessingEnabled } from "@/lib/jobs/config"
 import type { PointPageOptions } from "@/lib/data/repository"
 
 /*
@@ -103,23 +104,31 @@ export const getSubmissions = cache(async (tab: "waiting" | "rejected", page: nu
 })
 
 /**
- * Submissions not in the queue because of their files: how many are still processing, and the ones
- * that failed (oldest first, at most a page). Reads as a screener.
+ * Submissions not in the queue because of their files: still processing, and failed (oldest first, at
+ * most a page each), and whether processing is on at all. Reads as a screener.
  */
 export const getSubmissionProcessing = cache(async () => {
   await connection()
-  const [counts, failed] = await Promise.all([
-    store.points.processingCounts(),
+  const list = (processingStatus: "processing" | "failed") =>
     store.points.page({
       audience: "screener",
       status: "submitted",
-      processingStatus: "failed",
+      processingStatus,
       sort: "oldest",
       page: 1,
       pageSize: SUBMISSIONS_PAGE_SIZE,
-    }),
+    })
+  const [counts, processing, failed] = await Promise.all([
+    store.points.processingCounts(),
+    list("processing"),
+    list("failed"),
   ])
-  return { ...counts, failedRows: failed.rows }
+  return {
+    ...counts,
+    processingRows: processing.rows,
+    failedRows: failed.rows,
+    enabled: mediaProcessingEnabled(),
+  }
 })
 
 /** A story's audit log (submissions, reviews, withdrawals), newest first. */

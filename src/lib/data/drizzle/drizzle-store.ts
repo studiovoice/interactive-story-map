@@ -330,7 +330,15 @@ function pageOrder(sort: PointPageOptions["sort"] = "updated"): SQL[] {
 
 /* ───────────── the store ───────────── */
 
-export function createDrizzleStore(db: Db): DataStore {
+export type StoreOptions = {
+  /**
+   * Off (MEDIA_PROCESSING=off, prototypes only): submissions don't wait for their files, and the
+   * public is served unprocessed files. Jobs are still queued, for when it's turned back on.
+   */
+  mediaProcessing?: boolean
+}
+
+export function createDrizzleStore(db: Db, { mediaProcessing = true }: StoreOptions = {}): DataStore {
   /**
    * Move a story from one of `from` to `to` and record `action`, in one transaction. The update only
    * matches a story still in `from`, so two reviewers can't both act on it.
@@ -390,7 +398,8 @@ export function createDrizzleStore(db: Db): DataStore {
           screenedBy: null,
           rejectedReason: null,
           // A submission's files are processed (hidden data removed) before anyone screens it.
-          processingStatus: isPublic && newStoredFiles(parsed.media, []).length ? "processing" : "ready",
+          processingStatus:
+            mediaProcessing && isPublic && newStoredFiles(parsed.media, []).length ? "processing" : "ready",
           termsVersion: isPublic ? origin.termsVersion.trim() : null,
           termsAgreedAt: isPublic ? ts : null,
           submitterHash: isPublic ? (origin.submitterHash ?? null) : null,
@@ -420,7 +429,9 @@ export function createDrizzleStore(db: Db): DataStore {
             ...normalizePointLocation(merged, prev),
             media: keepProcessing(merged.media, prev.media),
             // A submission gaining files waits for them again before screening.
-            ...(prev.status === "submitted" && added.length ? { processingStatus: "processing" as const } : {}),
+            ...(mediaProcessing && prev.status === "submitted" && added.length
+              ? { processingStatus: "processing" as const }
+              : {}),
             updatedAt: now().toISOString(),
           }
           await checkLabels(tx, next)
@@ -566,7 +577,7 @@ export function createDrizzleStore(db: Db): DataStore {
             and(
               sql`${points.media} @> ${JSON.stringify([{ id: mediaId }])}::jsonb`,
               visiblePoints(audience),
-              audience === "public"
+              audience === "public" && mediaProcessing
                 ? sql`jsonb_path_exists(${points.media}, '$[*] ? (@.id == $id && exists(@.processedAt))', jsonb_build_object('id', ${mediaId}::text))`
                 : undefined,
             ),
@@ -626,7 +637,7 @@ export function createDrizzleStore(db: Db): DataStore {
           const files = newStoredFiles(point.media, []).filter((m) => !m.processedAt && !waiting.has(m.id))
           await queueProcessing(tx, id, files)
           const unprocessed = newStoredFiles(point.media, []).some((m) => !m.processedAt)
-          if (point.status === "submitted" && unprocessed && point.processingStatus !== "processing") {
+          if (mediaProcessing && point.status === "submitted" && unprocessed && point.processingStatus !== "processing") {
             await tx.update(points).set({ processingStatus: "processing" }).where(eq(points.id, id))
           }
           return files.length
