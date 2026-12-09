@@ -24,6 +24,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 /** Reads as a signed-in staff member (sees drafts). */
 const STAFF = { audience: "staff" } as const
+const SCREENER = { audience: "screener" } as const
 const PUBLIC = { audience: "public" } as const
 
 const pointInput = (overrides: Partial<PointInput> = {}): PointInput => ({
@@ -339,7 +340,7 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         const all = { shared, draftOnly, loose, rejected, held, submitted, inHeldStory }
         return { draft, published, heldStory, ...all, allIds: Object.values(all).map((p) => p.id).sort() }
       }
-      type Opts = typeof STAFF | typeof PUBLIC
+      type Opts = typeof STAFF | typeof PUBLIC | typeof SCREENER
       const sorted = (ids: string[]) => [...ids].sort()
 
       it("only show accepted, unheld points in a published, unheld story", async () => {
@@ -349,16 +350,20 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
           page: async (o) => (await store.points.page(o)).rows.map((p) => p.id),
           search: async (o) => (await store.points.search({ ...o, q: "" })).ids,
         }
+        // Curators don't see unscreened or rejected submissions; screeners see everything.
+        const screened = w.allIds.filter((id) => id !== w.rejected.id && id !== w.submitted.id)
         for (const [name, read] of Object.entries(reads)) {
           expect(sorted(await read(PUBLIC)), name).toEqual([w.shared.id])
-          expect(sorted(await read(STAFF)), name).toEqual(w.allIds)
+          expect(sorted(await read(STAFF)), name).toEqual(screened)
+          expect(sorted(await read(SCREENER)), name).toEqual(w.allIds)
         }
         expect((await store.points.page(PUBLIC)).total).toBe(1)
         expect((await store.points.search({ ...PUBLIC, q: "" })).total).toBe(1)
         for (const p of [w.draftOnly, w.loose, w.rejected, w.held, w.submitted, w.inHeldStory]) {
           expect(await store.points.detail(p.id, PUBLIC), p.title).toBeNull()
-          expect((await store.points.detail(p.id, STAFF))?.point.id, p.title).toBe(p.id)
+          expect((await store.points.detail(p.id, SCREENER))?.point.id, p.title).toBe(p.id)
         }
+        for (const p of [w.rejected, w.submitted]) expect(await store.points.detail(p.id, STAFF), p.title).toBeNull()
         expect((await store.points.detail(w.shared.id, PUBLIC))?.point.id).toBe(w.shared.id)
       })
 
@@ -366,8 +371,9 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         await world()
         expect((await store.points.tags(PUBLIC)).map((t) => t.tag)).toEqual(["public-tag"])
         expect((await store.points.tags(STAFF)).map((t) => t.tag)).toEqual(
-          ["held-story-tag", "held-tag", "loose-tag", "public-tag", "rejected-tag"],
+          ["held-story-tag", "held-tag", "loose-tag", "public-tag"],
         )
+        expect((await store.points.tags(SCREENER)).map((t) => t.tag)).toContain("rejected-tag")
       })
 
       it("only load published, unheld stories, and play only their usable points", async () => {
@@ -555,7 +561,8 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         const titles = async (opts: Partial<PointPageOptions>) =>
           (await store.points.page({ ...STAFF, status: "accepted", ...opts })).rows.map((p) => p.title).sort()
         expect(await titles({})).toEqual(["Done", "Half", "No issue", "No time"])
-        expect(await titles({ status: "rejected" })).toEqual(["Rejected"])
+        expect(await titles({ status: "rejected" })).toEqual([]) // curators never see rejected points
+        expect(await titles({ ...SCREENER, status: "rejected" })).toEqual(["Rejected"])
         expect(await titles({ issueId: "racism" })).toEqual(["Done", "Half"])
         expect(await titles({ spaceTypeId: "bridges" })).toEqual(["Done", "Half"])
         expect(await titles({ usage: "unused" })).toEqual(["Half", "No time"])
@@ -1091,6 +1098,92 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         const anonymous = await store.audit.record({ actorId: null, action: "story.delete", entityType: "story", entityId: "sty_x" })
         expect(anonymous).toMatchObject({ actorId: null, actorName: null, note: null, details: null })
         expect(await store.audit.forEntity("point", s.id)).toEqual([])
+      })
+    })
+
+    /* ───────────── screening ───────────── */
+
+    describe("screening", () => {
+      const submit = (title: string) =>
+        store.points.create(pointInput({ title }), { source: "public", createdBy: null })
+
+      it("accepts or rejects only waiting submissions, and logs each one", async () => {
+        await h.addUser("usr_ada")
+        const [a, b, c] = [await submit("A"), await submit("B"), await submit("C")]
+        const staff = await store.points.create(pointInput({ title: "Staff" }))
+        await sleep(5)
+
+        const accepted = await store.points.screen([a.id, staff.id], { accept: true, by: "usr_ada" })
+        expect(accepted.map((p) => p.id)).toEqual([a.id]) // the staff point was never waiting
+        expect(accepted[0]).toMatchObject({ status: "accepted", screenedBy: "usr_ada", rejectedReason: null, updatedAt: a.updatedAt })
+        expect(accepted[0].screenedAt).toMatch(ISO)
+
+        const rejected = await store.points.screen([a.id, b.id, c.id], { accept: false, by: "usr_ada", reason: " Spam " })
+        expect(rejected.map((p) => p.id).sort()).toEqual([b.id, c.id].sort()) // a was already accepted
+        expect(rejected[0]).toMatchObject({ status: "rejected", rejectedReason: "Spam" })
+        await expect(store.points.screen([b.id], { accept: false, by: "usr_ada", reason: "  " })).rejects.toThrow(WorkflowError)
+        expect(await store.points.screen([], { accept: true, by: "usr_ada" })).toEqual([])
+
+        const log = (id: string) => store.audit.forEntity("point", id)
+        expect((await log(a.id)).map((e) => e.action)).toEqual(["point.accept"])
+        expect(await log(b.id)).toMatchObject([{ action: "point.reject", note: "Spam", details: { title: "B" } }])
+        expect(await store.points.countSubmitted()).toBe(0)
+      })
+
+      it("restores a rejected submission to the queue", async () => {
+        await h.addUser("usr_ada")
+        const p = await submit("Oops")
+        await store.points.screen([p.id], { accept: false, by: "usr_ada", reason: "Blurry" })
+        const back = await store.points.restore(p.id, "usr_ada")
+        expect(back).toMatchObject({ status: "submitted", screenedAt: null, screenedBy: null, rejectedReason: null })
+        expect(await store.points.countSubmitted()).toBe(1)
+        await expect(store.points.restore(p.id, "usr_ada")).rejects.toThrow(/Only a rejected submission/)
+        await expect(store.points.restore("pt_missing", "usr_ada")).rejects.toThrow(NotFoundError)
+        expect((await store.audit.forEntity("point", p.id)).map((e) => e.action)).toEqual(["point.restore", "point.reject"])
+      })
+
+      it("deletes submissions as spam but never pool points", async () => {
+        await h.addUser("usr_ada")
+        const spam = await submit("Spam")
+        const pool = await store.points.create(pointInput({ title: "Pool" }))
+        const deleted = await store.points.deleteSubmissions([spam.id, pool.id], "usr_ada", "Deleted as spam")
+        expect(deleted.map((p) => p.id)).toEqual([spam.id])
+        expect(await store.points.get(spam.id)).toBeNull()
+        expect(await store.points.get(pool.id)).not.toBeNull()
+        expect(await store.audit.forEntity("point", spam.id)).toMatchObject([
+          { action: "point.delete", actorId: "usr_ada", note: "Deleted as spam", details: { title: "Spam", status: "submitted" } },
+        ])
+      })
+
+      it("purges rejections older than the cutoff, as the system", async () => {
+        await h.addUser("usr_ada")
+        const old = await submit("Old")
+        const waiting = await submit("Waiting")
+        await store.points.screen([old.id], { accept: false, by: "usr_ada", reason: "Off topic" })
+        expect(await store.points.purgeRejected(new Date(Date.now() - 60_000))).toEqual([])
+        const purged = await store.points.purgeRejected(new Date(Date.now() + 60_000))
+        expect(purged.map((p) => p.id)).toEqual([old.id])
+        expect(await store.points.get(waiting.id)).not.toBeNull()
+        expect(await store.audit.forEntity("point", old.id)).toMatchObject([
+          { action: "point.delete", actorId: null, details: { rejectedReason: "Off topic" } },
+          { action: "point.reject" },
+        ])
+      })
+
+      it("queues oldest first and lists rejections newest decision first", async () => {
+        await h.addUser("usr_ada")
+        const first = await submit("First")
+        await sleep(5)
+        const second = await submit("Second")
+        await store.points.update(first.id, { title: "First, edited" })
+        const queue = await store.points.page({ ...SCREENER, status: "submitted", sort: "oldest" })
+        expect(queue.rows.map((p) => p.id)).toEqual([first.id, second.id])
+
+        await store.points.screen([second.id], { accept: false, by: "usr_ada", reason: "x" })
+        await sleep(5)
+        await store.points.screen([first.id], { accept: false, by: "usr_ada", reason: "y" })
+        const rejected = await store.points.page({ ...SCREENER, status: "rejected", sort: "screened" })
+        expect(rejected.rows.map((p) => p.id)).toEqual([first.id, second.id])
       })
     })
 

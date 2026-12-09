@@ -16,7 +16,8 @@ import { defaultStatements } from "better-auth/plugins/admin/access"
 export const statements = {
   // Better Auth's own: managing users and their sessions.
   ...defaultStatements,
-  point: ["create", "edit-metadata", "edit", "delete", "approve"],
+  // screen: see public submissions before they're accepted, and accept, reject or delete them.
+  point: ["create", "edit-metadata", "edit", "delete", "screen"],
   // submit: send a draft for review, or withdraw one (in review or published) to edit it.
   // review: approve (publish) or send back; also edit a published story in place.
   // delete: any story; delete-own-draft: a draft you started.
@@ -31,7 +32,7 @@ export const roles = {
     // No impersonation: with sensitive content, every action should be the admin's own.
     user: ["create", "list", "set-role", "ban", "delete", "set-email", "get", "update"],
     session: ["list", "revoke", "delete"],
-    point: ["create", "edit-metadata", "edit", "delete", "approve"],
+    point: ["create", "edit-metadata", "edit", "delete", "screen"],
     story: ["create", "edit", "submit", "review", "delete", "delete-own-draft"],
     collection: ["create", "edit", "delete"],
   }),

@@ -23,6 +23,7 @@ import type {
   PointOrigin,
   PointSource,
   PointStatus,
+  StoredPoint,
   PointType,
   ReviewQueueItem,
   StoredStory,
@@ -35,12 +36,16 @@ import type {
 } from "@/lib/domain/schema"
 
 /**
- * Who a read is for. `public` (signed-out visitors) only sees published stories that aren't held,
- * and only points that are accepted, not held and in at least one of those stories: anything else
- * doesn't load, doesn't count and isn't listed. `staff` sees everything.
- * Required on every read that differs, so a new caller has to decide (no open default).
+ * Who a read is for. Required on every read that differs, so a new caller has to decide (no open
+ * default). What doesn't match doesn't load, doesn't count and isn't listed.
+ * - `public` (signed-out visitors): published stories that aren't held, and points that are
+ *   accepted, not held and in at least one of those stories.
+ * - `staff` (curators): every story; points once they're accepted (the pool and beyond), so
+ *   unscreened and rejected submissions stay with screeners. A story's chapters still show every
+ *   point in them.
+ * - `screener` (staff who may screen submissions, `point: ["screen"]`): everything.
  */
-export type Audience = "public" | "staff"
+export type Audience = "public" | "staff" | "screener"
 export type ReadOptions = { audience: Audience }
 
 export interface PointRepository {
@@ -56,8 +61,28 @@ export interface PointRepository {
   update(id: string, input: Partial<PointInput>): Promise<Point>
   /** Also removes the point from any chapters it is in. */
   delete(id: string): Promise<void>
-  /** Screening and moderation move a point between statuses. Doesn't change `updatedAt`. */
+  /**
+   * Sets the status directly, for imports and tests; the app moves points with `screen` and
+   * `restore`. Doesn't change `updatedAt`.
+   */
   setStatus(id: string, status: PointStatus): Promise<Point>
+  /**
+   * Screening: submitted → accepted (into the pool) or → rejected (with a reason), recorded in the
+   * audit log. Points that are no longer `submitted` are skipped (another screener got there first),
+   * so it returns only the points it moved. Doesn't change `updatedAt`.
+   */
+  screen(ids: string[], decision: ScreenDecision): Promise<StoredPoint[]>
+  /** rejected → submitted: back in the screening queue, with the decision cleared. */
+  restore(id: string, by: string): Promise<StoredPoint>
+  /**
+   * Deletes submissions (submitted or rejected) and records it; pool points are skipped, so spam
+   * deletion can never remove curated content. Returns the deleted points, so their files can go too.
+   */
+  deleteSubmissions(ids: string[], by: string, note: string): Promise<StoredPoint[]>
+  /** Deletes points rejected before `before` (the 30-day purge), recorded as the system. Returns them. */
+  purgeRejected(before: Date): Promise<StoredPoint[]>
+  /** Submissions waiting for screening. */
+  countSubmitted(): Promise<number>
   /** Hold for moderation (with a reason) or release (null). Doesn't change `updatedAt`. */
   setHold(id: string, reason: string | null): Promise<Point>
   /**
@@ -110,6 +135,11 @@ export type PointPageOptions = ReadOptions & {
   storyId?: string
   /** Only points in this workflow state (the pool: `accepted`). */
   status?: PointStatus
+  /**
+   * `updated` (default): most recently updated first. `oldest`: oldest created first (the
+   * screening queue). `screened`: most recent screening decision first (the Rejected tab).
+   */
+  sort?: "updated" | "oldest" | "screened"
   /** Only points labelled with this issue. */
   issueId?: string
   /** Only points with a file of this space type. */
@@ -158,6 +188,9 @@ export interface CollectionRepository {
 }
 
 export type ReviewDecision = { approve: boolean; by: string; note: string | null }
+
+/** A screening decision on submissions: accept, or reject with a reason. */
+export type ScreenDecision = { accept: true; by: string } | { accept: false; by: string; reason: string }
 
 /**
  * Stories move draft → in_review → published, with `review` sending a story back to draft when

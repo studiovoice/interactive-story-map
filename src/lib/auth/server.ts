@@ -31,11 +31,14 @@ export const getViewer = cache(async (): Promise<Viewer | null> => {
 })
 
 /**
- * Which reads this request gets (see `Audience`): `staff` for a signed-in staff member, `public`
- * for everyone else, including banned accounts. Request-time, like `getViewer`.
+ * Which reads this request gets (see `Audience`): `screener` for staff who may screen submissions,
+ * `staff` for other staff, `public` for everyone else, including banned accounts. Request-time,
+ * like `getViewer`.
  */
 export async function getAudience(): Promise<Audience> {
-  return (await getViewer()) ? "staff" : "public"
+  const viewer = await getViewer()
+  if (!viewer) return "public"
+  return can(viewer.role, { point: ["screen"] }) ? "screener" : "staff"
 }
 
 /** A mutation or read the viewer isn't allowed to do. Server actions turn it into an error message. */

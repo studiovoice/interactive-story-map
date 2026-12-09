@@ -108,7 +108,9 @@ const visiblePoints = (audience: Audience) =>
         join ${chapters} ch on ch.id = cp.chapter_id
         join ${stories} s on s.id = ch.story_id
         where cp.point_id = "points"."id" and s.status = 'published' and s.held_at is null))`
-    : undefined
+    : audience === "staff"
+      ? eq(points.status, "accepted")
+      : undefined
 
 /** Columns for holding (a reason) or releasing (null) a point or story. */
 const holdValues = (reason: string | null) =>
@@ -263,6 +265,13 @@ async function storyDetail(db: Db, storyId: string, audience: Audience): Promise
   }
 }
 
+/** The order of `points.page`. `updated`'s `nulls last` matches points_updated_at_idx. */
+function pageOrder(sort: PointPageOptions["sort"] = "updated"): SQL[] {
+  if (sort === "oldest") return [asc(points.createdAt), asc(points.id)]
+  if (sort === "screened") return [sql`${points.screenedAt} desc nulls last`, asc(points.id)]
+  return [sql`${points.updatedAt} desc nulls last`, asc(points.id)]
+}
+
 /* ───────────── the store ───────────── */
 
 export function createDrizzleStore(db: Db): DataStore {
@@ -318,6 +327,9 @@ export function createDrizzleStore(db: Db): DataStore {
           status: origin.source === "public" ? "submitted" : "accepted",
           heldAt: null,
           heldReason: null,
+          screenedAt: null,
+          screenedBy: null,
+          rejectedReason: null,
           source: origin.source,
           createdBy: origin.createdBy,
           id: newId("pt"),
@@ -364,6 +376,99 @@ export function createDrizzleStore(db: Db): DataStore {
         if (!row) throw new NotFoundError("Point", id)
         return toPoint(row)
       },
+      async screen(ids, decision) {
+        if (!ids.length) return []
+        const reason = decision.accept ? null : decision.reason.trim()
+        if (!decision.accept && !reason) throw new WorkflowError("Say why it's rejected")
+        return db.transaction(async (tx) => {
+          const rows = await tx
+            .update(points)
+            .set({
+              status: decision.accept ? "accepted" : "rejected",
+              screenedAt: now(),
+              screenedBy: decision.by,
+              rejectedReason: reason,
+            })
+            .where(and(inArray(points.id, ids), eq(points.status, "submitted")))
+            .returning()
+          for (const row of rows) {
+            await insertAudit(tx, {
+              actorId: decision.by,
+              action: decision.accept ? "point.accept" : "point.reject",
+              entityType: "point",
+              entityId: row.id,
+              note: reason,
+              details: { title: row.title },
+            })
+          }
+          return rows.map(toPoint)
+        })
+      },
+      async restore(id, by) {
+        return db.transaction(async (tx) => {
+          const [row] = await tx
+            .update(points)
+            .set({ status: "submitted", screenedAt: null, screenedBy: null, rejectedReason: null })
+            .where(and(eq(points.id, id), eq(points.status, "rejected")))
+            .returning()
+          if (!row) {
+            const [current] = await tx.select({ status: points.status }).from(points).where(eq(points.id, id))
+            if (!current) throw new NotFoundError("Point", id)
+            throw new WorkflowError(`Only a rejected submission can be restored (this one is ${current.status})`)
+          }
+          await insertAudit(tx, {
+            actorId: by,
+            action: "point.restore",
+            entityType: "point",
+            entityId: id,
+            details: { title: row.title },
+          })
+          return toPoint(row)
+        })
+      },
+      async deleteSubmissions(ids, by, note) {
+        if (!ids.length) return []
+        return db.transaction(async (tx) => {
+          const rows = await tx
+            .delete(points)
+            .where(and(inArray(points.id, ids), inArray(points.status, ["submitted", "rejected"])))
+            .returning()
+          for (const row of rows) {
+            await insertAudit(tx, {
+              actorId: by,
+              action: "point.delete",
+              entityType: "point",
+              entityId: row.id,
+              note,
+              details: { title: row.title, status: row.status },
+            })
+          }
+          return rows.map(toPoint)
+        })
+      },
+      async purgeRejected(before) {
+        return db.transaction(async (tx) => {
+          const rows = await tx
+            .delete(points)
+            .where(and(eq(points.status, "rejected"), sql`${points.screenedAt} < ${before.toISOString()}`))
+            .returning()
+          for (const row of rows) {
+            await insertAudit(tx, {
+              actorId: null,
+              action: "point.delete",
+              entityType: "point",
+              entityId: row.id,
+              note: "Purged: rejected over 30 days ago",
+              details: { title: row.title, rejectedReason: row.rejectedReason },
+            })
+          }
+          return rows.map(toPoint)
+        })
+      },
+      async countSubmitted() {
+        const [{ n }] = await db.select({ n: count() }).from(points).where(eq(points.status, "submitted"))
+        return n
+      },
       async mediaOwner(mediaId, { audience }) {
         const [row] = await db
           .select({ id: points.id })
@@ -378,7 +483,7 @@ export function createDrizzleStore(db: Db): DataStore {
         // (unnesting `media`, or an `exists` per point) made this ~4x slower at 100k points.
         const usedQuery = db.selectDistinct({ pointId: chapterPoints.pointId }).from(chapterPoints)
         const used = (
-          audience === "staff"
+          audience !== "public"
             ? usedQuery
             : usedQuery
                 .innerJoin(chapters, eq(chapters.id, chapterPoints.chapterId))
@@ -402,7 +507,7 @@ export function createDrizzleStore(db: Db): DataStore {
           // per-row `exists`: same result, and this read runs over every point.
           .where(
             and(
-              audience === "public" ? sql`${used.pointId} is not null and ${usablePoint}` : undefined,
+              audience === "public" ? sql`${used.pointId} is not null and ${usablePoint}` : visiblePoints(audience),
               status ? eq(points.status, status) : undefined,
             ),
           )
@@ -457,7 +562,7 @@ export function createDrizzleStore(db: Db): DataStore {
             .select()
             .from(points)
             .where(where)
-            .orderBy(sql`${points.updatedAt} desc nulls last`, asc(points.id))
+            .orderBy(...pageOrder(opts.sort))
             .limit(limit)
             .offset(offset),
           db.select({ total: count() }).from(points).where(where),

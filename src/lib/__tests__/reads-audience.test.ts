@@ -1,6 +1,7 @@
 /**
  * Reads that differ by viewer (draft stories) get their audience from the session, never from the
- * caller: signed-out visitors and banned accounts read as `public`, staff as `staff`. What each
+ * caller: signed-out visitors and banned accounts read as `public`, curators as `staff`, admins as
+ * `screener`. What each
  * audience sees is the store's job (the contract tests); this checks the right one is asked for.
  *
  * The session lookup and the store are mocked; `getViewer` / `getAudience` are the real ones.
@@ -81,11 +82,11 @@ describe("reads by audience", () => {
     expect(await audiences()).toEqual(every("public"))
   })
 
-  it("read as staff for curators and admins", async () => {
-    for (const role of ["curator", "admin"] as const) {
-      signInAs(role)
-      expect(await audiences()).toEqual(every("staff"))
-    }
+  it("read as staff for curators, and as screeners for admins (who see submissions)", async () => {
+    signInAs("curator")
+    expect(await audiences()).toEqual(every("staff"))
+    signInAs("admin")
+    expect(await audiences()).toEqual(every("screener"))
   })
 
   it("read as the public for banned accounts and unknown roles", async () => {

@@ -25,6 +25,7 @@ const authApi = vi.hoisted(() => ({
   revokeUserSessions: vi.fn(async () => ({})),
 }))
 const sendEmail = vi.hoisted(() => vi.fn(async () => {}))
+const deleteStoredMedia = vi.hoisted(() => vi.fn(async () => {}))
 const store = vi.hoisted(() => {
   const point = { id: "pt_1", media: [], source: "staff", createdBy: null }
   // A draft the curator started (so they may delete it).
@@ -35,6 +36,15 @@ const store = vi.hoisted(() => {
       get: vi.fn(async () => point),
       update: vi.fn(async () => point),
       delete: vi.fn(async () => {}),
+      screen: vi.fn(async (ids: string[]) => ids.slice(0, 1).map((id) => ({ ...point, id }))),
+      restore: vi.fn(async () => point),
+      deleteSubmissions: vi.fn(async (ids: string[]) =>
+        ids.map((id) => ({
+          ...point,
+          id,
+          media: [{ id: "med_1", kind: "image", url: "", storageKey: "points/med_1/a.jpg" }],
+        })),
+      ),
     },
     collections: {
       create: vi.fn(async () => ({ id: "col_1" })),
@@ -78,8 +88,8 @@ vi.mock("@/lib/storage/media", () => ({
   createMediaUpload: async () => ({ url: "https://bucket/put", asset: {} }),
   saveWithStoredMedia: async (_s: unknown, _m: unknown, media: unknown, _p: unknown, save: (m: unknown) => unknown) =>
     save(media),
-  deleteStoredMedia: async () => {},
-  removedStorageKeys: () => [],
+  deleteStoredMedia,
+  removedStorageKeys: (media: { storageKey?: string }[]) => media.map((m) => m.storageKey),
 }))
 
 const actions = await import("@/lib/actions")
@@ -121,6 +131,9 @@ const calls: Record<string, () => Promise<{ ok: boolean; error?: string }>> = {
   reviewStory: () => actions.reviewStory("sty_1", { approve: true }),
   withdrawStory: () => actions.withdrawStory("sty_1"),
   publishStory: () => actions.publishStory("sty_1"),
+  screenSubmissions: () => actions.screenSubmissions(["pt_1"], { accept: true }),
+  restoreSubmission: () => actions.restoreSubmission("pt_1"),
+  deleteSubmissions: () => actions.deleteSubmissions(["pt_1"]),
   inviteUser: () => actions.inviteUser({ email: "new@example.org", role: "curator" }),
   setUserRole: () => actions.setUserRole("usr_other", "admin"),
   banUser: () => actions.banUser("usr_other"),
@@ -146,6 +159,9 @@ const allowed: Record<string, Role[]> = {
   reviewStory: ["admin"],
   withdrawStory: ["curator", "admin"],
   publishStory: ["admin"],
+  screenSubmissions: ["admin"],
+  restoreSubmission: ["admin"],
+  deleteSubmissions: ["admin"],
   inviteUser: ["admin"],
   setUserRole: ["admin"],
   banUser: ["admin"],
@@ -420,6 +436,38 @@ describe("staff accounts", () => {
     )
     expect(await calls.inviteUser()).toMatchObject({ ok: false, error: "User already exists. Use another email." })
     expect(store.audit.record).not.toHaveBeenCalled()
+  })
+})
+
+describe("screening", () => {
+  it("screens in bulk as the viewer, and says how many were already done", async () => {
+    signInAs("admin")
+    expect(await actions.screenSubmissions(["pt_1", "pt_2"], { accept: false, reason: " Spam " })).toMatchObject({
+      ok: true,
+      data: { done: 1, skipped: 1 },
+    })
+    expect(store.points.screen).toHaveBeenCalledWith(["pt_1", "pt_2"], {
+      accept: false,
+      by: "usr_admin",
+      reason: "Spam",
+    })
+  })
+
+  it("needs a reason to reject, and at least one submission", async () => {
+    signInAs("admin")
+    expect(await actions.screenSubmissions(["pt_1"], { accept: false, reason: " " })).toMatchObject({
+      ok: false,
+      fieldErrors: { reason: ["Say why it's rejected"] },
+    })
+    expect(await actions.screenSubmissions([], { accept: true })).toMatchObject({ ok: false })
+    expectNoWrites()
+  })
+
+  it("deletes spam with its files", async () => {
+    signInAs("admin")
+    await actions.deleteSubmissions(["pt_1", "pt_2"])
+    expect(store.points.deleteSubmissions).toHaveBeenCalledWith(["pt_1", "pt_2"], "usr_admin", "Deleted as spam")
+    expect(deleteStoredMedia).toHaveBeenCalledWith(expect.anything(), ["points/med_1/a.jpg", "points/med_1/a.jpg"])
   })
 })
 

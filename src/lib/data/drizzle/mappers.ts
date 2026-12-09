@@ -64,6 +64,9 @@ export function toPoint(r: PointRow): StoredPoint {
     status: r.status,
     heldAt: r.heldAt ? toIso(r.heldAt) : null,
     heldReason: r.heldReason,
+    screenedAt: r.screenedAt ? toIso(r.screenedAt) : null,
+    screenedBy: r.screenedBy,
+    rejectedReason: r.rejectedReason,
     source: r.source,
     createdBy: r.createdBy,
     createdAt: toIso(r.createdAt),
@@ -77,6 +80,7 @@ export function fromPoint(p: StoredPoint): PointRow {
     capturedAt: fromLocalDateTime(p.capturedAt),
     searchText: searchText(p),
     heldAt: p.heldAt ? new Date(p.heldAt) : null,
+    screenedAt: p.screenedAt ? new Date(p.screenedAt) : null,
     createdAt: new Date(p.createdAt),
     updatedAt: new Date(p.updatedAt),
   }

@@ -10,7 +10,7 @@ const matrix: [Permissions, { public: boolean; curator: boolean; admin: boolean 
   [{ point: ["edit-metadata"] }, { public: false, curator: true, admin: true }],
   [{ point: ["edit"] }, { public: false, curator: false, admin: true }],
   [{ point: ["delete"] }, { public: false, curator: false, admin: true }],
-  [{ point: ["approve"] }, { public: false, curator: false, admin: true }],
+  [{ point: ["screen"] }, { public: false, curator: false, admin: true }],
   [{ story: ["create"] }, { public: false, curator: true, admin: true }],
   [{ story: ["edit"] }, { public: false, curator: true, admin: true }],
   [{ story: ["submit"] }, { public: false, curator: true, admin: true }],

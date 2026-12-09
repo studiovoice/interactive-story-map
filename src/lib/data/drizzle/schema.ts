@@ -75,6 +75,10 @@ export const points = pgTable(
     /** Set while held for moderation (a takedown); null otherwise. */
     heldAt: timestamp("held_at", { withTimezone: true, mode: "date", precision: 3 }),
     heldReason: text("held_reason"),
+    /** The screening decision on a public submission (see `screeningSchema`); null until then. */
+    screenedAt: timestamp("screened_at", { withTimezone: true, mode: "date", precision: 3 }),
+    screenedBy: text("screened_by").references(() => users.id, { onDelete: "restrict" }),
+    rejectedReason: text("rejected_reason"),
     /**
      * The point's files, in display order (`MediaAsset`: kind, where the bytes are, space type…).
      * Kept on the point as jsonb, not a table of their own yet: every read gets a point and its files
@@ -100,6 +104,8 @@ export const points = pgTable(
     check("points_source_check", oneOf(t.source, pointSources)),
     check("points_status_check", oneOf(t.status, pointStatuses)),
     index("points_created_by_idx").on(t.createdBy),
+    // The screening queue (oldest submitted first) and the purge (rejected, oldest decision first).
+    index("points_status_created_idx").on(t.status, t.createdAt),
     // Finding the point a file belongs to (`media @> '[{"id": …}]'`), for the media route; also
     // serves the type filter (`media @> '[{"kind": …}]'`).
     index("points_media_idx").using("gin", sql`${t.media} jsonb_path_ops`),

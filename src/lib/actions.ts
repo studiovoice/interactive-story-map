@@ -157,6 +157,60 @@ export async function createMediaUpload(input: MediaUploadRequest): Promise<Acti
   )
 }
 
+/* ───────────── screening public submissions ───────────── */
+/*
+ * Admins (`point: ["screen"]`) check each public submission is safe and usable before curators see
+ * it: accept it into the pool, reject it with a reason (purged after 30 days), or delete it as spam.
+ * Each takes several ids for bulk actions; points someone else already screened are skipped.
+ */
+
+const idsSchema = z.array(z.string().min(1)).min(1, "Choose at least one submission").max(100)
+
+const screenSchema = z.discriminatedUnion("accept", [
+  z.object({ accept: z.literal(true) }),
+  z.object({ accept: z.literal(false), reason: z.string().trim().min(1, "Say why it's rejected").max(500) }),
+])
+export type ScreenInput = z.input<typeof screenSchema>
+
+/** How many moved; the rest had already been screened by someone else. */
+export type ScreenResult = { done: number; skipped: number }
+
+export async function screenSubmissions(ids: string[], decision: ScreenInput): Promise<ActionResult<ScreenResult>> {
+  return run(async () => {
+    const viewer = await requirePermission({ point: ["screen"] })
+    const list = idsSchema.parse(ids)
+    const d = screenSchema.parse(decision)
+    const moved = await store.points.screen(
+      list,
+      d.accept ? { accept: true, by: viewer.id } : { accept: false, by: viewer.id, reason: d.reason },
+    )
+    return { done: moved.length, skipped: list.length - moved.length }
+  })
+}
+
+/** A rejected submission back into the queue, e.g. rejected by mistake. */
+export async function restoreSubmission(id: string): Promise<ActionResult> {
+  return run(async () => {
+    const viewer = await requirePermission({ point: ["screen"] })
+    await store.points.restore(id, viewer.id)
+    return undefined
+  })
+}
+
+/** Spam: gone at once with its files, without the 30 days a rejection waits. Never touches the pool. */
+export async function deleteSubmissions(ids: string[]): Promise<ActionResult<ScreenResult>> {
+  return run(async () => {
+    const viewer = await requirePermission({ point: ["screen"] })
+    const list = idsSchema.parse(ids)
+    const deleted = await store.points.deleteSubmissions(list, viewer.id, "Deleted as spam")
+    await deleteStoredMedia(
+      getStorage(),
+      deleted.flatMap((p) => removedStorageKeys(p.media, [])),
+    )
+    return { done: deleted.length, skipped: list.length - deleted.length }
+  })
+}
+
 /* ───────────── collections ───────────── */
 
 export async function createCollection(input: CollectionInput): Promise<ActionResult<Collection>> {

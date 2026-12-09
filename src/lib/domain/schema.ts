@@ -143,6 +143,17 @@ export const holdSchema = z.object({
 })
 export type Hold = z.infer<typeof holdSchema>
 
+/**
+ * The screening decision on a public submission: who accepted or rejected it and when, and why it
+ * was rejected. All null for staff points and submissions still waiting. Restoring a rejected
+ * submission clears them.
+ */
+export const screeningSchema = z.object({
+  screenedAt: z.string().nullable().default(null),
+  screenedBy: idSchema.nullable().default(null),
+  rejectedReason: z.string().nullable().default(null),
+})
+
 /** Who made a point. Not user input: the server sets it from the session. */
 export type PointOrigin = { source: PointSource; createdBy: string | null }
 
@@ -151,6 +162,7 @@ export const pointSchema = pointInputSchema.extend({
   /** Not user input: set from `source` on create, then only by screening and moderation. */
   status: pointStatusSchema.default("accepted"),
   ...holdSchema.shape,
+  ...screeningSchema.shape,
   source: pointSourceSchema.default("staff"),
   /** The staff member's user id; null for public submissions and points from before sign-in existed. */
   createdBy: idSchema.nullable().default(null),
@@ -165,7 +177,17 @@ export type StoredPoint = z.infer<typeof pointSchema>
  * them out: who added a point, where it came from and its workflow state are internal, and
  * `contributor` is free text that's being retired (uploads are anonymous). See `toPublicPoint`.
  */
-export const staffOnlyPointFields = ["source", "createdBy", "contributor", "status", "heldAt", "heldReason"] as const
+export const staffOnlyPointFields = [
+  "source",
+  "createdBy",
+  "contributor",
+  "status",
+  "heldAt",
+  "heldReason",
+  "screenedAt",
+  "screenedBy",
+  "rejectedReason",
+] as const
 type StaffOnlyPointField = (typeof staffOnlyPointFields)[number]
 
 /** A point as the UI gets it: complete for staff, without the staff-only fields for the public. */
@@ -382,7 +404,7 @@ export type PointSearchResult = {
 /* ───────────────────────── Audit log ───────────────────────── */
 
 /**
- * Staff decisions worth a record: who did what to which story or staff account (later: points,
+ * Staff decisions worth a record: who did what to which story, submission or staff account (later:
  * reports). Entries outlive what they're about, so a deleted story's history keeps its title in
  * `details`.
  */
@@ -393,6 +415,10 @@ export const auditActions = [
   "story.withdraw",
   "story.delete",
   "story.publish", // an admin's own draft, published without review
+  "point.accept",
+  "point.reject",
+  "point.restore",
+  "point.delete", // spam at screening, or purged 30 days after rejection
   "user.invite",
   "user.set_role",
   "user.ban",
