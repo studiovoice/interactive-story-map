@@ -7,13 +7,14 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import type { MapPoint, Point, PointDetail } from "@/lib/domain/schema"
 import { isFuzzy, locationPrecisionLabel } from "@/lib/location"
-import { mediaSummary } from "@/lib/points/media"
+import { fileLabels, mediaSummary } from "@/lib/points/media"
 import { formatCaptured } from "@/lib/time"
 import { cn } from "@/lib/utils"
 import { useCan } from "@/lib/auth/client"
 import { AttachmentList } from "./point-media"
 import { PointMediaViewer } from "./point-media-viewer"
 import { areaLabel } from "@/lib/points/place-label"
+import { ReportButton } from "@/components/reports/report-button"
 
 export function PointDetailPanel({
   summary,
@@ -62,6 +63,7 @@ export function PointDetailPanel({
       <div className="flex shrink-0 items-center gap-1 border-b py-1.5 pr-1.5 pl-3">
         <Badge variant="secondary">{mediaSummary(summary.mediaKinds)}</Badge>
         <span className="flex-1" />
+        {point && <ReportButton target={{ type: "point", id: point.id }} files={fileLabels(point.media)} iconOnly />}
         {canEdit && (
           <Button asChild variant="ghost" size="icon-sm" aria-label="Edit point">
             <Link href={`/points/${summary.id}/edit`}>

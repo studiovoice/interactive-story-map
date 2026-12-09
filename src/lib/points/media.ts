@@ -40,3 +40,14 @@ export function mediaSummary(media: readonly (HasKind | MediaKind)[]): string {
     })
     .join(" · ")
 }
+
+/** Each file's name for a picker: "Photo 1", "Photo 2", "Video 1"… numbered within its kind, in order. */
+export function fileLabels<T extends HasKind & { id: string }>(media: readonly T[]): { id: string; label: string }[] {
+  const seen = new Map<MediaKind, number>()
+  return media.map((m) => {
+    const n = (seen.get(m.kind) ?? 0) + 1
+    seen.set(m.kind, n)
+    const noun = NOUN[m.kind][0]
+    return { id: m.id, label: `${noun[0].toUpperCase()}${noun.slice(1)} ${n}` }
+  })
+}

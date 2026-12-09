@@ -1568,8 +1568,9 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
           ...extra,
         })
       const heldAt = async (id: string) => (await store.points.get(id))!.heldAt
+      /** The item's audit actions, sorted: entries made in the same millisecond have no order. */
       const actions = async (target: ReportTarget) =>
-        (await store.audit.forEntity(target.type, target.id)).map((e) => e.action)
+        (await store.audit.forEntity(target.type, target.id)).map((e) => e.action).sort()
 
       /** A point that's public: accepted, in a published story. */
       async function publicPoint() {
@@ -1682,9 +1683,9 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         expect(await heldAt(point.id)).toBeNull()
         expect(await store.points.detail(point.id, PUBLIC)).not.toBeNull()
         expect(await store.moderation.queue()).toEqual([])
-        const [release] = await store.audit.forEntity("point", point.id)
+        const release = (await store.audit.forEntity("point", point.id)).find((e) => e.action === "point.release")
         expect(release).toMatchObject({ action: "point.release", actorId: by, note: "Public figure, public event" })
-        expect(release.details).toMatchObject({ decision: "keep", reports: 1 })
+        expect(release?.details).toMatchObject({ decision: "keep", reports: 1 })
 
         // The same severe reason no longer holds on the first report, but does with 6 people.
         for (const who of ["b", "c", "d", "e", "f"]) {
@@ -1711,7 +1712,8 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         expect(await heldAt(point.id)).toBeNull()
         // Upheld, not kept: the reason still holds at once.
         expect(await report(t, "bo", "puts-at-risk")).toMatchObject({ held: true })
-        expect((await store.audit.forEntity("point", point.id))[1].details).toMatchObject({ decision: "fixed" })
+        const release = (await store.audit.forEntity("point", point.id)).find((e) => e.action === "point.release")
+        expect(release?.details).toMatchObject({ decision: "fixed" })
       })
 
       it("removes a point: rejected (purged later), or deleted at once", async () => {
@@ -1729,7 +1731,7 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         expect(await store.points.detail(point.id, PUBLIC)).toBeNull()
         expect(await store.points.detail(point.id, STAFF)).toBeNull() // out of the pool too
         expect((await store.stories.getDetail(story.id, PUBLIC))!.chapters[0].points).toEqual([])
-        expect(await actions(t)).toEqual(["point.remove", "point.hold"])
+        expect(await actions(t)).toEqual(["point.hold", "point.remove"])
 
         const other = await store.points.create(pointInput({ title: "Other" }))
         await report(pointTarget(other.id), "ann", "personal-info")
@@ -1737,7 +1739,7 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         expect(deleted).toMatchObject({ id: other.id, title: "Other" })
         expect(await store.points.get(other.id)).toBeNull()
         expect(await store.moderation.queue()).toEqual([])
-        expect(await actions(pointTarget(other.id))).toEqual(["point.remove", "point.hold"])
+        expect(await actions(pointTarget(other.id))).toEqual(["point.hold", "point.remove"])
       })
 
       it("takes a story offline: back to draft with a note for its curators", async () => {
@@ -1753,7 +1755,7 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
           reviewNote: "Remove the threatening chapter",
           heldAt: null,
         })
-        expect((await actions(t)).slice(0, 2)).toEqual(["story.remove", "story.hold"])
+        expect(await actions(t)).toEqual(["story.approve", "story.hold", "story.remove", "story.submit"])
       })
 
       it("refuses decisions on items that are gone", async () => {

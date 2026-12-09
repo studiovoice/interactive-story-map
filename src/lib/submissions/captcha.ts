@@ -8,16 +8,10 @@
  * https://developers.cloudflare.com/turnstile/troubleshooting/testing/
  */
 
-/** Test keys that always pass (visible widget). */
-export const TEST_SITE_KEY = "1x00000000000000000000AA"
-export const TEST_SECRET_KEY = "1x0000000000000000000000000000000AA"
+export { TEST_SITE_KEY, turnstileSiteKey } from "./site-key"
 
-export function turnstileSiteKey(): string {
-  const key = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY
-  if (key) return key
-  if (process.env.NODE_ENV === "production") throw new Error("NEXT_PUBLIC_TURNSTILE_SITE_KEY is not set.")
-  return TEST_SITE_KEY
-}
+/** Cloudflare's test secret that always passes. */
+export const TEST_SECRET_KEY = "1x0000000000000000000000000000000AA"
 
 function secretKey(): string {
   const key = process.env.TURNSTILE_SECRET_KEY
