@@ -87,3 +87,10 @@ export const getStoryHistory = cache(async (storyId: string) => {
   await connection()
   return store.audit.forEntity("story", storyId)
 })
+
+/** The label lists (issues, space types), for labelling forms and filters. */
+export const getVocab = cache(async () => {
+  await connection()
+  const [issues, spaceTypes] = await Promise.all([store.vocab.issues(), store.vocab.spaceTypes()])
+  return { issues, spaceTypes }
+})

@@ -10,7 +10,7 @@ import { PointMetadataForm } from "@/components/points/point-metadata-form"
 import { requireStaff } from "@/lib/auth/page"
 import { can } from "@/lib/auth/permissions"
 import { getViewer } from "@/lib/auth/server"
-import { getPoint, getMapPoints } from "@/lib/queries"
+import { getMapPoints, getPoint, getVocab } from "@/lib/queries"
 
 export async function generateMetadata({ params }: PageProps<"/points/[pointId]/edit">): Promise<Metadata> {
   // Staff page: don't put the point's title in the tab for someone who isn't signed in.
@@ -33,27 +33,30 @@ async function EditPoint({ params }: Pick<PageProps<"/points/[pointId]/edit">, "
   const { pointId } = await params
   const viewer = await requireStaff(`/points/${pointId}/edit`)
 
-  // Admins edit everything; curators only a point's time and tags.
+  // Admins edit everything; curators only a point's labels.
   if (can(viewer.role, { point: ["edit"] })) {
-    const [point, points] = await Promise.all([getPoint(pointId), getMapPoints()])
+    const [point, points, vocab] = await Promise.all([getPoint(pointId), getMapPoints(), getVocab()])
     if (!point) notFound()
     return (
       <>
         <PageHeader title="Edit point" />
         <FreshOnNavigate>
-          <PointForm key={point.updatedAt} point={point} context={points} />
+          <PointForm key={point.updatedAt} point={point} context={points} vocab={vocab} />
         </FreshOnNavigate>
       </>
     )
   }
   if (can(viewer.role, { point: ["edit-metadata"] })) {
-    const point = await getPoint(pointId)
+    const [point, vocab] = await Promise.all([getPoint(pointId), getVocab()])
     if (!point) notFound()
     return (
       <>
-        <PageHeader title="Edit point" description="Set when it happened and how it's tagged." />
+        <PageHeader
+          title="Label point"
+          description="What it's about, when it happened, and where each file was taken."
+        />
         <FreshOnNavigate>
-          <PointMetadataForm key={point.updatedAt} point={point} />
+          <PointMetadataForm key={point.updatedAt} point={point} vocab={vocab} />
         </FreshOnNavigate>
       </>
     )

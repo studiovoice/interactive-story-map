@@ -100,13 +100,17 @@ export const pointInputSchema = z.object({
 export type PointInput = z.input<typeof pointInputSchema>
 
 /**
- * The part of a point curators may change: its tags and when it happened. All three are required
- * (no defaults), so a partial request can't quietly clear a field; other keys are dropped.
+ * The part of a point curators may change, its labels: tags, issues, when it happened, and each
+ * file's space type (`spaceTypes`: media id → space type id, or null to clear). Everything is
+ * required (no defaults), so a partial request can't quietly clear a field; other keys are dropped.
+ * Files not in `spaceTypes` keep theirs.
  */
 export const pointMetadataSchema = z.object({
   tags: pointInputSchema.shape.tags.unwrap(),
+  issueIds: pointInputSchema.shape.issueIds.unwrap(),
   capturedAt: pointInputSchema.shape.capturedAt.unwrap(),
   timePrecision: pointInputSchema.shape.timePrecision.unwrap(),
+  spaceTypes: z.record(idSchema, idSchema.nullable()),
 })
 export type PointMetadata = z.input<typeof pointMetadataSchema>
 

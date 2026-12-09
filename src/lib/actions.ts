@@ -100,14 +100,24 @@ export async function updatePoint(id: string, input: PointInput): Promise<Action
 }
 
 /**
- * Only a point's metadata: tags, time and time precision. What curators may change; everything
- * else about the point stays as it is.
+ * Only a point's labels: tags, issues, time and time precision, and its files' space types. What
+ * curators may change; everything else about the point stays as it is.
  */
 export async function updatePointMetadata(id: string, input: PointMetadata): Promise<ActionResult<Point>> {
   return run(async () => {
     await requirePermission({ point: ["edit-metadata"] })
-    const data = pointMetadataSchema.parse(input)
-    return store.points.update(id, data)
+    const { spaceTypes, ...data } = pointMetadataSchema.parse(input)
+    const previous = await store.points.get(id)
+    if (!previous) throw new NotFoundError("Point", id)
+    const unknown = Object.keys(spaceTypes).find((mediaId) => !previous.media.some((m) => m.id === mediaId))
+    if (unknown) throw new NotFoundError("File", unknown)
+    // Only the space type changes; the files themselves are admins' to edit.
+    const media = previous.media.map((m) => {
+      if (!(m.id in spaceTypes)) return m
+      const spaceTypeId = spaceTypes[m.id]
+      return { ...m, spaceTypeId: spaceTypeId ?? undefined }
+    })
+    return store.points.update(id, { ...data, media })
   })
 }
 

@@ -77,7 +77,13 @@ const calls: Record<string, () => Promise<{ ok: boolean; error?: string }>> = {
   createPoint: () => actions.createPoint(pointInput),
   updatePoint: () => actions.updatePoint("pt_1", pointInput),
   updatePointMetadata: () =>
-    actions.updatePointMetadata("pt_1", { tags: ["march"], capturedAt: null, timePrecision: "approximate" }),
+    actions.updatePointMetadata("pt_1", {
+      tags: ["march"],
+      issueIds: [],
+      capturedAt: null,
+      timePrecision: "approximate",
+      spaceTypes: {},
+    }),
   deletePoint: () => actions.deletePoint("pt_1"),
   createMediaUpload: () => actions.createMediaUpload({ fileName: "a.jpg", mimeType: "image/jpeg", size: 10 }),
   createCollection: () => actions.createCollection({ title: "C" }),
@@ -158,20 +164,50 @@ describe("server actions check permissions", () => {
     expect(store.points.create).toHaveBeenCalledWith(expect.anything(), { source: "staff", createdBy: "usr_curator" })
   })
 
-  it("lets curators change only a point's metadata", async () => {
+  it("lets curators change only a point's labels", async () => {
     signInAs("curator")
+    const photo = { id: "med_photo", kind: "image", url: "https://example.org/a.jpg", spaceTypeId: "streets" }
+    const clip = { id: "med_clip", kind: "video", url: "https://example.org/b.mp4" }
+    store.points.get.mockResolvedValueOnce(withMedia(photo, clip))
     await actions.updatePointMetadata("pt_1", {
       tags: ["a"],
+      issueIds: ["racism"],
       capturedAt: "2026-03-14T10:05",
       timePrecision: "exact",
+      spaceTypes: { med_clip: "bridges" },
       // Not allowed for curators; must be dropped, not saved.
-      ...({ title: "Hijacked", location: [0, 0] } as object),
+      ...({ title: "Hijacked", location: [0, 0], media: [] } as object),
     })
     expect(store.points.update).toHaveBeenCalledWith("pt_1", {
       tags: ["a"],
+      issueIds: ["racism"],
       capturedAt: "2026-03-14T10:05",
       timePrecision: "exact",
+      // Only the space type changes; files not mentioned keep theirs.
+      media: [photo, { ...clip, spaceTypeId: "bridges" }],
     })
+  })
+
+  it("clears a file's space type, and refuses files the point doesn't have", async () => {
+    signInAs("curator")
+    const photo = { id: "med_photo", kind: "image", url: "https://example.org/a.jpg", spaceTypeId: "streets" }
+    const labels = { tags: [], issueIds: [], capturedAt: null, timePrecision: "exact" as const }
+    store.points.get.mockResolvedValueOnce(withMedia(photo))
+    await actions.updatePointMetadata("pt_1", { ...labels, spaceTypes: { med_photo: null } })
+    expect(store.points.update).toHaveBeenLastCalledWith(
+      "pt_1",
+      expect.objectContaining({ media: [{ ...photo, spaceTypeId: undefined }] }),
+    )
+
+    vi.clearAllMocks()
+    store.points.get.mockResolvedValueOnce(withMedia(photo))
+    expect(
+      await actions.updatePointMetadata("pt_1", { ...labels, spaceTypes: { med_other: "streets" } }),
+    ).toMatchObject({
+      ok: false,
+      error: expect.stringMatching(/File med_other/),
+    })
+    expect(store.points.update).not.toHaveBeenCalled()
   })
 })
 
@@ -259,6 +295,11 @@ describe("story review", () => {
     expect(store.audit.record).toHaveBeenCalledWith(expect.objectContaining({ note: "Deleted with its collection" }))
   })
 })
+
+/** The mocked point, with these files. */
+function withMedia(...media: object[]) {
+  return { id: "pt_1", media, source: "staff", createdBy: null } as never
+}
 
 function expectNoWrites() {
   for (const repo of Object.values(store)) {

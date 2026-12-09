@@ -8,7 +8,7 @@ import { PointForm } from "@/components/points/point-form"
 import { requireStaff } from "@/lib/auth/page"
 import { can } from "@/lib/auth/permissions"
 import type { LngLat } from "@/lib/domain/schema"
-import { getMapPoints } from "@/lib/queries"
+import { getMapPoints, getVocab } from "@/lib/queries"
 
 export const metadata: Metadata = { title: "New point" }
 
@@ -29,14 +29,14 @@ async function NewPoint({ searchParams }: Pick<PageProps<"/points/new">, "search
   const viewer = await requireStaff(`/points/new${query}`)
   if (!can(viewer.role, { point: ["create"] })) return <NotAllowed what="adding points" />
 
-  const points = await getMapPoints()
+  const [points, vocab] = await Promise.all([getMapPoints(), getVocab()])
   const x = Number(lng),
     y = Number(lat)
   const initialLocation: LngLat | null =
     typeof lng === "string" && typeof lat === "string" && Number.isFinite(x) && Number.isFinite(y) ? [x, y] : null
   return (
     <FreshOnNavigate>
-      <PointForm context={points} initialLocation={initialLocation} />
+      <PointForm context={points} initialLocation={initialLocation} vocab={vocab} />
     </FreshOnNavigate>
   )
 }

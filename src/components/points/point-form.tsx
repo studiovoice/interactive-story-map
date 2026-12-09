@@ -53,6 +53,7 @@ import {
 import { uploadsEnabled } from "@/lib/storage/client"
 import { ACCEPT_ATTRIBUTE } from "@/lib/storage/rules"
 import { LocationPicker } from "./location-picker"
+import { IssuePicker, SpaceTypeSelect, type Vocab } from "./label-fields"
 import { PointMedia } from "./point-media"
 
 const MEDIA_LABEL: Record<MediaKind, string> = { image: "Image", video: "Video", audio: "Audio", document: "Document" }
@@ -82,8 +83,11 @@ export function PointForm({
   point,
   context,
   initialLocation,
+  vocab,
 }: {
   point?: Point
+  /** Issues and space types to label with. */
+  vocab: Vocab
   /** Other points, shown faintly on the location map. */
   context: MapPoint[]
   initialLocation?: LngLat | null
@@ -107,6 +111,7 @@ export function PointForm({
   const [capturedAt, setCapturedAt] = useState(point?.capturedAt?.slice(0, 16) ?? "")
   const [approximate, setApproximate] = useState(point?.timePrecision === "approximate")
   const [tags, setTags] = useState(point?.tags.join(", ") ?? "")
+  const [issueIds, setIssueIds] = useState(point?.issueIds ?? [])
   const [contributor, setContributor] = useState(point?.contributor ?? "")
   const [media, setMedia] = useState<MediaRow[]>(
     point?.media.map((m) => ({ ...m, durationText: m.durationSec?.toString() })) ?? [],
@@ -154,7 +159,7 @@ export function PointForm({
     capturedAt: timeKnown && capturedAt ? capturedAt : null,
     timePrecision: approximate ? "approximate" : "exact",
     tags: [],
-    issueIds: point?.issueIds ?? [],
+    issueIds,
     contributor,
     media: media.filter((m) => m.url || m.storageKey),
     source: point?.source ?? "staff",
@@ -194,8 +199,7 @@ export function PointForm({
             .filter(Boolean),
         ),
       ],
-      // Labelled in the pool, not here; keep what's set.
-      issueIds: point?.issueIds ?? [],
+      issueIds,
       contributor,
       media: media
         .filter((m) => (m.source === "storage" ? m.storageKey : m.url?.trim() || m.fileName?.trim()))
@@ -298,6 +302,12 @@ export function PointForm({
           <FieldDescription>Separate with commas.</FieldDescription>
         </Field>
 
+        <Field>
+          <FieldLabel htmlFor="issues">Issues</FieldLabel>
+          <IssuePicker id="issues" issues={vocab.issues} value={issueIds} onChange={setIssueIds} />
+          <FieldDescription>What it&apos;s about. Hover one for when to use it.</FieldDescription>
+        </Field>
+
         <FieldSet>
           <FieldLegend variant="label">Media</FieldLegend>
           <FieldDescription>
@@ -367,6 +377,13 @@ export function PointForm({
                     inputMode="numeric"
                   />
                 )}
+                <SpaceTypeSelect
+                  className="col-span-2 col-start-2"
+                  spaceTypes={vocab.spaceTypes}
+                  value={m.spaceTypeId}
+                  onChange={(spaceTypeId) => updateMedia(i, { spaceTypeId })}
+                  aria-label={`Space type of file ${i + 1}`}
+                />
               </div>
             ))}
             <div className="flex flex-wrap gap-2">
