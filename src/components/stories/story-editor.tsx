@@ -33,7 +33,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { deleteStory, saveStory } from "@/lib/actions"
 import type { Role } from "@/lib/auth/permissions"
 import { canDeleteStory, canEditStory } from "@/lib/stories/workflow"
-import type { LngLat, Point, StoryDetail } from "@/lib/domain/schema"
+import type { LngLat, MapPoint, Point, PointDetail, StoryDetail } from "@/lib/domain/schema"
 import { boundsOf } from "@/lib/geo"
 import { formatCaptured } from "@/lib/time"
 import { isFuzzy } from "@/lib/location"
@@ -50,13 +50,20 @@ import {
 import { PointBrowserDialog } from "./point-browser-dialog"
 import { StoryReviewBar } from "./story-review-bar"
 
+/** A point on the editor's map: a light pool row, or a full point the editor has loaded. */
+type MapRow = MapPoint | Point
+
+/** The full points a story's chapters hold. */
+const membersOf = (story: StoryDetail) => story.chapters.flatMap((c) => c.points.map((cp) => cp.point))
+
 export function StoryEditor({
   story,
-  points,
+  mapPoints,
   viewer,
 }: {
   story: StoryDetail
-  points: Point[]
+  /** The pool as light map rows; full points load when needed (the picker, a click on the map). */
+  mapPoints: MapPoint[]
   viewer: { id: string; role: Role }
 }) {
   const router = useRouter()
@@ -85,7 +92,28 @@ export function StoryEditor({
   })
 
   const dirty = useMemo(() => JSON.stringify(state) !== JSON.stringify(baseline), [state, baseline])
-  const pointsById = useMemo(() => new Map(points.map((p) => [p.id, p])), [points])
+  // Full points the editor has: the story's own, plus those loaded from the pool since.
+  const [pointsById, setPointsById] = useState(() => new Map(membersOf(story).map((p) => [p.id, p])))
+  const remember = (points: Point[]) =>
+    setPointsById((m) =>
+      points.every((p) => m.get(p.id) === p) ? m : new Map([...m, ...points.map((p) => [p.id, p] as const)]),
+    )
+  /** Fetch a pool point the editor hasn't loaded yet (for the selected card and chapter lists). */
+  function loadPoint(id: string) {
+    if (pointsById.has(id)) return
+    fetch(`/api/points/${encodeURIComponent(id)}`)
+      .then(async (res) => {
+        if (!res.ok) throw new Error(String(res.status))
+        remember([((await res.json()) as PointDetail).point])
+      })
+      .catch(() => toast.error("Couldn't load that point. Try again."))
+  }
+  // The pool, plus story points that aren't in it (e.g. held), so every chapter point is on the map.
+  const mapRows = useMemo<MapRow[]>(() => {
+    const inPool = new Set(mapPoints.map((p) => p.id))
+    return [...mapPoints, ...[...pointsById.values()].filter((p) => !inPool.has(p.id))]
+  }, [mapPoints, pointsById])
+  const mapRowById = useMemo(() => new Map(mapRows.map((p) => [p.id, p])), [mapRows])
   const { chapters, meta } = state
   const activeIndex = chapters.findIndex((c) => c.id === activeId)
   const active = activeIndex >= 0 ? chapters[activeIndex] : null
@@ -203,6 +231,7 @@ export function StoryEditor({
         return
       }
       const next = stateFromStory(res.data)
+      remember(membersOf(res.data))
       setBaseline(next)
       setState(next)
       toast.success("Story saved")
@@ -226,7 +255,7 @@ export function StoryEditor({
 
   const [initialView] = useState(() => {
     const storyCoords = story.chapters.flatMap((c) => c.points.map((p) => p.point.location))
-    const b = boundsOf(storyCoords.length ? storyCoords : points.map((p) => p.location))
+    const b = boundsOf(storyCoords.length ? storyCoords : mapPoints.map((p) => p.location))
     return b ? { bounds: b, padding: 80 } : { center: [-73.9985, 40.7052] as LngLat, zoom: 12 }
   })
 
@@ -239,7 +268,7 @@ export function StoryEditor({
     setSelectedPointId(null)
   }
 
-  function onMarkerClick(p: Point) {
+  function onMarkerClick(p: MapRow) {
     if (mode === "route" && active) {
       // Snap the route to the point, unless its location is only approximate.
       if (isFuzzy(p)) {
@@ -250,9 +279,11 @@ export function StoryEditor({
       return
     }
     if (mode === "add") {
+      loadPoint(p.id) // for the chapter's list
       toggleInActive(p.id)
       return
     }
+    if (p.id !== selectedPointId) loadPoint(p.id) // for the selected card
     setSelectedPointId(p.id === selectedPointId ? null : p.id)
   }
 
@@ -419,7 +450,7 @@ export function StoryEditor({
           onClick={onMapClick}
           cursor={mode === "route" ? "crosshair" : undefined}
         >
-          <AreaLayer id="editor-areas" points={points} highlightId={selectedPointId ?? highlightedPointId} />
+          <AreaLayer id="editor-areas" points={mapRows} highlightId={selectedPointId ?? highlightedPointId} />
           <MapLayer
             id="editor-routes"
             data={routeData}
@@ -460,7 +491,7 @@ export function StoryEditor({
           />
           <PointsLayer
             id="editor-points"
-            points={points}
+            points={mapRows}
             look={(p) => {
               const ci = chapterOfPoint.get(p.id)
               const inActive = ci !== undefined && ci === activeIndex
@@ -474,7 +505,7 @@ export function StoryEditor({
             }}
             litIds={[selectedPointId, highlightedPointId]}
             onPointClick={(id) => {
-              const p = pointsById.get(id)
+              const p = mapRowById.get(id)
               if (p) onMarkerClick(p)
             }}
           />
@@ -576,14 +607,16 @@ export function StoryEditor({
         <PointBrowserDialog
           open={browsing}
           onOpenChange={setBrowsing}
-          points={points}
           chapterLabel={chapterLabel(activeIndex)}
           inActive={(id) => chapterOfPoint.get(id) === activeIndex}
           chapterOf={(id) => {
             const i = chapterOfPoint.get(id)
             return i === undefined ? null : `chapter ${i + 1}`
           }}
-          onToggle={toggleInActive}
+          onToggle={(point) => {
+            remember([point])
+            toggleInActive(point.id)
+          }}
         />
       )}
 

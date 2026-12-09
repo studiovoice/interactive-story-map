@@ -373,7 +373,7 @@ export function createDrizzleStore(db: Db): DataStore {
           .limit(1)
         return row?.id ?? null
       },
-      async mapList({ audience }) {
+      async mapList({ audience, status }) {
         // Runs over every point, so both derived fields are computed set-wise: a per-row subquery
         // (unnesting `media`, or an `exists` per point) made this ~4x slower at 100k points.
         const usedQuery = db.selectDistinct({ pointId: chapterPoints.pointId }).from(chapterPoints)
@@ -400,7 +400,12 @@ export function createDrizzleStore(db: Db): DataStore {
           .leftJoin(used, eq(used.pointId, points.id))
           // The public rule through the join above (`used` only has visible stories), not `visiblePoints`'
           // per-row `exists`: same result, and this read runs over every point.
-          .where(audience === "public" ? sql`${used.pointId} is not null and ${usablePoint}` : undefined)
+          .where(
+            and(
+              audience === "public" ? sql`${used.pointId} is not null and ${usablePoint}` : undefined,
+              status ? eq(points.status, status) : undefined,
+            ),
+          )
           .orderBy(asc(points.createdAt), asc(points.id))
         return rows.map((r): MapPoint => ({ ...r, location: [r.location[0], r.location[1]], inStory: !!r.inStory }))
       },

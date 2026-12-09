@@ -8,7 +8,7 @@ import { StoryEditor } from "@/components/stories/story-editor"
 import { requireStaff } from "@/lib/auth/page"
 import { can } from "@/lib/auth/permissions"
 import { getViewer } from "@/lib/auth/server"
-import { getPoints, getStoryDetail } from "@/lib/queries"
+import { getPoolMapPoints, getStoryDetail } from "@/lib/queries"
 import { FreshOnNavigate } from "@/components/fresh-on-navigate"
 
 export async function generateMetadata({ params }: PageProps<"/stories/[storyId]/edit">): Promise<Metadata> {
@@ -36,11 +36,12 @@ async function Editor({ params }: Pick<PageProps<"/stories/[storyId]/edit">, "pa
       </PageContainer>
     )
   }
-  const [story, points] = await Promise.all([getStoryDetail(storyId), getPoints()])
+  // The pool as light map rows, not every full point: the picker pages through it on the server.
+  const [story, mapPoints] = await Promise.all([getStoryDetail(storyId), getPoolMapPoints()])
   if (!story) notFound()
   return (
     <FreshOnNavigate>
-      <StoryEditor story={story} points={points} viewer={{ id: viewer.id, role: viewer.role }} />
+      <StoryEditor story={story} mapPoints={mapPoints} viewer={{ id: viewer.id, role: viewer.role }} />
     </FreshOnNavigate>
   )
 }

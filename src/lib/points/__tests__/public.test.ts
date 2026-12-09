@@ -85,11 +85,13 @@ vi.mock("@/lib/auth/server", () => ({
 }))
 vi.mock("@/lib/auth/staff", () => ({ listStaff: async () => [{ id: "usr_secret", name: "Cora Curator" }] }))
 vi.mock("next/server", () => ({ connection: async () => {} }))
+const page = vi.hoisted(() => vi.fn(async () => ({ rows: [], total: 0 })))
 vi.mock("@/lib/data", () => ({
   store: {
     points: {
       detail: async () => ({ point, usage: [] }),
       search: async () => ({ ids: ["pt_1"], total: 1, top: [point] }),
+      page,
     },
   },
 }))
@@ -115,6 +117,26 @@ describe("point API routes", () => {
   it("tell staff who added it", async () => {
     viewer.current = { id: "usr_admin", role: "admin" }
     expect(JSON.parse(await detail())).toMatchObject({ addedBy: "Cora Curator", point: { createdBy: "usr_secret" } })
+  })
+
+  it("keep the pool to staff, and to accepted points", async () => {
+    const { GET } = await import("@/app/api/pool/route")
+    const get = () => GET({ nextUrl: new URL("http://x/api/pool?q=bridge&use=unused&page=2") } as never)
+    expect((await get()).status).toBe(401)
+    expect(page).not.toHaveBeenCalled()
+
+    viewer.current = { id: "usr_curator", role: "curator" }
+    expect((await get()).status).toBe(200)
+    expect(page).toHaveBeenCalledWith(
+      expect.objectContaining({
+        audience: "staff",
+        status: "accepted",
+        q: "bridge",
+        usage: "unused",
+        page: 2,
+        pageSize: 20,
+      }),
+    )
   })
 
   it("keep staff-only fields out of search results, for everyone", async () => {

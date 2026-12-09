@@ -14,11 +14,6 @@ import type { PointPageOptions } from "@/lib/data/repository"
  * can't forget it. They read the session cookie, so they're never shared across viewers.
  */
 
-export const getPoints = cache(async () => {
-  await connection()
-  return store.points.list()
-})
-
 export const getPoint = cache(async (id: string) => {
   await connection()
   return store.points.get(id)
@@ -93,4 +88,10 @@ export const getVocab = cache(async () => {
   await connection()
   const [issues, spaceTypes] = await Promise.all([store.vocab.issues(), store.vocab.spaceTypes()])
   return { issues, spaceTypes }
+})
+
+/** The pool (accepted points) as light map rows, for the story editor's map. Staff only. */
+export const getPoolMapPoints = cache(async () => {
+  await connection()
+  return store.points.mapList({ audience: "staff", status: "accepted" })
 })

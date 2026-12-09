@@ -75,6 +75,13 @@ export const points = pgTable(
     /** Set while held for moderation (a takedown); null otherwise. */
     heldAt: timestamp("held_at", { withTimezone: true, mode: "date", precision: 3 }),
     heldReason: text("held_reason"),
+    /**
+     * The point's files, in display order (`MediaAsset`: kind, where the bytes are, space type…).
+     * Kept on the point as jsonb, not a table of their own yet: every read gets a point and its files
+     * in one row, and `points_media_idx` finds a file's point. Later, if per-file work needs it
+     * (face-blurring jobs, a processing status per file, heavy per-file queries), move them to a
+     * `media` table as in the data architecture: one row per entry, keyed by its existing id.
+     */
     media: jsonb("media").$type<MediaAsset[]>().notNull().default(sql`'[]'::jsonb`),
     /**
      * Lower-cased title, description, place name and tags joined by U+001F, kept in sync by the
