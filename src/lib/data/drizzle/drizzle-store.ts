@@ -33,7 +33,9 @@ import {
   pageBounds,
   type Audience,
   type DataStore,
+  type MissingLabel,
   type PointPageOptions,
+  type PointUsageFilter,
 } from "@/lib/data/repository"
 import {
   fromCollection,
@@ -139,6 +141,12 @@ function pointFilters(opts: PointPageOptions): SQL | undefined {
         : undefined,
     opts.bbox ? inBox(opts.bbox) : undefined,
     visiblePoints(opts.audience),
+    opts.status ? eq(points.status, opts.status) : undefined,
+    opts.issueId ? sql`${points.issueIds} @> array[${opts.issueId}]::text[]` : undefined,
+    // `@>` on the media list uses points_media_idx.
+    opts.spaceTypeId ? sql`${points.media} @> ${JSON.stringify([{ spaceTypeId: opts.spaceTypeId }])}::jsonb` : undefined,
+    usageFilter(opts.usage),
+    missingFilter(opts.missing),
     opts.storyId
       ? sql`exists (
           select 1 from ${chapterPoints} cp
@@ -148,6 +156,29 @@ function pointFilters(opts: PointPageOptions): SQL | undefined {
             ${opts.audience === "public" ? sql`and s.status = 'published' and s.held_at is null` : sql``})`
       : undefined,
   )
+}
+
+/** In no story, or in at least one draft story (staff filters; drafts aren't public anyway). */
+function usageFilter(usage: PointUsageFilter | undefined): SQL | undefined {
+  if (!usage) return undefined
+  const inStory = (where: SQL) => sql`exists (
+    select 1 from ${chapterPoints} cp
+    join ${chapters} ch on ch.id = cp.chapter_id
+    join ${stories} s on s.id = ch.story_id
+    where cp.point_id = ${outer("points", "id")} ${where})`
+  return usage === "unused" ? sql`not ${inStory(sql``)}` : inStory(sql`and s.status = 'draft'`)
+}
+
+/** Points still to label: no issue, no time, or a file without a space type. */
+function missingFilter(missing: MissingLabel | undefined): SQL | undefined {
+  if (!missing) return undefined
+  const noIssues = sql`cardinality(${points.issueIds}) = 0`
+  const noTime = sql`${points.capturedAt} is null`
+  const fileWithoutSpaceType = sql`exists (select 1 from jsonb_array_elements(${points.media}) f where not f ? 'spaceTypeId')`
+  if (missing === "issues") return noIssues
+  if (missing === "time") return noTime
+  if (missing === "space-type") return fileWithoutSpaceType
+  return sql`(${noIssues} or ${noTime} or ${fileWithoutSpaceType})`
 }
 
 /** `points.location` inside [west, south, east, north], split in two across the antimeridian. */

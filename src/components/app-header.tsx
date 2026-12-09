@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils"
 const NAV = [
   { href: "/", label: "Map", icon: MapIcon, match: (p: string) => p === "/" },
   { href: "/browse", label: "Browse", icon: LayoutGridIcon, match: (p: string) => p.startsWith("/browse") },
-  { href: "/points", label: "Points", icon: MapPinIcon, staff: true, match: (p: string) => p.startsWith("/points") },
+  { href: "/points", label: "Pool", icon: MapPinIcon, staff: true, match: (p: string) => p.startsWith("/points") },
   {
     href: "/collections",
     staff: true,

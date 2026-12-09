@@ -108,10 +108,26 @@ export type PointPageOptions = ReadOptions & {
   bbox?: [number, number, number, number]
   /** Only points in this story; no points if the audience may not see the story. */
   storyId?: string
+  /** Only points in this workflow state (the pool: `accepted`). */
+  status?: PointStatus
+  /** Only points labelled with this issue. */
+  issueId?: string
+  /** Only points with a file of this space type. */
+  spaceTypeId?: string
+  /** `unused`: in no story at all. `in-draft`: in at least one draft story. */
+  usage?: PointUsageFilter
+  /** Only points missing this label: no issue, no time, a file without a space type, or any of them. */
+  missing?: MissingLabel
   /** 1-based. */
   page?: number
   pageSize?: number
 }
+
+export const pointUsageFilters = ["unused", "in-draft"] as const
+export type PointUsageFilter = (typeof pointUsageFilters)[number]
+
+export const missingLabels = ["any", "issues", "time", "space-type"] as const
+export type MissingLabel = (typeof missingLabels)[number]
 
 export const DEFAULT_PAGE_SIZE = 50
 

@@ -29,38 +29,39 @@ import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, Sele
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { deletePoint } from "@/lib/actions"
 import { can, type Role } from "@/lib/auth/permissions"
-import type { Point, PointListRow, PointSource } from "@/lib/domain/schema"
+import { missingLabels, pointUsageFilters, type MissingLabel, type PointUsageFilter } from "@/lib/data/repository"
+import { pointTypes, type Point, type PointListRow, type PointType } from "@/lib/domain/schema"
 import { formatCaptured } from "@/lib/time"
 import { mediaSummary } from "@/lib/points/media"
+import { isFiltered, labelGaps, missingLabelText, poolHref, type PoolFilters } from "@/lib/points/pool-filters"
 import { addedByLabel } from "@/lib/points/public"
 import { cn } from "@/lib/utils"
+import type { Vocab } from "./label-fields"
 import { PointMedia } from "./point-media"
 import { useUrlQuery } from "./use-url-query"
 
 const fmt = new Intl.NumberFormat("en-US")
 
-/** What the table is filtered by (`?q=`, `?from=`, `?by=`). */
-export type PointFilters = { q: string; from?: PointSource; by?: string }
-
-function pageHref({ q, from, by }: PointFilters, page: number) {
-  const params = new URLSearchParams()
-  if (q.trim()) params.set("q", q.trim())
-  if (from) params.set("from", from)
-  if (by) params.set("by", by)
-  if (page > 1) params.set("page", String(page))
-  const s = params.toString()
-  return s ? `/points?${s}` : "/points"
-}
-
 /** The "Added by" filter: everyone, public submissions, staff, or one staff member (`user:<id>`). */
-function addedByValue({ from, by }: PointFilters) {
+function addedByValue({ from, by }: PoolFilters) {
   return by ? `user:${by}` : (from ?? "all")
 }
 
+const ALL = "all"
+const usageText: Record<PointUsageFilter, string> = { unused: "Not in a story yet", "in-draft": "In a draft story" }
+const typeText: Record<PointType, string> = {
+  image: "Photos",
+  video: "Videos",
+  audio: "Audio",
+  document: "Documents",
+  note: "Notes (no files)",
+}
+const gapText = { issues: "issue", time: "time", "space-type": "space type" } as const
+
 /**
- * One page of points (paged and filtered on the server, from `?q=`, `?from=`, `?by=` and `?page=`).
- * Typing in the filter updates the URL after a short pause; the current rows stay, dimmed, until the
- * new page arrives. Row actions depend on `role` (the server checks them again).
+ * The pool: one page of accepted points, paged and filtered on the server from the URL (see
+ * `pool-filters.ts`). Typing in the search updates the URL after a short pause; the current rows
+ * stay, dimmed, until the new page arrives. Row actions depend on `role` (the server checks them again).
  */
 export function PointsTable({
   rows,
@@ -70,32 +71,40 @@ export function PointsTable({
   pageSize,
   role,
   staff,
+  vocab,
 }: {
   rows: PointListRow[]
   total: number
-  filters: PointFilters
+  filters: PoolFilters
   page: number
   pageSize: number
   role: Role
   /** Staff accounts, to name who added each point. */
   staff: { id: string; name: string }[]
+  /** Issues and space types, for the filters and the labels column. */
+  vocab: Vocab
 }) {
   const { q } = filters
   const staffName = new Map(staff.map((m) => [m.id, m.name]))
   const router = useRouter()
   const [pending, startTransition] = useTransition()
+  const issueLabel = new Map(vocab.issues.map((i) => [i.id, i.label]))
   const [query, setQuery] = useUrlQuery(q, (next) =>
-    startTransition(() => router.replace(pageHref({ ...filters, q: next }, 1), { scroll: false })),
+    startTransition(() => router.replace(poolHref({ ...filters, q: next }, 1), { scroll: false })),
   )
 
+  /** Change some filters (`undefined` clears one) and go back to the first page. */
+  function filterBy(patch: Partial<PoolFilters>) {
+    startTransition(() => router.replace(poolHref({ ...filters, q: query, ...patch }, 1), { scroll: false }))
+  }
+  const fromSelect = (v: string) => (v === ALL ? undefined : v)
+
   function filterAddedBy(value: string) {
-    const next: PointFilters = { q: query }
-    if (value.startsWith("user:")) next.by = value.slice(5)
-    else if (value === "public" || value === "staff") next.from = value
-    startTransition(() => router.replace(pageHref(next, 1), { scroll: false }))
+    if (value.startsWith("user:")) filterBy({ by: value.slice(5), from: undefined })
+    else filterBy({ by: undefined, from: value === "public" || value === "staff" ? value : undefined })
   }
 
-  const filtered = !!(q.trim() || query.trim() || filters.from || filters.by)
+  const filtered = isFiltered(filters) || !!query.trim()
   if (!total && !filtered) {
     return (
       <Empty className="border">
@@ -103,8 +112,10 @@ export function PointsTable({
           <EmptyMedia variant="icon">
             <MapPinIcon />
           </EmptyMedia>
-          <EmptyTitle>No points yet</EmptyTitle>
-          <EmptyDescription>Points are uploads (photos, videos, audio or a note) at a place and time.</EmptyDescription>
+          <EmptyTitle>The pool is empty</EmptyTitle>
+          <EmptyDescription>
+            Points are uploads (photos, videos, audio or a note) at a place and time. Accepted ones land here.
+          </EmptyDescription>
         </EmptyHeader>
         {can(role, { point: ["create"] }) && (
           <EmptyContent>
@@ -130,9 +141,9 @@ export function PointsTable({
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Filter by title, place or tag"
+            placeholder="Search title, place or tag"
             className="pl-8"
-            aria-label="Filter points"
+            aria-label="Search points"
           />
         </div>
         <Select value={addedByValue(filters)} onValueChange={filterAddedBy}>
@@ -151,6 +162,85 @@ export function PointsTable({
             ))}
           </SelectContent>
         </Select>
+        <Select
+          value={filters.missing ?? ALL}
+          onValueChange={(v) => filterBy({ missing: fromSelect(v) as MissingLabel | undefined })}
+        >
+          <SelectTrigger className="w-56" aria-label="Labels">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>Labelled or not</SelectItem>
+            {missingLabels.map((m) => (
+              <SelectItem key={m} value={m}>
+                {missingLabelText[m]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select
+          value={filters.use ?? ALL}
+          onValueChange={(v) => filterBy({ use: fromSelect(v) as PointUsageFilter | undefined })}
+        >
+          <SelectTrigger className="w-44" aria-label="Story use">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>In stories or not</SelectItem>
+            {pointUsageFilters.map((u) => (
+              <SelectItem key={u} value={u}>
+                {usageText[u]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select value={filters.issue ?? ALL} onValueChange={(v) => filterBy({ issue: fromSelect(v) })}>
+          <SelectTrigger className="w-44" aria-label="Issue">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>Any issue</SelectItem>
+            {vocab.issues.map((i) => (
+              <SelectItem key={i.id} value={i.id}>
+                {i.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select value={filters.space ?? ALL} onValueChange={(v) => filterBy({ space: fromSelect(v) })}>
+          <SelectTrigger className="w-44" aria-label="Space type">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>Any space type</SelectItem>
+            {vocab.spaceTypes.map((t) => (
+              <SelectItem key={t.id} value={t.id}>
+                {t.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select
+          value={filters.type ?? ALL}
+          onValueChange={(v) => filterBy({ type: fromSelect(v) as PointType | undefined })}
+        >
+          <SelectTrigger className="w-40" aria-label="Type">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>Any type</SelectItem>
+            {pointTypes.map((t) => (
+              <SelectItem key={t} value={t}>
+                {typeText[t]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {isFiltered(filters) && (
+          <Button variant="ghost" size="sm" onClick={() => startTransition(() => router.replace("/points"))}>
+            Clear filters
+          </Button>
+        )}
       </div>
       <div
         className={cn("overflow-hidden rounded-xl border transition-opacity", pending && "opacity-60")}
@@ -162,7 +252,7 @@ export function PointsTable({
               <TableHead className="w-16" />
               <TableHead>Point</TableHead>
               <TableHead className="hidden md:table-cell">Captured</TableHead>
-              <TableHead className="hidden lg:table-cell">Tags</TableHead>
+              <TableHead className="hidden lg:table-cell">Labels</TableHead>
               <TableHead className="hidden sm:table-cell">Stories</TableHead>
               <TableHead className="hidden xl:table-cell">Added by</TableHead>
               <TableHead className="w-10" />
@@ -171,6 +261,7 @@ export function PointsTable({
           <TableBody>
             {rows.map((p) => {
               const storyCount = p.storyCount
+              const gaps = labelGaps(p)
               const canEdit = can(role, { point: ["edit"] }) || can(role, { point: ["edit-metadata"] })
               return (
                 <TableRow key={p.id}>
@@ -195,14 +286,28 @@ export function PointsTable({
                     {formatCaptured(p.capturedAt, p.timePrecision === "approximate")}
                   </TableCell>
                   <TableCell className="hidden lg:table-cell">
-                    <div className="flex max-w-56 flex-wrap gap-1">
-                      {p.tags.slice(0, 3).map((t) => (
+                    <div className="flex max-w-64 flex-wrap gap-1">
+                      {p.issueIds.slice(0, 2).map((id) => (
+                        <Badge key={id} variant="secondary" className="font-normal">
+                          {issueLabel.get(id) ?? id}
+                        </Badge>
+                      ))}
+                      {p.tags.slice(0, 2).map((t) => (
                         <Badge key={t} variant="outline" className="font-normal text-muted-foreground">
                           {t}
                         </Badge>
                       ))}
-                      {p.tags.length > 3 && <span className="text-xs text-muted-foreground">+{p.tags.length - 3}</span>}
+                      {p.issueIds.length + p.tags.length > 4 && (
+                        <span className="text-xs text-muted-foreground">
+                          +{Math.max(0, p.issueIds.length - 2) + Math.max(0, p.tags.length - 2)}
+                        </span>
+                      )}
                     </div>
+                    {gaps.length > 0 && (
+                      <div className="mt-1 text-xs text-amber-700 dark:text-amber-400">
+                        Needs {gaps.map((g) => gapText[g]).join(", ")}
+                      </div>
+                    )}
                   </TableCell>
                   <TableCell className="hidden sm:table-cell">
                     {storyCount ? (
@@ -228,11 +333,11 @@ export function PointsTable({
                   {total ? (
                     <>
                       This page is past the end.{" "}
-                      <Link href={pageHref(filters, pages)} className="underline">
+                      <Link href={poolHref(filters, pages)} className="underline">
                         Go to the last page
                       </Link>
                     </>
-                  ) : q.trim() ? (
+                  ) : q.trim() && !isFiltered({ ...filters, q: "" }) ? (
                     <>No points match “{q}”.</>
                   ) : (
                     <>No points match these filters.</>
@@ -255,10 +360,10 @@ export function PointsTable({
               <span className="hidden sm:inline">
                 Page {fmt.format(Math.min(page, pages))} of {fmt.format(pages)}
               </span>
-              <PageLink href={page > 1 ? pageHref(filters, Math.min(page, pages) - 1) : null} label="Previous page">
+              <PageLink href={page > 1 ? poolHref(filters, Math.min(page, pages) - 1) : null} label="Previous page">
                 <ChevronLeftIcon />
               </PageLink>
-              <PageLink href={page < pages ? pageHref(filters, page + 1) : null} label="Next page">
+              <PageLink href={page < pages ? poolHref(filters, page + 1) : null} label="Next page">
                 <ChevronRightIcon />
               </PageLink>
             </div>
@@ -304,7 +409,7 @@ function RowMenu({ point, usedIn, role }: { point: Point; usedIn: number; role: 
           {(canEditAll || canEditMetadata) && (
             <DropdownMenuItem asChild>
               <Link href={`/points/${point.id}/edit`}>
-                <PencilIcon /> {canEditAll ? "Edit" : "Edit time and tags"}
+                <PencilIcon /> {canEditAll ? "Edit" : "Label"}
               </Link>
             </DropdownMenuItem>
           )}

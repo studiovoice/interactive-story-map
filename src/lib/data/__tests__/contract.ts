@@ -4,7 +4,7 @@
  */
 import { beforeAll, beforeEach, afterAll, describe, expect, it } from "vitest"
 import type { ChapterDraft, Issue, PointInput, SpaceType } from "@/lib/domain/schema"
-import { NotFoundError, WorkflowError, type DataStore } from "@/lib/data/repository"
+import { NotFoundError, WorkflowError, type DataStore, type PointPageOptions } from "@/lib/data/repository"
 import { distance } from "@/lib/geo"
 import { MIN_OBSCURED_RADIUS } from "@/lib/location"
 
@@ -499,6 +499,74 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
     /* ───────────── page ───────────── */
 
     describe("page", () => {
+      it("filters the pool: status, issue, space type, story use and missing labels", async () => {
+        await store.vocab.upsert({
+          issues: ["racism", "housing"].map((id, position) => ({
+            id,
+            label: id,
+            lcshHeading: null,
+            lcshUri: null,
+            description: "",
+            position,
+          })),
+          spaceTypes: ["bridges", "streets"].map((id, position) => ({
+            id,
+            term: id,
+            label: id,
+            group: "Streets",
+            access: "",
+            definition: "",
+            useNote: "",
+            source: "Getty AAT",
+            sourceId: null,
+            uri: null,
+            position,
+          })),
+        })
+        const file = (n: string, spaceTypeId?: string) => ({
+          id: `med_${n.padEnd(12, "0")}`,
+          kind: "image" as const,
+          url: `https://example.org/${n}.jpg`,
+          ...(spaceTypeId ? { spaceTypeId } : {}),
+        })
+        const done = await store.points.create(
+          pointInput({ title: "Done", issueIds: ["racism"], capturedAt: "2026-03-14T10:00", media: [file("a", "bridges")] }),
+        )
+        const noIssue = await store.points.create(
+          pointInput({ title: "No issue", capturedAt: "2026-03-14T10:00", media: [file("b", "streets")] }),
+        )
+        await store.points.create(pointInput({ title: "No time", issueIds: ["housing"] }))
+        await store.points.create(
+          pointInput({
+            title: "Half",
+            issueIds: ["racism", "housing"],
+            capturedAt: "2026-03-14T10:00",
+            media: [file("c", "bridges"), file("d")],
+          }),
+        )
+        const rejected = await store.points.create(pointInput({ title: "Rejected" }))
+        await store.points.setStatus(rejected.id, "rejected")
+        const c = await store.collections.create({ title: "C" })
+        const draft = await store.stories.create({ collectionId: c.id, title: "Draft" })
+        const live = await store.stories.create({ collectionId: c.id, title: "Live" }, { status: "published" })
+        await store.stories.saveChapters(draft.id, [{ id: "ch_draft0000000", title: "D", points: [{ pointId: done.id }] }])
+        await store.stories.saveChapters(live.id, [{ id: "ch_live00000000", title: "L", points: [{ pointId: noIssue.id }] }])
+
+        const titles = async (opts: Partial<PointPageOptions>) =>
+          (await store.points.page({ ...STAFF, status: "accepted", ...opts })).rows.map((p) => p.title).sort()
+        expect(await titles({})).toEqual(["Done", "Half", "No issue", "No time"])
+        expect(await titles({ status: "rejected" })).toEqual(["Rejected"])
+        expect(await titles({ issueId: "racism" })).toEqual(["Done", "Half"])
+        expect(await titles({ spaceTypeId: "bridges" })).toEqual(["Done", "Half"])
+        expect(await titles({ usage: "unused" })).toEqual(["Half", "No time"])
+        expect(await titles({ usage: "in-draft" })).toEqual(["Done"])
+        expect(await titles({ missing: "issues" })).toEqual(["No issue"])
+        expect(await titles({ missing: "time" })).toEqual(["No time"])
+        expect(await titles({ missing: "space-type" })).toEqual(["Half"])
+        expect(await titles({ missing: "any" })).toEqual(["Half", "No issue", "No time"])
+        expect((await store.points.page({ ...STAFF, status: "accepted", missing: "any", issueId: "housing" })).total).toBe(2)
+      })
+
       it("pages most recently updated first, with the total", async () => {
         const made = []
         for (const title of ["A", "B", "C", "D", "E"]) {
