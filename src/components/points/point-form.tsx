@@ -153,14 +153,12 @@ export function PointForm({
 
   const [textType, setTextType] = useState<TextType>(point?.textType ?? "description")
   const [language, setLanguage] = useState(point?.language ?? "")
-  const [sourcingType, setSourcingType] = useState<SourcingType | null>(point?.sourcingType ?? null)
-  const [sourceUrl, setSourceUrl] = useState(point?.sourceUrl ?? "")
+  const [textSourceUrl, setTextSourceUrl] = useState(point?.textSourceUrl ?? "")
   // The same fields the public form fills (see lib/points/text-options.ts).
   const kept = {
     textType,
     language: language || null,
-    sourcingType,
-    sourceUrl: sourceUrl.trim() || null,
+    textSourceUrl: textSourceUrl.trim() || null,
   } satisfies Partial<PointInput>
 
   const draftPoint: Point = {
@@ -182,6 +180,16 @@ export function PointForm({
     createdBy: point?.createdBy ?? null,
     createdAt: "",
     updatedAt: "",
+  }
+
+  // "Set for all files": fills every row's source; each row can still be changed after.
+  const [allSourcing, setAllSourcing] = useState<SourcingType | "none">("none")
+  const [allSourceUrl, setAllSourceUrl] = useState("")
+  function applySourceToAll() {
+    const sourceUrl = allSourceUrl.trim() || undefined
+    const sourcingType = allSourcing === "none" ? undefined : allSourcing
+    setMedia((rows) => rows.map((r) => ({ ...r, sourcingType, sourceUrl })))
+    toast.success(`Source set for ${media.length} files`)
   }
 
   function updateMedia(i: number, patch: Partial<MediaRow>) {
@@ -225,6 +233,7 @@ export function PointForm({
           ...m,
           url: m.url?.trim() || undefined,
           fileName: m.fileName?.trim() || undefined,
+          sourceUrl: m.sourceUrl?.trim() || undefined,
           durationSec: durationText && Number.isFinite(+durationText) ? +durationText : undefined,
         })),
     }
@@ -310,6 +319,22 @@ export function PointForm({
           <FieldError errors={err("language")} />
         </Field>
 
+        <Field data-invalid={!!errors.textSourceUrl}>
+          <FieldLabel htmlFor="text-source-url">Text source link</FieldLabel>
+          <Input
+            id="text-source-url"
+            type="url"
+            value={textSourceUrl}
+            onChange={(e) => setTextSourceUrl(e.target.value)}
+            placeholder="https://…"
+            aria-invalid={!!errors.textSourceUrl}
+          />
+          <FieldDescription>
+            Where the text was found or first published, such as a quote&apos;s source.
+          </FieldDescription>
+          <FieldError errors={err("textSourceUrl")} />
+        </Field>
+
         <Field>
           <FieldLabel htmlFor="contributor">Uploaded by</FieldLabel>
           <Input
@@ -372,6 +397,33 @@ export function PointForm({
             show a generated placeholder.
           </FieldDescription>
           <div className="flex flex-col gap-2">
+            {media.length > 1 && (
+              <div className="grid gap-2 rounded-lg border border-dashed p-2 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto]">
+                <Select value={allSourcing} onValueChange={(v) => setAllSourcing(v as SourcingType | "none")}>
+                  <SelectTrigger className="w-full" aria-label="Where all files came from">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">Source not recorded</SelectItem>
+                    {SOURCING_OPTIONS.map((o) => (
+                      <SelectItem key={o.value} value={o.value}>
+                        {o.staffLabel}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Input
+                  type="url"
+                  value={allSourceUrl}
+                  onChange={(e) => setAllSourceUrl(e.target.value)}
+                  placeholder="Source link (optional)"
+                  aria-label="Source link for all files"
+                />
+                <Button type="button" variant="outline" onClick={applySourceToAll}>
+                  Set for all files
+                </Button>
+              </div>
+            )}
             {media.map((m, i) => (
               <div key={m.id} className="grid grid-cols-[7.5rem_1fr_auto] gap-2 rounded-lg border p-2">
                 <Select
@@ -441,6 +493,33 @@ export function PointForm({
                   onChange={(spaceTypeId) => updateMedia(i, { spaceTypeId })}
                   aria-label={`Space type of file ${i + 1}`}
                 />
+                <div className="col-span-2 col-start-2 grid gap-2 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
+                  <Select
+                    value={m.sourcingType ?? "none"}
+                    onValueChange={(v) =>
+                      updateMedia(i, { sourcingType: v === "none" ? undefined : (v as SourcingType) })
+                    }
+                  >
+                    <SelectTrigger className="w-full" aria-label={`Where file ${i + 1} came from`}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Source not recorded</SelectItem>
+                      {SOURCING_OPTIONS.map((o) => (
+                        <SelectItem key={o.value} value={o.value}>
+                          {o.staffLabel}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Input
+                    type="url"
+                    value={m.sourceUrl ?? ""}
+                    onChange={(e) => updateMedia(i, { sourceUrl: e.target.value })}
+                    placeholder="Source link (optional)"
+                    aria-label={`Source link of file ${i + 1}`}
+                  />
+                </div>
               </div>
             ))}
             <div className="flex flex-wrap gap-2">
@@ -500,41 +579,9 @@ export function PointForm({
               </div>
             ))}
           </div>
+          <FieldDescription>Each file can record where it came from and a link to credit the source.</FieldDescription>
+          <FieldError errors={err("media")} />
         </FieldSet>
-
-        <Field>
-          <FieldLabel htmlFor="sourcing">Where the files came from</FieldLabel>
-          <Select
-            value={sourcingType ?? "none"}
-            onValueChange={(v) => setSourcingType(v === "none" ? null : (v as SourcingType))}
-          >
-            <SelectTrigger id="sourcing" className="w-full sm:w-72">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="none">Not recorded</SelectItem>
-              {SOURCING_OPTIONS.map((o) => (
-                <SelectItem key={o.value} value={o.value}>
-                  {o.staffLabel}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
-
-        <Field data-invalid={!!errors.sourceUrl}>
-          <FieldLabel htmlFor="source-url">Source link</FieldLabel>
-          <Input
-            id="source-url"
-            type="url"
-            value={sourceUrl}
-            onChange={(e) => setSourceUrl(e.target.value)}
-            placeholder="https://…"
-            aria-invalid={!!errors.sourceUrl}
-          />
-          <FieldDescription>Where it was found or first published, to credit the source.</FieldDescription>
-          <FieldError errors={err("sourceUrl")} />
-        </Field>
       </FieldGroup>
 
       <div className="flex flex-col gap-6">

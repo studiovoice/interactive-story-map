@@ -47,6 +47,20 @@ export type PointType = (typeof pointTypes)[number]
  * - `storage`: an object in our bucket (S3/MinIO), addressed by `storageKey`;
  *   resolve it to a URL with `mediaUrl()` from `@/lib/storage/client`.
  */
+/**
+ * Where a file came from, as the submitter says: they took it, someone they know did, or they found
+ * it online. Per file: one point can mix someone's own photo with a video found online, and rights,
+ * credit and takedowns are about the file.
+ */
+export const sourcingTypes = ["own", "acquaintance", "online"] as const
+export const sourcingTypeSchema = z.enum(sourcingTypes)
+export type SourcingType = z.infer<typeof sourcingTypeSchema>
+
+/** A link people can follow: http(s) only, so a stored link can never run script when clicked. */
+export const webUrlSchema = z
+  .url({ protocol: /^https?$/, error: "Enter a web address starting with http:// or https://" })
+  .max(2000)
+
 export const mediaAssetSchema = z.object({
   id: idSchema,
   kind: mediaKindSchema,
@@ -59,6 +73,10 @@ export const mediaAssetSchema = z.object({
   durationSec: z.number().nonnegative().optional(),
   /** What kind of place the file shows (a `SpaceType` id), set when labelling. Per file: one point can show several. */
   spaceTypeId: idSchema.optional(),
+  /** Where this file came from (see `sourcingTypes`); unset when not recorded. */
+  sourcingType: sourcingTypeSchema.optional(),
+  /** Where it was found or first published, to credit the source. */
+  sourceUrl: webUrlSchema.optional(),
 })
 export type MediaAsset = z.infer<typeof mediaAssetSchema>
 
@@ -83,11 +101,6 @@ export type LocationPrecision = z.infer<typeof locationPrecisionSchema>
 export const textTypes = ["description", "testimony", "quote"] as const
 export const textTypeSchema = z.enum(textTypes)
 export type TextType = z.infer<typeof textTypeSchema>
-
-/** Where the files came from, as the submitter says: they took them, someone they know did, or online. */
-export const sourcingTypes = ["own", "acquaintance", "online"] as const
-export const sourcingTypeSchema = z.enum(sourcingTypes)
-export type SourcingType = z.infer<typeof sourcingTypeSchema>
 
 export const pointInputSchema = z.object({
   title: z.string().trim().min(1, "Give the point a title").max(200),
@@ -114,13 +127,11 @@ export const pointInputSchema = z.object({
     .regex(/^[a-z]{2,3}(-[a-z0-9]{2,8})*$/i, "Use a language code such as en or pt-BR")
     .nullable()
     .default(null),
-  sourcingType: sourcingTypeSchema.nullable().default(null),
-  /** Where it was found or first published (for `online`, or to credit the source). */
-  sourceUrl: z
-    .url({ protocol: /^https?$/, error: "Enter a web address starting with http:// or https://" })
-    .max(2000)
-    .nullable()
-    .default(null),
+  /**
+   * Where the text came from, e.g. the article a quote is from; null for the submitter's own words.
+   * Each file records its own source (`MediaAsset.sourcingType` / `sourceUrl`).
+   */
+  textSourceUrl: webUrlSchema.nullable().default(null),
 })
 export type PointInput = z.input<typeof pointInputSchema>
 

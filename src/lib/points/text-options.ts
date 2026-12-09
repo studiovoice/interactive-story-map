@@ -13,10 +13,26 @@ export const TEXT_TYPE_OPTIONS: { value: TextType; label: string; hint: string }
   { value: "quote", label: "Quote", hint: "Someone else's words, quoted" },
 ]
 
-export const SOURCING_OPTIONS: { value: SourcingType; publicLabel: string; staffLabel: string }[] = [
-  { value: "own", publicLabel: "I took them", staffLabel: "Taken by the submitter" },
-  { value: "acquaintance", publicLabel: "Someone I know took them", staffLabel: "Taken by someone they know" },
-  { value: "online", publicLabel: "I found them online", staffLabel: "Found online" },
+/** `publicLabel` is said of all the files; `publicFileLabel` of one. */
+export const SOURCING_OPTIONS: {
+  value: SourcingType
+  publicLabel: string
+  publicFileLabel: string
+  staffLabel: string
+}[] = [
+  { value: "own", publicLabel: "I took them", publicFileLabel: "I took it", staffLabel: "Taken by the submitter" },
+  {
+    value: "acquaintance",
+    publicLabel: "Someone I know took them",
+    publicFileLabel: "Someone I know took it",
+    staffLabel: "Taken by someone they know",
+  },
+  {
+    value: "online",
+    publicLabel: "I found them online",
+    publicFileLabel: "I found it online",
+    staffLabel: "Found online",
+  },
 ]
 
 /** Common languages, by BCP 47 code, named in their own language. Other codes can still be stored. */

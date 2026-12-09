@@ -32,7 +32,15 @@ import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import type { Issue, LngLat, LocationPrecision, MediaKind, SourcingType, TextType } from "@/lib/domain/schema"
+import {
+  webUrlSchema,
+  type Issue,
+  type LngLat,
+  type LocationPrecision,
+  type MediaKind,
+  type SourcingType,
+  type TextType,
+} from "@/lib/domain/schema"
 import { DEFAULT_APPROX_RADIUS, DEFAULT_OBSCURED_RADIUS } from "@/lib/location"
 import { uploadsEnabled } from "@/lib/storage/client"
 import { ACCEPT_ATTRIBUTE } from "@/lib/storage/rules"
@@ -56,7 +64,17 @@ const KIND_ICON: Record<MediaKind, typeof FileIcon> = {
   document: FileIcon,
 }
 
-type Picked = { key: string; file: File; kind: MediaKind; preview: string | null }
+/** A file picked in the browser, with where it came from when the files differ ("mixed"). */
+type Picked = {
+  key: string
+  file: File
+  kind: MediaKind
+  preview: string | null
+  sourcingType?: SourcingType
+  sourceUrl?: string
+}
+/** One answer for every file, or "mixed" to answer file by file. */
+type Sourcing = SourcingType | "mixed" | null
 type Errors = Record<string, string[] | undefined>
 type Stage = "idle" | "checking" | "uploading" | "saving" | "done"
 
@@ -79,8 +97,9 @@ export function SubmissionForm({ issues, siteKey }: { issues: Issue[]; siteKey: 
   const [approximate, setApproximate] = useState(false)
   const [issueIds, setIssueIds] = useState<string[]>([])
   const [files, setFiles] = useState<Picked[]>([])
-  const [sourcing, setSourcing] = useState<SourcingType | null>(null)
+  const [sourcing, setSourcing] = useState<Sourcing>(null)
   const [sourceUrl, setSourceUrl] = useState("")
+  const [textSourceUrl, setTextSourceUrl] = useState("")
   const [agreed, setAgreed] = useState(false)
   const [token, setToken] = useState<string | null>(null)
   const [captchaReset, setCaptchaReset] = useState(0)
@@ -123,12 +142,27 @@ export function SubmissionForm({ issues, siteKey }: { issues: Issue[]; siteKey: 
     }
   }
 
+  function updateFile(key: string, patch: Partial<Picked>) {
+    setFiles((list) => list.map((p) => (p.key === key ? { ...p, ...patch } : p)))
+  }
+
+  /** Where each file came from, and its link (only for files found online). */
+  function fileSource(p: Picked): { sourcingType?: SourcingType; sourceUrl?: string } {
+    const type = sourcing === "mixed" ? p.sourcingType : (sourcing ?? undefined)
+    const link = type === "online" ? (sourcing === "mixed" ? p.sourceUrl : sourceUrl)?.trim() : undefined
+    return { sourcingType: type, sourceUrl: link || undefined }
+  }
+
   function removeFile(key: string) {
-    setFiles((list) => {
-      const gone = list.find((p) => p.key === key)
-      if (gone?.preview) URL.revokeObjectURL(gone.preview)
-      return list.filter((p) => p.key !== key)
-    })
+    const gone = files.find((p) => p.key === key)
+    if (gone?.preview) URL.revokeObjectURL(gone.preview)
+    const left = files.filter((p) => p.key !== key)
+    setFiles(left)
+    // One file left: its own answer becomes the answer for all.
+    if (sourcing === "mixed" && left.length === 1) {
+      setSourcing(left[0].sourcingType ?? null)
+      setSourceUrl(left[0].sourceUrl ?? "")
+    }
   }
 
   async function submit(e: React.FormEvent) {
@@ -138,6 +172,12 @@ export function SubmissionForm({ issues, siteKey }: { issues: Issue[]; siteKey: 
     if (!location) missing.location = ["Put a pin on the map"]
     if (!agreed) missing.agreedToTerms = ["Agree to the terms to send your submission"]
     if (!token) missing.captcha = ["Complete the check that you're a person"]
+    const badLink = (link: string | undefined) => !!link && !webUrlSchema.safeParse(link).success
+    const linkError = ["Enter a web address starting with http:// or https://"]
+    if (textType === "quote" && badLink(textSourceUrl.trim())) missing.textSourceUrl = linkError
+    for (const p of files) {
+      if (badLink(fileSource(p).sourceUrl)) missing[sourcing === "mixed" ? `source-${p.key}` : "sourceUrl"] = linkError
+    }
     setErrors(missing)
     setFormError(null)
     if (Object.keys(missing).length) return
@@ -182,12 +222,12 @@ export function SubmissionForm({ issues, siteKey }: { issues: Issue[]; siteKey: 
       capturedAt: timeKnown && capturedAt ? capturedAt : null,
       timePrecision: approximate ? "approximate" : "exact",
       issueIds,
-      sourcingType: files.length ? sourcing : null,
-      sourceUrl: sourceUrl.trim() || null,
-      media: started.data.uploads.map(({ asset }) => ({
+      textSourceUrl: textType === "quote" ? textSourceUrl.trim() || null : null,
+      media: started.data.uploads.map(({ asset }, i) => ({
         id: asset.id,
         kind: asset.kind,
         storageKey: asset.storageKey,
+        ...fileSource(files[i]),
       })),
       agreedToTerms: true,
     }
@@ -216,6 +256,7 @@ export function SubmissionForm({ issues, siteKey }: { issues: Issue[]; siteKey: 
     setFiles([])
     setSourcing(null)
     setSourceUrl("")
+    setTextSourceUrl("")
     setAgreed(false)
     setErrors({})
     setFormError(null)
@@ -379,6 +420,20 @@ export function SubmissionForm({ issues, siteKey }: { issues: Issue[]; siteKey: 
           <FieldDescription>Please leave out names, addresses and phone numbers.</FieldDescription>
           <FieldError errors={err("description")} />
         </Field>
+        {textType === "quote" && (
+          <Field data-invalid={!!errors.textSourceUrl}>
+            <FieldLabel htmlFor="text-source-url">Where is the quote from? (optional link)</FieldLabel>
+            <Input
+              id="text-source-url"
+              type="url"
+              value={textSourceUrl}
+              onChange={(e) => setTextSourceUrl(e.target.value)}
+              placeholder="https://…"
+              aria-invalid={!!errors.textSourceUrl}
+            />
+            <FieldError errors={err("textSourceUrl")} />
+          </Field>
+        )}
         <Field>
           <FieldLabel htmlFor="language">Language</FieldLabel>
           <Select value={language} onValueChange={setLanguage}>
@@ -468,7 +523,7 @@ export function SubmissionForm({ issues, siteKey }: { issues: Issue[]; siteKey: 
               type="single"
               variant="outline"
               value={sourcing ?? ""}
-              onValueChange={(v) => setSourcing((v || null) as SourcingType | null)}
+              onValueChange={(v) => setSourcing((v || null) as Sourcing)}
               className="w-full flex-wrap"
             >
               {SOURCING_OPTIONS.map((s) => (
@@ -476,22 +531,68 @@ export function SubmissionForm({ issues, siteKey }: { issues: Issue[]; siteKey: 
                   {s.publicLabel}
                 </ToggleGroupItem>
               ))}
+              {files.length > 1 && (
+                <ToggleGroupItem value="mixed" className="flex-1">
+                  They&apos;re from different places
+                </ToggleGroupItem>
+              )}
             </ToggleGroup>
+            {sourcing === "online" && (
+              <Field data-invalid={!!errors.sourceUrl}>
+                <FieldLabel htmlFor="source-url">Where did you find them? (optional link)</FieldLabel>
+                <Input
+                  id="source-url"
+                  type="url"
+                  value={sourceUrl}
+                  onChange={(e) => setSourceUrl(e.target.value)}
+                  placeholder="https://…"
+                  aria-invalid={!!errors.sourceUrl}
+                />
+                <FieldError errors={err("sourceUrl")} />
+              </Field>
+            )}
+            {sourcing === "mixed" && (
+              <ul className="flex flex-col gap-2">
+                {files.map((p, i) => (
+                  <li key={p.key} className="grid gap-2 rounded-md border p-2">
+                    <div className="flex items-center gap-2">
+                      <span className="min-w-0 flex-1 truncate text-sm" title={p.file.name}>
+                        {p.file.name}
+                      </span>
+                      <Select
+                        value={p.sourcingType ?? ""}
+                        onValueChange={(v) => updateFile(p.key, { sourcingType: v as SourcingType })}
+                      >
+                        <SelectTrigger className="w-52" aria-label={`Where file ${i + 1} is from`}>
+                          <SelectValue placeholder="Choose…" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {SOURCING_OPTIONS.map((s) => (
+                            <SelectItem key={s.value} value={s.value}>
+                              {s.publicFileLabel}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    {p.sourcingType === "online" && (
+                      <Field data-invalid={!!errors[`source-${p.key}`]}>
+                        <Input
+                          type="url"
+                          value={p.sourceUrl ?? ""}
+                          onChange={(e) => updateFile(p.key, { sourceUrl: e.target.value })}
+                          placeholder="Where did you find it? (optional link)"
+                          aria-label={`Where you found file ${i + 1}`}
+                          aria-invalid={!!errors[`source-${p.key}`]}
+                        />
+                        <FieldError errors={err(`source-${p.key}`)} />
+                      </Field>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
           </FieldSet>
-        )}
-        {(sourcing === "online" || sourceUrl) && (
-          <Field data-invalid={!!errors.sourceUrl}>
-            <FieldLabel htmlFor="source-url">Where did you find them?</FieldLabel>
-            <Input
-              id="source-url"
-              type="url"
-              value={sourceUrl}
-              onChange={(e) => setSourceUrl(e.target.value)}
-              placeholder="https://…"
-              aria-invalid={!!errors.sourceUrl}
-            />
-            <FieldError errors={err("sourceUrl")} />
-          </Field>
         )}
 
         {issues.length > 0 && (

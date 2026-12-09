@@ -1196,14 +1196,13 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
 
       it("records the terms and the submitter's hash, and never a staff creator", async () => {
         const p = await store.points.create(
-          pointInput({ textType: "testimony", language: "pt-BR", sourcingType: "online", sourceUrl: "https://x.org/a" }),
+          pointInput({ textType: "quote", language: "pt-BR", textSourceUrl: "https://x.org/a" }),
           { ...PUBLIC_ORIGIN, submitterHash: "abc123" },
         )
         expect(p).toMatchObject({
-          textType: "testimony",
+          textType: "quote",
           language: "pt-BR",
-          sourcingType: "online",
-          sourceUrl: "https://x.org/a",
+          textSourceUrl: "https://x.org/a",
           termsVersion: "test-terms",
           termsAgreedAt: p.createdAt,
           submitterHash: "abc123",
@@ -1226,16 +1225,38 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         expect(staff).toMatchObject({
           textType: "description",
           language: null,
-          sourcingType: null,
-          sourceUrl: null,
+          textSourceUrl: null,
           termsVersion: null,
           termsAgreedAt: null,
           submitterHash: null,
           processingStatus: "ready",
         })
-        for (const bad of [{ language: "English!" }, { sourceUrl: "javascript:alert(1)" }, { textType: "poem" }]) {
+        for (const bad of [
+          { language: "English!" },
+          { textSourceUrl: "javascript:alert(1)" },
+          { textType: "poem" },
+          { media: [{ ...photo, sourceUrl: "javascript:alert(1)" }] },
+          { media: [{ ...photo, sourcingType: "stolen" }] },
+        ]) {
           await expect(store.points.create(pointInput(bad as never)), JSON.stringify(bad)).rejects.toThrow()
         }
+      })
+
+      it("records where each file came from", async () => {
+        const video = { id: "med_video0000000", kind: "video" as const, url: "https://example.org/b.mp4" }
+        const p = await store.points.create(
+          pointInput({
+            media: [
+              { ...photo, sourcingType: "own" },
+              { ...video, sourcingType: "online", sourceUrl: "https://news.example/clip" },
+            ],
+          }),
+        )
+        const read = await store.points.get(p.id)
+        expect(read?.media).toMatchObject([
+          { ...photo, sourcingType: "own" },
+          { ...video, sourcingType: "online", sourceUrl: "https://news.example/clip" },
+        ])
       })
 
       it("keeps submissions with files out of the queue until they're processed", async () => {

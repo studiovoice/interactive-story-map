@@ -28,7 +28,6 @@ import {
   pointSources,
   pointStatuses,
   processingStatuses,
-  sourcingTypes,
   textTypes,
   storyStatuses,
   timePrecisions,
@@ -84,8 +83,8 @@ export const points = pgTable(
     rejectedReason: text("rejected_reason"),
     textType: text("text_type").$type<(typeof textTypes)[number]>().notNull().default("description"),
     language: text("language"),
-    sourcingType: text("sourcing_type").$type<(typeof sourcingTypes)[number]>(),
-    sourceUrl: text("source_url"),
+    /** Where the text came from; each file's source is in `media`. */
+    textSourceUrl: text("text_source_url"),
     /** Public submissions: files being processed, ready for screening, or failed. Staff points: ready. */
     processingStatus: text("processing_status").$type<(typeof processingStatuses)[number]>().notNull().default("ready"),
     termsVersion: text("terms_version"),
@@ -117,7 +116,6 @@ export const points = pgTable(
     check("points_source_check", oneOf(t.source, pointSources)),
     check("points_status_check", oneOf(t.status, pointStatuses)),
     check("points_text_type_check", oneOf(t.textType, textTypes)),
-    check("points_sourcing_type_check", oneOf(t.sourcingType, sourcingTypes)),
     check("points_processing_status_check", oneOf(t.processingStatus, processingStatuses)),
     index("points_created_by_idx").on(t.createdBy),
     // The screening queue (oldest submitted first) and the purge (rejected, oldest decision first).
