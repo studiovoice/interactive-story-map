@@ -18,6 +18,7 @@ import { inviteEmail, sendEmail } from "@/lib/auth/email"
 import { can, roleLabels, roleNames, type Permissions, type Role } from "@/lib/auth/permissions"
 import { auth, AuthError, getViewer, requireFreshPermission, requirePermission, type Viewer } from "@/lib/auth/server"
 import { store, NotFoundError, WorkflowError } from "@/lib/data"
+import { afterSave, trueSpotPlace } from "@/lib/jobs/run"
 import { canDeleteStory, canEditStory, editLockReason } from "@/lib/stories/workflow"
 import { getStorage, mediaMaxBytes } from "@/lib/storage"
 import {
@@ -83,9 +84,12 @@ export async function createPoint(input: PointInput): Promise<ActionResult<Point
   return run(async () => {
     const viewer = await requirePermission({ point: ["create"] })
     const data = pointInputSchema.parse(input)
-    return saveWithStoredMedia(getStorage(), mediaMaxBytes(), data.media, [], (media) =>
-      store.points.create({ ...data, media }, { source: "staff", createdBy: viewer.id }),
+    const place = await trueSpotPlace(data)
+    const point = await saveWithStoredMedia(getStorage(), mediaMaxBytes(), data.media, [], (media) =>
+      store.points.create({ ...data, media }, { source: "staff", createdBy: viewer.id }, { place }),
     )
+    afterSave()
+    return point
   })
 }
 
@@ -97,11 +101,13 @@ export async function updatePoint(id: string, input: PointInput): Promise<Action
     const previous = await store.points.get(id)
     if (!previous) throw new NotFoundError("Point", id)
     const storage = getStorage()
+    const place = await trueSpotPlace(data, previous)
     const point = await saveWithStoredMedia(storage, mediaMaxBytes(), data.media, previous.media, (media) =>
-      store.points.update(id, { ...data, media }),
+      store.points.update(id, { ...data, media }, { place }),
     )
     // Only after the point no longer references them.
     await deleteStoredMedia(storage, removedStorageKeys(previous.media, point.media))
+    afterSave()
     return point
   })
 }

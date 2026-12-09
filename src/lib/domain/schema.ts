@@ -198,6 +198,23 @@ export const screeningSchema = z.object({
 })
 
 /**
+ * Where a point is, by name, from reverse geocoding its location (lib/geocoding). Not user input:
+ * the store sets it after a save that moves the point. For an obscured point it's the true spot's
+ * area (geocoded before the spot is shifted, so the spot itself is never stored), or, when that
+ * wasn't possible, only city and up from the shifted center. Null when unknown.
+ */
+export const placeSchema = z.object({
+  neighbourhood: z.string().nullable().default(null),
+  city: z.string().nullable().default(null),
+  region: z.string().nullable().default(null),
+  country: z.string().nullable().default(null),
+  /** ISO 3166-1 alpha-2, upper case ("US"). */
+  countryCode: z.string().nullable().default(null),
+})
+export type Place = z.infer<typeof placeSchema>
+export const NO_PLACE: Place = { neighbourhood: null, city: null, region: null, country: null, countryCode: null }
+
+/**
  * Whether a public submission's files are ready: `processing` while metadata is stripped (and later
  * faces blurred, thumbnails made), then `ready`, or `failed`. Only `ready` submissions reach the
  * screening queue. Staff points and submissions without files are `ready` from the start.
@@ -211,18 +228,19 @@ export type ProcessingStatus = z.infer<typeof processingStatusSchema>
 /**
  * Work for machines, queued in Postgres (see lib/jobs). `media.process` removes a stored file's
  * hidden data and makes its thumbnail; an outside worker claims it through /api/worker.
+ * `point.geocode` names a point's area (`Place`); the app runs it itself (lib/jobs/app-jobs.ts).
  */
-export const jobKinds = ["media.process"] as const
+export const jobKinds = ["media.process", "point.geocode"] as const
 export type JobKind = (typeof jobKinds)[number]
 /** `queued` → `running` (leased to a worker) → `done`, or back to `queued` to retry, or `failed`. */
 export const jobStatuses = ["queued", "running", "done", "failed"] as const
 export type JobStatus = (typeof jobStatuses)[number]
-export type JobPayload = { pointId: string; mediaId: string }
+export type MediaJobPayload = { pointId: string; mediaId: string }
+export type GeocodeJobPayload = { pointId: string }
+export type JobPayload = MediaJobPayload | GeocodeJobPayload
 
-export type Job = {
+type JobFields = {
   id: string
-  kind: JobKind
-  payload: JobPayload
   status: JobStatus
   /** Claims so far, including the current one. */
   attempts: number
@@ -235,6 +253,9 @@ export type Job = {
   createdAt: string
   updatedAt: string
 }
+export type Job =
+  | (JobFields & { kind: "media.process"; payload: MediaJobPayload })
+  | (JobFields & { kind: "point.geocode"; payload: GeocodeJobPayload })
 
 /**
  * Who made a point. Not user input: the server sets it from the session, or for a public submission
@@ -251,6 +272,9 @@ export const pointSchema = pointInputSchema.extend({
   ...holdSchema.shape,
   ...screeningSchema.shape,
   processingStatus: processingStatusSchema.default("ready"),
+  ...placeSchema.shape,
+  /** When the place fields were last looked up; null until they are (and after the point moves). */
+  placeGeocodedAt: z.string().nullable().default(null),
   /** The terms a public submitter agreed to, and when; null for staff points. */
   termsVersion: z.string().nullable().default(null),
   termsAgreedAt: z.string().nullable().default(null),

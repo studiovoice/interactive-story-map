@@ -22,6 +22,7 @@ import { formatMeters } from "@/lib/location"
 import { mediaSummary } from "@/lib/points/media"
 import { IssuePicker, SpaceTypeSelect, type Vocab } from "./label-fields"
 import { PointMedia } from "./point-media"
+import { placeLine } from "@/lib/points/place-label"
 
 /**
  * The curator's edit form: only a point's labels (issues, tags, time, each file's space type). The
@@ -168,7 +169,7 @@ export function PointMetadataForm({ point, vocab }: { point: Point; vocab: Vocab
         <div className="flex flex-col gap-1 text-sm">
           <div className="font-medium">{point.title}</div>
           <div className="text-xs text-muted-foreground">
-            {mediaSummary(point.media)} · {point.placeName || "Unnamed place"}
+            {mediaSummary(point.media)} · {placeLine(point) || "Unnamed place"}
             {point.locationPrecision === "approximate" &&
               ` · within ${formatMeters(point.locationRadiusM ?? 0)} of the pin`}
             {point.locationPrecision === "obscured" && " · location hidden for privacy"}

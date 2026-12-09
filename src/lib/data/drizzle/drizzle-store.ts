@@ -35,7 +35,10 @@ import {
   type CollectionSummary,
   type LngLat,
   type MediaAsset,
+  type MediaJobPayload,
   type MediaKind,
+  type Place,
+  NO_PLACE,
   type MapPoint,
   type StoredPoint,
   type PointUsage,
@@ -64,6 +67,7 @@ import {
   toCollection,
   toJob,
   toLocalDateTime,
+  searchText,
   toPoint,
   toStory,
 } from "./mappers"
@@ -242,6 +246,16 @@ async function queueProcessing(db: Db, pointId: string, files: MediaAsset[]) {
     .values(files.map((m) => ({ id: newId("job"), kind: "media.process" as const, payload: { pointId, mediaId: m.id } })))
 }
 
+/** A point's area names: the ones given (looked up now), or none yet (a job will look them up). */
+const placeFields = (place: Place | undefined) =>
+  place ? { ...place, placeGeocodedAt: now().toISOString() } : { ...NO_PLACE, placeGeocodedAt: null }
+
+async function queueGeocode(db: Db, pointId: string) {
+  await db.insert(jobs).values({ id: newId("job"), kind: "point.geocode", payload: { pointId } })
+}
+
+const sameSpot = (a: LngLat, b: LngLat) => a[0] === b[0] && a[1] === b[1]
+
 /** Delay before retry number `attempts`: 30 s, 1 min, 2 min… at most an hour. */
 const retryDelayMs = (attempts: number) => Math.min(30_000 * 2 ** Math.max(0, attempts - 1), 60 * 60_000)
 
@@ -381,7 +395,7 @@ export function createDrizzleStore(db: Db, { mediaProcessing = true }: StoreOpti
         const row = await getPointRow(db, id)
         return row ? toPoint(row) : null
       },
-      async create(input, origin = { source: "staff", createdBy: null }) {
+      async create(input, origin = { source: "staff", createdBy: null }, options = {}) {
         const parsed = pointInputSchema.parse(input)
         const ts = now().toISOString()
         const isPublic = origin.source === "public"
@@ -390,6 +404,7 @@ export function createDrizzleStore(db: Db, { mediaProcessing = true }: StoreOpti
           ...parsed,
           ...normalizePointLocation(parsed),
           media: keepProcessing(parsed.media, []),
+          ...placeFields(options.place),
           // Public submissions wait for screening; staff points go straight to the pool.
           status: isPublic ? "submitted" : "accepted",
           heldAt: null,
@@ -413,20 +428,25 @@ export function createDrizzleStore(db: Db, { mediaProcessing = true }: StoreOpti
         return db.transaction(async (tx) => {
           const [row] = await tx.insert(points).values(fromPoint(point)).returning()
           await queueProcessing(tx, point.id, newStoredFiles(point.media, []))
+          if (!options.place) await queueGeocode(tx, point.id)
           return toPoint(row)
         })
       },
-      async update(id, input) {
+      async update(id, input, options = {}) {
         return db.transaction(async (tx) => {
           const prevRow = await getPointRow(tx, id, true)
           if (!prevRow) throw new NotFoundError("Point", id)
           const prev = toPoint(prevRow)
           const merged = pointInputSchema.parse({ ...prev, ...input })
           const added = newStoredFiles(merged.media, prev.media)
+          const located = normalizePointLocation(merged, prev)
+          // Moved (or obscured anew, which shifts it): its old area names may be wrong now.
+          const moved = !sameSpot(located.location, prev.location)
           const next: StoredPoint = {
             ...prev,
             ...merged,
-            ...normalizePointLocation(merged, prev),
+            ...located,
+            ...(moved ? placeFields(options.place) : {}),
             media: keepProcessing(merged.media, prev.media),
             // A submission gaining files waits for them again before screening.
             ...(mediaProcessing && prev.status === "submitted" && added.length
@@ -442,6 +462,7 @@ export function createDrizzleStore(db: Db, { mediaProcessing = true }: StoreOpti
             .where(eq(points.id, id))
             .returning()
           await queueProcessing(tx, id, added)
+          if (moved && !options.place) await queueGeocode(tx, id)
           return toPoint(updated)
         })
       },
@@ -620,6 +641,20 @@ export function createDrizzleStore(db: Db, { mediaProcessing = true }: StoreOpti
             ),
           )
       },
+      async setPlace(id, place, forLocation) {
+        return db.transaction(async (tx) => {
+          const row = await getPointRow(tx, id, true)
+          if (!row) return "gone"
+          const point = toPoint(row)
+          if (!sameSpot(point.location, forLocation)) return "moved"
+          const next = { ...point, ...placeFields(place) }
+          await tx
+            .update(points)
+            .set({ ...place, placeGeocodedAt: new Date(next.placeGeocodedAt!), searchText: searchText(next) })
+            .where(eq(points.id, id))
+          return "saved"
+        })
+      },
       async retryProcessing(id) {
         return db.transaction(async (tx) => {
           const row = await getPointRow(tx, id, true)
@@ -631,8 +666,14 @@ export function createDrizzleStore(db: Db, { mediaProcessing = true }: StoreOpti
               await tx
                 .select({ payload: jobs.payload })
                 .from(jobs)
-                .where(and(sql`${jobs.payload} ->> 'pointId' = ${id}`, inArray(jobs.status, ["queued", "running"])))
-            ).map((j) => j.payload.mediaId),
+                .where(
+                  and(
+                    eq(jobs.kind, "media.process"),
+                    sql`${jobs.payload} ->> 'pointId' = ${id}`,
+                    inArray(jobs.status, ["queued", "running"]),
+                  ),
+                )
+            ).map((j) => (j.payload as MediaJobPayload).mediaId),
           )
           const files = newStoredFiles(point.media, []).filter((m) => !m.processedAt && !waiting.has(m.id))
           await queueProcessing(tx, id, files)

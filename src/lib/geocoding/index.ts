@@ -1,6 +1,7 @@
 import "server-only"
 
 import { cacheLife } from "next/cache"
+import type { LngLat, Place } from "@/lib/domain/schema"
 import type { PlaceResult } from "./types"
 
 /**
@@ -31,9 +32,28 @@ export async function searchPlaces(query: GeocodeQuery): Promise<PlaceResult[]> 
   }
 }
 
+/**
+ * The area a spot is in ("reverse geocoding"): neighbourhood, city, region, country. Null when the
+ * geocoder knows nothing there (open sea). Throws when it can't be reached, so a job can retry.
+ * Not cached: each point is looked up once per move. The public Photon often takes ~5s, so the
+ * default wait is generous; a save that waits on it can pass a shorter one.
+ */
+export async function reversePlace(
+  [lng, lat]: LngLat,
+  { timeoutMs = 20_000 }: { timeoutMs?: number } = {},
+): Promise<Place | null> {
+  const provider = process.env.GEOCODER ?? "photon"
+  switch (provider) {
+    case "photon":
+      return photonReverse(lng, lat, timeoutMs)
+    default:
+      throw new Error(`Unknown GEOCODER "${provider}"`)
+  }
+}
+
 const PHOTON_URL = process.env.PHOTON_URL ?? "https://photon.komoot.io"
 
-type PhotonFeature = {
+export type PhotonFeature = {
   geometry: { coordinates: [number, number] }
   properties: {
     osm_type?: string
@@ -50,8 +70,42 @@ type PhotonFeature = {
     county?: string
     state?: string
     country?: string
+    countrycode?: string
     extent?: [number, number, number, number] // [minLon, maxLat, maxLon, minLat]
   }
+}
+
+const USER_AGENT = "VOICE-Story-Map/0.1 (+https://github.com/studiovoice/web)"
+
+async function photonReverse(lng: number, lat: number, timeoutMs: number): Promise<Place | null> {
+  const url = new URL("/reverse", PHOTON_URL)
+  url.searchParams.set("lon", String(lng))
+  url.searchParams.set("lat", String(lat))
+  url.searchParams.set("lang", "en")
+  url.searchParams.set("limit", "1")
+  const res = await fetch(url, { headers: { "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(timeoutMs) })
+  if (!res.ok) throw new Error(`Photon responded ${res.status}`)
+  const data = (await res.json()) as { features: PhotonFeature[] }
+  const p = data.features[0]?.properties
+  return p ? placeFromPhoton(p) : null
+}
+
+/**
+ * Photon's address parts, from fine to coarse: `locality` (a neighbourhood such as "Seaport"),
+ * `district` (a borough or larger quarter, "Manhattan"), `city`, `county`, `state`, `country`.
+ */
+export function placeFromPhoton(p: PhotonFeature["properties"]): Place | null {
+  const clean = (v: string | undefined) => v?.trim() || null
+  const place: Place = {
+    neighbourhood: clean(p.locality) ?? clean(p.district),
+    city: clean(p.city) ?? clean(p.county),
+    region: clean(p.state),
+    country: clean(p.country),
+    countryCode: clean(p.countrycode)?.toUpperCase() ?? null,
+  }
+  // The neighbourhood never repeats the city (a small town is often its own district).
+  if (place.neighbourhood && place.neighbourhood === place.city) place.neighbourhood = null
+  return Object.values(place).some(Boolean) ? place : null
 }
 
 async function photon(q: string, lng: number | undefined, lat: number | undefined, limit: number) {
@@ -66,7 +120,7 @@ async function photon(q: string, lng: number | undefined, lat: number | undefine
     url.searchParams.set("lat", String(lat))
   }
   const res = await fetch(url, {
-    headers: { "User-Agent": "VOICE-Story-Map/0.1 (+https://github.com/studiovoice/web)" },
+    headers: { "User-Agent": USER_AGENT },
     signal: AbortSignal.timeout(6000),
   })
   if (!res.ok) throw new Error(`Photon responded ${res.status}`)

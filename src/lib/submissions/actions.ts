@@ -17,6 +17,7 @@ import { z } from "zod"
 import type { ActionResult } from "@/lib/actions"
 import { NotFoundError, store, WorkflowError } from "@/lib/data"
 import { newId } from "@/lib/ids"
+import { afterSave, trueSpotPlace } from "@/lib/jobs/run"
 import { getStorage, mediaMaxBytes } from "@/lib/storage"
 import { PUBLIC_MIME_TYPES } from "@/lib/storage/rules"
 import {
@@ -89,6 +90,7 @@ export async function submitPoint(ticketValue: string, input: PublicSubmission):
     if (!once.allowed) throw new SubmissionError("This submission was already sent.")
 
     const assets = media.map((m) => ({ ...m, source: "storage" as const }))
+    const place = await trueSpotPlace(fields)
     await saveWithStoredMedia(
       getStorage(),
       mediaMaxBytes(),
@@ -98,9 +100,11 @@ export async function submitPoint(ticketValue: string, input: PublicSubmission):
         store.points.create(
           { ...fields, media: verified },
           { source: "public", termsVersion: TERMS_VERSION, submitterHash: ticket.submitterHash },
+          { place },
         ),
       PUBLIC_MIME_TYPES,
     )
+    afterSave()
     return undefined
   })
 }

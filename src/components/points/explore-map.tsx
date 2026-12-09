@@ -26,6 +26,7 @@ import { browseHref, type BBox } from "@/lib/points/browse-filters"
 import { PointDetailPanel } from "./point-detail-panel"
 import { PointMedia } from "./point-media"
 import { usePointDetail } from "./use-point-detail"
+import { placeLine } from "@/lib/points/place-label"
 
 /** Approximate-area circles only mean something once you're zoomed in to street level. */
 const AREA_MIN_ZOOM = 12
@@ -225,7 +226,7 @@ export function ExploreMap({ points, initialPointId }: { points: MapPoint[]; ini
               items: pointSearch.top.map((p) => ({
                 id: p.id,
                 title: p.title,
-                subtitle: [formatCaptured(p.capturedAt, p.timePrecision === "approximate"), p.placeName]
+                subtitle: [formatCaptured(p.capturedAt, p.timePrecision === "approximate"), placeLine(p)]
                   .filter(Boolean)
                   .join(" · "),
                 icon: <PointMedia point={p} badge={false} className="size-full" />,

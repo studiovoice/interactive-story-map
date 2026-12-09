@@ -44,9 +44,12 @@ export class BadResultError extends Error {
   }
 }
 
+type MediaJobRow = Extract<Job, { kind: "media.process" }>
+const isMediaJob = (job: Job | null): job is MediaJobRow => job?.kind === "media.process"
+
 type StoredFile = MediaAsset & { source: "storage"; storageKey: string }
 
-async function findFile({ store }: MediaJobDeps, job: Job): Promise<StoredFile | null> {
+async function findFile({ store }: MediaJobDeps, job: MediaJobRow): Promise<StoredFile | null> {
   const point = await store.points.get(job.payload.pointId)
   const file = point?.media.find((m) => m.id === job.payload.mediaId)
   return file?.source === "storage" && file.storageKey && parseStorageKey(file.storageKey)?.prefix === "points"
@@ -55,15 +58,14 @@ async function findFile({ store }: MediaJobDeps, job: Job): Promise<StoredFile |
 }
 
 /** A running job that `token` holds, or LeaseLostError. */
-async function heldJob(deps: MediaJobDeps, jobId: string, token: string): Promise<Job> {
+async function heldJob(deps: MediaJobDeps, jobId: string, token: string): Promise<MediaJobRow> {
   const job = await deps.store.jobs.get(jobId)
-  if (!job || job.kind !== "media.process" || job.status !== "running" || job.leaseToken !== token)
-    throw new LeaseLostError()
+  if (!isMediaJob(job) || job.status !== "running" || job.leaseToken !== token) throw new LeaseLostError()
   return job
 }
 
 /** A held job's file, or FileGoneError after closing the job. */
-async function heldFile(deps: MediaJobDeps, job: Job): Promise<StoredFile> {
+async function heldFile(deps: MediaJobDeps, job: MediaJobRow): Promise<StoredFile> {
   const file = await findFile(deps, job)
   if (file) return file
   await deps.store.jobs.complete(job.id, job.leaseToken!)
@@ -74,8 +76,9 @@ async function heldFile(deps: MediaJobDeps, job: Job): Promise<StoredFile> {
 export async function claimMediaJob(deps: MediaJobDeps): Promise<MediaJob | null> {
   for (;;) {
     const { job, timedOut } = await deps.store.jobs.claim(["media.process"], LEASE_SECONDS)
-    for (const t of timedOut) await deps.store.points.mediaFailed(t.payload.pointId, t.payload.mediaId)
-    if (!job) return null
+    for (const t of timedOut.filter(isMediaJob))
+      await deps.store.points.mediaFailed(t.payload.pointId, t.payload.mediaId)
+    if (!isMediaJob(job)) return null
     const file = await findFile(deps, job)
     if (!file) {
       await deps.store.jobs.complete(job.id, job.leaseToken!)
@@ -148,6 +151,6 @@ export async function completeMediaJob(deps: MediaJobDeps, jobId: string, req: C
 export async function failMediaJob(deps: MediaJobDeps, jobId: string, input: FailRequest): Promise<void> {
   const req = failRequestSchema.parse(input)
   const job = await deps.store.jobs.fail(jobId, req.token, req.error, { retry: req.retry })
-  if (!job) throw new LeaseLostError()
+  if (!isMediaJob(job)) throw new LeaseLostError()
   if (job.status === "failed") await deps.store.points.mediaFailed(job.payload.pointId, job.payload.mediaId)
 }

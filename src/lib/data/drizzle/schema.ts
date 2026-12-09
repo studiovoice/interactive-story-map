@@ -90,6 +90,13 @@ export const points = pgTable(
     textSourceUrl: text("text_source_url"),
     /** Public submissions: files being processed, ready for screening, or failed. Staff points: ready. */
     processingStatus: text("processing_status").$type<(typeof processingStatuses)[number]>().notNull().default("ready"),
+    /** Area names from reverse geocoding (domain `placeSchema`); null until looked up. */
+    neighbourhood: text("neighbourhood"),
+    city: text("city"),
+    region: text("region"),
+    country: text("country"),
+    countryCode: text("country_code"),
+    placeGeocodedAt: timestamp("place_geocoded_at", { withTimezone: true, mode: "date", precision: 3 }),
     termsVersion: text("terms_version"),
     termsAgreedAt: timestamp("terms_agreed_at", { withTimezone: true, mode: "date", precision: 3 }),
     /** Keyed hash of the submitter's IP (daily key); cleared after a few days by the cleanup route. */

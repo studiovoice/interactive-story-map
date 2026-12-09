@@ -28,6 +28,7 @@ import { formatCaptured } from "@/lib/time"
 import { cn } from "@/lib/utils"
 import { PointMedia } from "./point-media"
 import { useUrlQuery } from "./use-url-query"
+import { placeLine } from "@/lib/points/place-label"
 
 const fmt = new Intl.NumberFormat("en-US")
 const dayFmt = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })
@@ -240,7 +241,7 @@ function PointCard({ point }: { point: PointListRow }) {
       <div className="flex flex-1 flex-col gap-1 p-3">
         <h2 className="line-clamp-2 text-sm leading-snug font-semibold group-hover:underline">{point.title}</h2>
         <p className="truncate text-xs text-muted-foreground">
-          {[captured, point.placeName || "Unnamed place"].join(" · ")}
+          {[captured, placeLine(point) || "Unnamed place"].join(" · ")}
         </p>
         <p className="text-xs text-muted-foreground">
           {mediaSummary(point.media)}

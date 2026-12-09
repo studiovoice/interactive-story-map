@@ -40,6 +40,7 @@ vi.mock("@/lib/storage/media", async (original) => {
   }
 })
 vi.mock("../captcha", () => ({ verifyCaptcha: async () => captcha.ok }))
+vi.mock("@/lib/jobs/run", () => ({ afterSave: () => {}, trueSpotPlace: async () => undefined }))
 
 const { startSubmission, submitPoint } = await import("../actions")
 const { TERMS_VERSION } = await import("../terms")

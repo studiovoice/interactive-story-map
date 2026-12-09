@@ -4,6 +4,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { Point, PointDetail, StoryDetail } from "@/lib/domain/schema"
+import { NO_PLACE } from "@/lib/domain/schema"
 import { addedByLabel, toPublicPoint, toPublicPointDetail, toPublicSearchResult, toPublicStory } from "../public"
 
 const point: Point = {
@@ -23,6 +24,8 @@ const point: Point = {
   textType: "description",
   language: null,
   textSourceUrl: null,
+  ...NO_PLACE,
+  placeGeocodedAt: null,
   status: "accepted",
   heldAt: "2026-03-15T10:00:00.000Z",
   heldReason: "Reported: shares personal information",

@@ -40,6 +40,7 @@ import type { PointListRow } from "@/lib/domain/schema"
 import { mediaSummary } from "@/lib/points/media"
 import { formatCaptured, formatInstant } from "@/lib/time"
 import { cn } from "@/lib/utils"
+import { placeLine } from "@/lib/points/place-label"
 
 export type SubmissionTab = "waiting" | "rejected"
 
@@ -190,7 +191,7 @@ export function SubmissionQueue({
                   {p.description && <p className="line-clamp-3 text-sm text-muted-foreground">{p.description}</p>}
                   <p className="text-xs text-muted-foreground">
                     {[
-                      p.placeName || "No place name",
+                      placeLine(p) || "No place name",
                       formatCaptured(p.capturedAt, p.timePrecision === "approximate"),
                       p.media.length ? mediaSummary(p.media) : "No files",
                       `Submitted ${formatInstant(p.createdAt)}`,

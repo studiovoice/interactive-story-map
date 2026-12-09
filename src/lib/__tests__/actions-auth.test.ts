@@ -77,6 +77,8 @@ vi.mock("@/lib/auth/config", async (original) => ({
 vi.mock("@/lib/auth/email", async (original) => ({ ...(await original()), sendEmail }))
 vi.mock("next/server", async (original) => ({ ...(await original()), after: (task: Promise<unknown>) => task }))
 vi.mock("@/lib/data/drizzle/client", () => ({ getDb: () => ({}) }))
+const appJobs = vi.hoisted(() => ({ afterSave: vi.fn(), trueSpotPlace: vi.fn(async () => undefined) }))
+vi.mock("@/lib/jobs/run", () => appJobs)
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }))
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }))
 vi.mock("@/lib/data", async () => {
@@ -214,7 +216,28 @@ describe("server actions check permissions", () => {
   it("records the staff member who created a point", async () => {
     signInAs("curator")
     await actions.createPoint(pointInput)
-    expect(store.points.create).toHaveBeenCalledWith(expect.anything(), { source: "staff", createdBy: "usr_curator" })
+    expect(store.points.create).toHaveBeenCalledWith(
+      expect.anything(),
+      { source: "staff", createdBy: "usr_curator" },
+      { place: undefined },
+    )
+    // Its place lookup runs after the response.
+    expect(appJobs.afterSave).toHaveBeenCalled()
+  })
+
+  it("names an obscured point's area from its true spot, before it's shifted", async () => {
+    signInAs("admin")
+    const place = {
+      neighbourhood: "Seaport",
+      city: "New York",
+      region: "New York",
+      country: "United States",
+      countryCode: "US",
+    }
+    appJobs.trueSpotPlace.mockResolvedValueOnce(place as never)
+    await actions.createPoint({ ...pointInput, locationPrecision: "obscured", locationRadiusM: 500 })
+    expect(appJobs.trueSpotPlace).toHaveBeenLastCalledWith(expect.objectContaining({ locationPrecision: "obscured" }))
+    expect(store.points.create).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), { place })
   })
 
   it("lets curators change only a point's labels", async () => {

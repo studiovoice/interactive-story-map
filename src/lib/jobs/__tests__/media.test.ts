@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import type { StoreHarness } from "@/lib/data/__tests__/contract"
 import { pgliteHarness } from "@/lib/data/__tests__/pg-harness"
+import type { Job } from "@/lib/domain/schema"
 import type { StorageProvider } from "@/lib/storage"
 import {
   BadResultError,
@@ -36,6 +37,9 @@ function fakeBucket() {
   return { storage, put }
 }
 
+/** A point's file jobs (each save also queues a place lookup). */
+let mediaJobs: (pointId: string) => Promise<Job[]>
+
 const photo = (id: string) => ({
   id,
   kind: "image" as const,
@@ -51,6 +55,7 @@ describe("media.process jobs (the worker routes' logic)", () => {
 
   beforeAll(async () => {
     h = await pgliteHarness()
+    mediaJobs = async (id) => (await h.store.jobs.forPoint(id)).filter((j) => j.kind === "media.process")
   })
   beforeEach(async () => {
     await h.reset()
@@ -132,7 +137,7 @@ describe("media.process jobs (the worker routes' logic)", () => {
     const p = await submission("med_photo0000000")
     const claimed = (await claimMediaJob(deps))!
     expect(claimed.file.mediaId).toBe("med_photo0000000")
-    expect((await h.store.jobs.forPoint(gone.id))[0].status).toBe("done")
+    expect((await mediaJobs(gone.id))[0].status).toBe("done")
     expect(p).toBeTruthy()
   })
 
@@ -163,6 +168,7 @@ describe("MEDIA_PROCESSING=off", () => {
   let h: StoreHarness
   beforeAll(async () => {
     h = await pgliteHarness({ mediaProcessing: false })
+    mediaJobs = async (id) => (await h.store.jobs.forPoint(id)).filter((j) => j.kind === "media.process")
   })
   afterAll(async () => {
     await h.close?.()
@@ -176,7 +182,7 @@ describe("MEDIA_PROCESSING=off", () => {
     expect(p.processingStatus).toBe("ready")
     expect(await h.store.points.countSubmitted()).toBe(1)
     // Queued anyway, so turning processing on later handles the backlog.
-    expect((await h.store.jobs.forPoint(p.id)).map((j) => j.status)).toEqual(["queued"])
+    expect((await mediaJobs(p.id)).map((j) => j.status)).toEqual(["queued"])
 
     // The public gets unprocessed files of a published point.
     await h.addUser("usr_staff")

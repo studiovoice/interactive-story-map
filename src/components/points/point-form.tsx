@@ -43,6 +43,7 @@ import {
   type Point,
   type PointInput,
   type SourcingType,
+  NO_PLACE,
   type TextType,
 } from "@/lib/domain/schema"
 import {
@@ -58,6 +59,14 @@ import { ACCEPT_ATTRIBUTE } from "@/lib/storage/rules"
 import { LocationPicker } from "./location-picker"
 import { IssuePicker, SpaceTypeSelect, type Vocab } from "./label-fields"
 import { PointMedia } from "./point-media"
+
+const placeOf = ({ neighbourhood, city, region, country, countryCode }: Point) => ({
+  neighbourhood,
+  city,
+  region,
+  country,
+  countryCode,
+})
 
 const MEDIA_LABEL: Record<MediaKind, string> = { image: "Image", video: "Video", audio: "Audio", document: "Document" }
 
@@ -176,6 +185,10 @@ export function PointForm({
     contributor,
     media: media.filter((m) => m.url || m.storageKey),
     ...kept,
+    // Area names come from the server after saving; the preview keeps the current ones.
+    ...NO_PLACE,
+    ...(point && placeOf(point)),
+    placeGeocodedAt: point?.placeGeocodedAt ?? null,
     source: point?.source ?? "staff",
     createdBy: point?.createdBy ?? null,
     createdAt: "",

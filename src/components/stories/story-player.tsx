@@ -34,6 +34,7 @@ import { useSettings } from "@/lib/settings"
 import { cn } from "@/lib/utils"
 import { useCan, useViewerRole } from "@/lib/auth/client"
 import { TimelineTrack } from "./timeline-track"
+import { placeLine } from "@/lib/points/place-label"
 
 const SPEEDS = [1, 2, 4]
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v))
@@ -545,7 +546,7 @@ function StoryCard({
                   : it.approx
                     ? `≈ ${timeOfDay(it.time)} · no exact time recorded`
                     : formatTime(it.time),
-                it.point.placeName,
+                placeLine(it.point),
                 isFuzzy(it.point) ? locationPrecisionLabel(it.point).toLowerCase() : null,
               ]
                 .filter(Boolean)

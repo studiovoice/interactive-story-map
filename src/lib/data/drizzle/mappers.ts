@@ -39,8 +39,10 @@ const SEP = "\u001f"
  * The text `search` matches against. Fields are joined with a control character the search box
  * can't produce, so a query never matches across two fields (same as `matchesQuery`).
  */
-export function searchText(p: Pick<Point, "title" | "description" | "placeName" | "tags">): string {
-  return [p.title, p.description, p.placeName, ...p.tags].join(SEP).toLowerCase()
+export function searchText(
+  p: Pick<Point, "title" | "description" | "placeName" | "tags"> & Partial<Pick<Point, "neighbourhood" | "city">>,
+): string {
+  return [p.title, p.description, p.placeName, ...p.tags, p.neighbourhood ?? "", p.city ?? ""].join(SEP).toLowerCase()
 }
 
 /** Escape LIKE wildcards so the query is matched literally. */
@@ -71,6 +73,12 @@ export function toPoint(r: PointRow): StoredPoint {
     language: r.language,
     textSourceUrl: r.textSourceUrl,
     processingStatus: r.processingStatus,
+    neighbourhood: r.neighbourhood,
+    city: r.city,
+    region: r.region,
+    country: r.country,
+    countryCode: r.countryCode,
+    placeGeocodedAt: r.placeGeocodedAt ? toIso(r.placeGeocodedAt) : null,
     termsVersion: r.termsVersion,
     termsAgreedAt: r.termsAgreedAt ? toIso(r.termsAgreedAt) : null,
     submitterHash: r.submitterHash,
@@ -89,6 +97,7 @@ export function fromPoint(p: StoredPoint): PointRow {
     heldAt: p.heldAt ? new Date(p.heldAt) : null,
     screenedAt: p.screenedAt ? new Date(p.screenedAt) : null,
     termsAgreedAt: p.termsAgreedAt ? new Date(p.termsAgreedAt) : null,
+    placeGeocodedAt: p.placeGeocodedAt ? new Date(p.placeGeocodedAt) : null,
     createdAt: new Date(p.createdAt),
     updatedAt: new Date(p.updatedAt),
   }
@@ -153,11 +162,12 @@ export function toChapterPoint(r: ChapterPointRow): ChapterPoint {
 }
 
 export function toJob(r: typeof jobs.$inferSelect): Job {
+  // The kind check keeps kind and payload together.
   return {
     ...r,
     runAfter: toIso(r.runAfter),
     leaseUntil: r.leaseUntil ? toIso(r.leaseUntil) : null,
     createdAt: toIso(r.createdAt),
     updatedAt: toIso(r.updatedAt),
-  }
+  } as Job
 }

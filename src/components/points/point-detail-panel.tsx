@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils"
 import { useCan } from "@/lib/auth/client"
 import { AttachmentList } from "./point-media"
 import { PointMediaViewer } from "./point-media-viewer"
+import { areaLabel } from "@/lib/points/place-label"
 
 export function PointDetailPanel({
   summary,
@@ -168,7 +169,10 @@ function PointBody({ point, addedBy }: { point: Point; addedBy?: string }) {
         <dd>{formatCaptured(point.capturedAt, point.timePrecision === "approximate")}</dd>
         <dt className="text-muted-foreground">Location</dt>
         <dd>
-          {point.placeName || "Unnamed place"}
+          {point.placeName || areaLabel(point) || "Unnamed place"}
+          {point.placeName && areaLabel(point) && (
+            <span className="block text-[11px] text-muted-foreground">{areaLabel(point)}</span>
+          )}
           {isFuzzy(point) && (
             <span className="block text-[11px] text-muted-foreground">{locationPrecisionLabel(point)}</span>
           )}

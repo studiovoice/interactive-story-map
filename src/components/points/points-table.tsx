@@ -39,6 +39,7 @@ import { cn } from "@/lib/utils"
 import type { Vocab } from "./label-fields"
 import { PointMedia } from "./point-media"
 import { useUrlQuery } from "./use-url-query"
+import { placeLine } from "@/lib/points/place-label"
 
 const fmt = new Intl.NumberFormat("en-US")
 
@@ -277,7 +278,7 @@ export function PointsTable({
                       <span className="block truncate font-medium">{p.title}</span>
                     )}
                     <div className="truncate text-xs text-muted-foreground">
-                      {mediaSummary(p.media)} · {p.placeName || "Unnamed place"}
+                      {mediaSummary(p.media)} · {placeLine(p) || "Unnamed place"}
                       {p.locationPrecision === "approximate" && " · approx. location"}
                       {p.locationPrecision === "obscured" && " · location hidden"}
                     </div>

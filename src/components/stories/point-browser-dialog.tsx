@@ -11,6 +11,7 @@ import type { PointUsageFilter } from "@/lib/data/repository"
 import type { Point, PointPage } from "@/lib/domain/schema"
 import { poolHref } from "@/lib/points/pool-filters"
 import { formatCaptured } from "@/lib/time"
+import { placeLine } from "@/lib/points/place-label"
 
 type Results = { key: string; rows: Point[]; total: number; pages: number; error?: boolean }
 
@@ -130,7 +131,7 @@ export function PointBrowserDialog({
                   <div className="truncate text-sm font-medium">{p.title}</div>
                   <div className="truncate text-xs text-muted-foreground">
                     {formatCaptured(p.capturedAt, p.timePrecision === "approximate")}
-                    {p.placeName && ` · ${p.placeName}`}
+                    {placeLine(p) && ` · ${placeLine(p)}`}
                     {elsewhere && !added && ` · in ${elsewhere}`}
                   </div>
                 </div>

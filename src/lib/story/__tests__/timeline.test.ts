@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { ChapterWithPoints, Point } from "@/lib/domain/schema"
+import { NO_PLACE } from "@/lib/domain/schema"
 import { activeItemAt, buildTimeline } from "../timeline"
 
 const point = (id: string, capturedAt: string | null): Point => ({
@@ -11,6 +12,8 @@ const point = (id: string, capturedAt: string | null): Point => ({
   textType: "description",
   language: null,
   textSourceUrl: null,
+  ...NO_PLACE,
+  placeGeocodedAt: null,
   source: "staff",
   createdBy: null,
   locationRadiusM: null,

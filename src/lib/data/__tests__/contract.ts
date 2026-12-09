@@ -3,7 +3,7 @@
  * `describeStoreContract` with a way to get a fresh, empty store.
  */
 import { beforeAll, beforeEach, afterAll, describe, expect, it } from "vitest"
-import type { ChapterDraft, Issue, PointInput, SpaceType } from "@/lib/domain/schema"
+import type { ChapterDraft, Issue, Job, PointInput, SpaceType } from "@/lib/domain/schema"
 import { NotFoundError, WorkflowError, type DataStore, type PointPageOptions } from "@/lib/data/repository"
 import { distance } from "@/lib/geo"
 import { MIN_OBSCURED_RADIUS } from "@/lib/location"
@@ -22,6 +22,8 @@ export type StoreHarness = {
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/
 /** A public submission's origin: agreed terms, no account. */
 const PUBLIC_ORIGIN = { source: "public", termsVersion: "test-terms" } as const
+/** A media job's file id (null for other kinds). */
+const mediaIdOf = (j: Job): string | null => (j.kind === "media.process" ? j.payload.mediaId : null)
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 /** Reads as a signed-in staff member (sees drafts). */
@@ -1296,7 +1298,10 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
     describe("file processing", () => {
       // Jobs queued in one save have no order among them.
       const jobsFor = async (pointId: string) =>
-        (await store.jobs.forPoint(pointId)).map((j) => [j.payload.mediaId, j.status]).sort()
+        (await store.jobs.forPoint(pointId))
+          .filter((j) => j.kind === "media.process")
+          .map((j) => [mediaIdOf(j), j.status])
+          .sort()
 
       it("queues a job for each saved file, in the same save", async () => {
         const external = { id: "med_ext00000000", kind: "image" as const, url: "https://example.org/a.jpg" }
@@ -1371,14 +1376,18 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         expect(await store.points.retryProcessing(p.id)).toBe(0)
         for (let i = 0; i < 2; i++) {
           const job = (await store.jobs.claim(["media.process"], 60)).job!
-          if (job.payload.mediaId === "med_bad00000000")
+          if (mediaIdOf(job) === "med_bad00000000")
             expect(await store.jobs.fail(job.id, job.leaseToken!, "unreadable", { retry: false })).toMatchObject({ status: "failed" })
           else expect(await store.jobs.complete(job.id, job.leaseToken!)).toBe(true)
         }
         // Only the unprocessed file is queued again, and the submission waits again.
         expect(await store.points.retryProcessing(p.id)).toBe(1)
         expect((await store.points.get(p.id))!.processingStatus).toBe("processing")
-        expect((await store.jobs.forPoint(p.id)).filter((j) => j.status === "queued").map((j) => j.payload.mediaId)).toEqual([
+        expect(
+          (await store.jobs.forPoint(p.id))
+            .filter((j) => j.kind === "media.process" && j.status === "queued")
+            .map((j) => mediaIdOf(j)),
+        ).toEqual([
           "med_bad00000000",
         ])
         await expect(store.points.retryProcessing("pt_missing")).rejects.toBeInstanceOf(NotFoundError)
@@ -1397,7 +1406,7 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         const p = await store.points.create(
           pointInput({ media: Array.from({ length: n }, (_, i) => stored(`med_job${i}00000000`)) }),
         )
-        return store.jobs.forPoint(p.id)
+        return (await store.jobs.forPoint(p.id)).filter((j) => j.kind === "media.process")
       }
 
       it("hands out due jobs oldest first, one worker each", async () => {
@@ -1482,6 +1491,65 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         expect(await store.jobs.get(c1.id)).toBeNull()
         // The queued one stays.
         expect((await store.jobs.get(c1.id === a.id ? b.id : a.id))?.status).toBe("queued")
+      })
+    })
+
+    /* ───────────── places ───────────── */
+
+    describe("places", () => {
+      const seaport = { neighbourhood: "Seaport", city: "New York", region: "New York", country: "United States", countryCode: "US" }
+      const geocodeJobs = async (pointId: string) =>
+        (await store.jobs.forPoint(pointId)).filter((j) => j.kind === "point.geocode" && j.status === "queued").length
+
+      it("queues a lookup for a new point, unless its place is given", async () => {
+        const p = await store.points.create(pointInput())
+        expect(p).toMatchObject({ neighbourhood: null, city: null, country: null, placeGeocodedAt: null })
+        expect(await geocodeJobs(p.id)).toBe(1)
+
+        const known = await store.points.create(pointInput(), undefined, { place: seaport })
+        expect(known).toMatchObject(seaport)
+        expect(known.placeGeocodedAt).toMatch(ISO)
+        expect(await geocodeJobs(known.id)).toBe(0)
+      })
+
+      it("records a lookup only while the point is still where it was looked up", async () => {
+        const p = await store.points.create(pointInput())
+        expect(await store.points.setPlace(p.id, seaport, [0, 0])).toBe("moved")
+        expect(await store.points.setPlace("pt_missing", seaport, p.location)).toBe("gone")
+        expect(await store.points.setPlace(p.id, seaport, p.location)).toBe("saved")
+        const got = (await store.points.get(p.id))!
+        expect(got).toMatchObject(seaport)
+        expect(got.updatedAt).toBe(p.updatedAt) // not an edit
+        // The area is searchable.
+        expect((await store.points.search({ ...STAFF, q: "seaport" })).ids).toEqual([p.id])
+      })
+
+      it("forgets the area and looks it up again when the point moves", async () => {
+        const p = await store.points.create(pointInput(), undefined, { place: seaport })
+        const edited = await store.points.update(p.id, { title: "Renamed" })
+        expect(edited).toMatchObject(seaport)
+        expect(await geocodeJobs(p.id)).toBe(0)
+
+        const moved = await store.points.update(p.id, { location: [-73.95, 40.68] })
+        expect(moved).toMatchObject({ neighbourhood: null, city: null, placeGeocodedAt: null })
+        expect(await geocodeJobs(p.id)).toBe(1)
+
+        // Moved with the new area already known (an obscured point's true spot): no lookup.
+        const again = await store.points.update(p.id, { location: [-73.9, 40.6] }, { place: seaport })
+        expect(again).toMatchObject(seaport)
+        expect(await geocodeJobs(p.id)).toBe(1)
+      })
+
+      it("keeps an obscured point's area when it's saved again without moving", async () => {
+        const p = await store.points.create(
+          pointInput({ locationPrecision: "obscured", locationRadiusM: 500 }),
+          undefined,
+          { place: seaport },
+        )
+        // The form sends back the stored (shifted) center.
+        const saved = await store.points.update(p.id, { location: p.location, title: "Edited" })
+        expect(saved).toMatchObject(seaport)
+        expect(saved.location).toEqual(p.location)
       })
     })
 
