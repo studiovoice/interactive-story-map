@@ -39,32 +39,15 @@ import { ACCEPT_ATTRIBUTE } from "@/lib/storage/rules"
 import { startSubmission, submitPoint } from "@/lib/submissions/actions"
 import type { PublicSubmission } from "@/lib/submissions/schema"
 import { TERMS_SUMMARY } from "@/lib/submissions/terms"
+import { LANGUAGE_OPTIONS, SOURCING_OPTIONS, TEXT_TYPE_OPTIONS } from "@/lib/points/text-options"
 import { Turnstile } from "./turnstile"
 
 const MAX_FILES = 20
 
-const TEXT_TYPES: { value: TextType; label: string; hint: string }[] = [
-  { value: "description", label: "Description", hint: "What happened here" },
-  { value: "testimony", label: "Testimony", hint: "Your own experience, in your words" },
-  { value: "quote", label: "Quote", hint: "Someone else's words" },
-]
-
-const SOURCING: { value: SourcingType; label: string }[] = [
-  { value: "own", label: "I took them" },
-  { value: "acquaintance", label: "Someone I know took them" },
-  { value: "online", label: "I found them online" },
-]
-
-const LANGUAGES = [
-  ["en", "English"],
-  ["es", "Español"],
-  ["pt", "Português"],
-  ["fr", "Français"],
-  ["ht", "Kreyòl ayisyen"],
-  ["zh", "中文"],
-  ["vi", "Tiếng Việt"],
-  ["ar", "العربية"],
-] as const
+const TEXT_TYPES = TEXT_TYPE_OPTIONS.map((t) =>
+  // Said to the submitter: their testimony is their own.
+  t.value === "testimony" ? { ...t, hint: "Your own experience, in your words" } : t,
+)
 
 const KIND_ICON: Record<MediaKind, typeof FileIcon> = {
   image: ImageIcon,
@@ -403,7 +386,7 @@ export function SubmissionForm({ issues, siteKey }: { issues: Issue[]; siteKey: 
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {LANGUAGES.map(([code, name]) => (
+              {LANGUAGE_OPTIONS.map(({ code, name }) => (
                 <SelectItem key={code} value={code} lang={code}>
                   {name}
                 </SelectItem>
@@ -488,9 +471,9 @@ export function SubmissionForm({ issues, siteKey }: { issues: Issue[]; siteKey: 
               onValueChange={(v) => setSourcing((v || null) as SourcingType | null)}
               className="w-full flex-wrap"
             >
-              {SOURCING.map((s) => (
+              {SOURCING_OPTIONS.map((s) => (
                 <ToggleGroupItem key={s.value} value={s.value} className="flex-1">
-                  {s.label}
+                  {s.publicLabel}
                 </ToggleGroupItem>
               ))}
             </ToggleGroup>

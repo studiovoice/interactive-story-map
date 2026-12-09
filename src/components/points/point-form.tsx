@@ -42,6 +42,8 @@ import {
   type MediaKind,
   type Point,
   type PointInput,
+  type SourcingType,
+  type TextType,
 } from "@/lib/domain/schema"
 import {
   DEFAULT_APPROX_RADIUS,
@@ -50,6 +52,7 @@ import {
   MIN_OBSCURED_RADIUS,
   RADIUS_PRESETS,
 } from "@/lib/location"
+import { LANGUAGE_OPTIONS, languageName, SOURCING_OPTIONS, TEXT_TYPE_OPTIONS } from "@/lib/points/text-options"
 import { uploadsEnabled } from "@/lib/storage/client"
 import { ACCEPT_ATTRIBUTE } from "@/lib/storage/rules"
 import { LocationPicker } from "./location-picker"
@@ -148,12 +151,16 @@ export function PointForm({
     }
   }
 
-  // Not editable here yet: kept as they are, so saving doesn't reset a submission's own values.
+  const [textType, setTextType] = useState<TextType>(point?.textType ?? "description")
+  const [language, setLanguage] = useState(point?.language ?? "")
+  const [sourcingType, setSourcingType] = useState<SourcingType | null>(point?.sourcingType ?? null)
+  const [sourceUrl, setSourceUrl] = useState(point?.sourceUrl ?? "")
+  // The same fields the public form fills (see lib/points/text-options.ts).
   const kept = {
-    textType: point?.textType ?? "description",
-    language: point?.language ?? null,
-    sourcingType: point?.sourcingType ?? null,
-    sourceUrl: point?.sourceUrl ?? null,
+    textType,
+    language: language || null,
+    sourcingType,
+    sourceUrl: sourceUrl.trim() || null,
   } satisfies Partial<PointInput>
 
   const draftPoint: Point = {
@@ -261,6 +268,46 @@ export function PointForm({
             rows={4}
             placeholder="What's happening here? Anything a viewer should know?"
           />
+        </Field>
+
+        <FieldSet>
+          <FieldLegend variant="label">Text type</FieldLegend>
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            value={textType}
+            onValueChange={(v) => v && setTextType(v as TextType)}
+            className="w-full flex-wrap"
+          >
+            {TEXT_TYPE_OPTIONS.map((t) => (
+              <ToggleGroupItem key={t.value} value={t.value} className="flex-1">
+                {t.label}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+          <FieldDescription>{TEXT_TYPE_OPTIONS.find((t) => t.value === textType)?.hint}</FieldDescription>
+        </FieldSet>
+
+        <Field>
+          <FieldLabel htmlFor="language">Language</FieldLabel>
+          <Select value={language || "none"} onValueChange={(v) => setLanguage(v === "none" ? "" : v)}>
+            <SelectTrigger id="language" className="w-full sm:w-60">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="none">Not specified</SelectItem>
+              {LANGUAGE_OPTIONS.map(({ code, name }) => (
+                <SelectItem key={code} value={code} lang={code}>
+                  {name}
+                </SelectItem>
+              ))}
+              {/* A code from a submission that isn't in the list stays selectable. */}
+              {language && !LANGUAGE_OPTIONS.some((l) => l.code === language) && (
+                <SelectItem value={language}>{languageName(language)}</SelectItem>
+              )}
+            </SelectContent>
+          </Select>
+          <FieldError errors={err("language")} />
         </Field>
 
         <Field>
@@ -454,6 +501,40 @@ export function PointForm({
             ))}
           </div>
         </FieldSet>
+
+        <Field>
+          <FieldLabel htmlFor="sourcing">Where the files came from</FieldLabel>
+          <Select
+            value={sourcingType ?? "none"}
+            onValueChange={(v) => setSourcingType(v === "none" ? null : (v as SourcingType))}
+          >
+            <SelectTrigger id="sourcing" className="w-full sm:w-72">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="none">Not recorded</SelectItem>
+              {SOURCING_OPTIONS.map((o) => (
+                <SelectItem key={o.value} value={o.value}>
+                  {o.staffLabel}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+
+        <Field data-invalid={!!errors.sourceUrl}>
+          <FieldLabel htmlFor="source-url">Source link</FieldLabel>
+          <Input
+            id="source-url"
+            type="url"
+            value={sourceUrl}
+            onChange={(e) => setSourceUrl(e.target.value)}
+            placeholder="https://…"
+            aria-invalid={!!errors.sourceUrl}
+          />
+          <FieldDescription>Where it was found or first published, to credit the source.</FieldDescription>
+          <FieldError errors={err("sourceUrl")} />
+        </Field>
       </FieldGroup>
 
       <div className="flex flex-col gap-6">
