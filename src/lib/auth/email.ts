@@ -31,7 +31,7 @@ export async function sendEmail(email: Email): Promise<void> {
   if (error) throw new Error(`Resend: ${error.message}`)
 }
 
-const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
+export const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
 /** The sign-in code email. */
 export function signInCodeEmail(to: string, code: string, appName: string, minutes: number): Email {

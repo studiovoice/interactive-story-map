@@ -4,7 +4,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-const visiblePoint = { point: { id: "pt_1", media: [{ id: "med_a" }, { id: "med_b" }] } }
+const visiblePoint = { point: { id: "pt_1", title: "The bridge", media: [{ id: "med_a" }, { id: "med_b" }] } }
 const store = vi.hoisted(() => ({
   limits: { hit: vi.fn(async () => ({ allowed: true, count: 1, retryAfterSeconds: 0 })) },
   points: { detail: vi.fn(async (): Promise<unknown> => null) },
@@ -17,15 +17,22 @@ const captcha = vi.hoisted(() => ({ ok: true }))
 const viewer = vi.hoisted(() => ({ current: null as null | { id: string; role: string } }))
 const jar = vi.hoisted(() => {
   const values = new Map<string, string>()
-  return { values, get: (name: string) => (values.has(name) ? { value: values.get(name) } : undefined), set: vi.fn((name: string, value: string) => void values.set(name, value)) }
+  return {
+    values,
+    get: (name: string) => (values.has(name) ? { value: values.get(name) } : undefined),
+    set: vi.fn((name: string, value: string) => void values.set(name, value)),
+  }
 })
 const revalidatePath = vi.hoisted(() => vi.fn())
+const notifyTakenDown = vi.hoisted(() => vi.fn(async () => {}))
 
 vi.mock("next/headers", () => ({
   headers: async () => new Headers({ "x-forwarded-for": "203.0.113.7" }),
   cookies: async () => jar,
 }))
 vi.mock("next/cache", () => ({ revalidatePath }))
+vi.mock("next/server", () => ({ after: (task: () => unknown) => task() }))
+vi.mock("../notify", () => ({ notifyTakenDown }))
 vi.mock("@/lib/auth/server", () => ({
   getViewer: async () => viewer.current,
   getAudience: async () => (viewer.current ? "screener" : "public"),
@@ -123,18 +130,29 @@ describe("sendReport", () => {
     expect(await sendReport(form)).toEqual({ ok: true, data: { status: "duplicate" } })
   })
 
-  it("drops cached pages when a report takes something down", async () => {
+  it("drops cached pages and emails moderators when a report takes something down", async () => {
     await sendReport(form)
     expect(revalidatePath).not.toHaveBeenCalled()
+    expect(notifyTakenDown).not.toHaveBeenCalled()
     store.moderation.report.mockResolvedValueOnce({ status: "recorded", held: true, report: {} })
     await sendReport(form)
     expect(revalidatePath).toHaveBeenCalledWith("/", "layout")
+    expect(notifyTakenDown).toHaveBeenCalledWith({
+      target: form.target,
+      title: "The bridge",
+      reason: "personal-info",
+      queueUrl: expect.stringMatching(/\/admin\/review\/reports$/),
+    })
   })
 
   it("lets staff report without the captcha, limits or spam checks", async () => {
     viewer.current = { id: "usr_ada", role: "curator" }
     captcha.ok = false
-    await sendReport({ ...form, captchaToken: undefined, justification: "See https://a.example.com and https://b.example.com" })
+    await sendReport({
+      ...form,
+      captchaToken: undefined,
+      justification: "See https://a.example.com and https://b.example.com",
+    })
     expect(store.limits.hit).not.toHaveBeenCalled()
     expect(jar.set).not.toHaveBeenCalled()
     expect(reported()[0]).toMatchObject({ reporterKey: "staff:usr_ada", spam: false })

@@ -8,6 +8,7 @@
  */
 import { revalidatePath } from "next/cache"
 import { cookies, headers } from "next/headers"
+import { after } from "next/server"
 import { z } from "zod"
 import type { ActionResult } from "@/lib/actions"
 import { getAudience, getViewer } from "@/lib/auth/server"
@@ -23,6 +24,7 @@ import {
   staffReporterKey,
 } from "./reporter"
 import { reportFormSchema, type ReportForm } from "./schema"
+import { notifyTakenDown } from "./notify"
 import { looksLikeSpam } from "./spam"
 
 /** Reports per person (cookie, and separately IP) a day; one per item is the store's rule. */
@@ -37,7 +39,8 @@ export async function sendReport(input: ReportForm): Promise<ActionResult<SentRe
   return guard(async () => {
     const form = reportFormSchema.parse(input)
     const viewer = await getViewer()
-    const ip = clientIp(await headers())
+    const requestHeaders = await headers()
+    const ip = clientIp(requestHeaders)
     const ipHash = ip ? hashIp(ip) : null
 
     let key: string
@@ -74,17 +77,19 @@ export async function sendReport(input: ReportForm): Promise<ActionResult<SentRe
 
     // Only what the reporter can see: the public can't probe for hidden points or drafts.
     const audience = await getAudience()
+    let title: string
     if (form.target.type === "point") {
       const detail = await store.points.detail(form.target.id, { audience })
       if (!detail) throw new ReportError("This point isn't available any more.")
       if (form.mediaId && !detail.point.media.some((m) => m.id === form.mediaId)) {
         throw new ReportError("That file isn't part of this point any more. Reload the page and try again.")
       }
+      title = detail.point.title
     } else {
-      if (!(await store.stories.getDetail(form.target.id, { audience }))) {
-        throw new ReportError("This story isn't available any more.")
-      }
+      const story = await store.stories.getDetail(form.target.id, { audience })
+      if (!story) throw new ReportError("This story isn't available any more.")
       if (form.mediaId) throw new ReportError("Report the file from its point instead.")
+      title = story.title
     }
 
     const outcome = await store.moderation.report({
@@ -96,8 +101,14 @@ export async function sendReport(input: ReportForm): Promise<ActionResult<SentRe
       ipHash,
       spam: !viewer && looksLikeSpam(form.justification),
     })
-    // Held: it's gone from the map, lists and stories; drop cached pages.
-    if (outcome.status === "recorded" && outcome.held) revalidatePath("/", "layout")
+    if (outcome.status === "recorded" && outcome.held) {
+      // Gone from the map, lists and stories: drop cached pages, and tell moderators (after replying).
+      revalidatePath("/", "layout")
+      const base = process.env.BETTER_AUTH_URL ?? requestHeaders.get("origin") ?? ""
+      after(() =>
+        notifyTakenDown({ target: form.target, title, reason: form.reason, queueUrl: `${base}/admin/review/reports` }),
+      )
+    }
     return { status: outcome.status }
   })
 }

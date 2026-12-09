@@ -12,6 +12,10 @@ const KEEP_REJECTED_DAYS = 30
 const KEEP_IP_HASH_DAYS = 7
 /** Finished background jobs are kept this long (to look into a failure), then deleted. */
 const KEEP_JOBS_DAYS = 14
+/** Reporters' IP hashes are kept this long (one report per item per IP), then forgotten. */
+const KEEP_REPORTER_IP_DAYS = 3
+/** Closed reports are kept this long (repeat reports, "kept" reasons), then deleted; the audit log stays. */
+const KEEP_CLOSED_REPORTS_DAYS = 90
 
 /**
  * GET /api/cron/cleanup, daily; needs `Authorization: Bearer <CRON_SECRET>`.
@@ -20,6 +24,7 @@ const KEEP_JOBS_DAYS = 14
  * - Forgets submitters' IP hashes after 7 days.
  * - Deletes rate-limit counters whose window has ended.
  * - Deletes background jobs that finished more than 14 days ago.
+ * - Forgets reporters' IP hashes after 3 days, and deletes reports closed more than 90 days ago.
  * - Runs app jobs left waiting (place lookups that failed or were never picked up), up to 100.
  */
 export async function GET(request: Request) {
@@ -34,6 +39,16 @@ export async function GET(request: Request) {
   const ipHashesCleared = await store.points.clearSubmitterHashes(new Date(now - KEEP_IP_HASH_DAYS * DAY))
   const limitsDeleted = await store.limits.purgeExpired(new Date(now))
   const jobsDeleted = await store.jobs.purgeFinished(new Date(now - KEEP_JOBS_DAYS * DAY))
+  const reporterIpsCleared = await store.moderation.clearIpHashes(new Date(now - KEEP_REPORTER_IP_DAYS * DAY))
+  const reportsDeleted = await store.moderation.purgeClosed(new Date(now - KEEP_CLOSED_REPORTS_DAYS * DAY))
   const appJobsRun = await runAppJobsNow(100)
-  return Response.json({ purged: purged.length, ipHashesCleared, limitsDeleted, jobsDeleted, appJobsRun })
+  return Response.json({
+    purged: purged.length,
+    ipHashesCleared,
+    limitsDeleted,
+    jobsDeleted,
+    reporterIpsCleared,
+    reportsDeleted,
+    appJobsRun,
+  })
 }
