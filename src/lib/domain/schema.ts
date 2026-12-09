@@ -543,6 +543,12 @@ export const auditActions = [
   "point.reject",
   "point.restore",
   "point.delete", // spam at screening, or purged 30 days after rejection
+  "point.hold", // taken down for moderation: by reports (no actor) or an admin
+  "point.release", // back up after moderation (kept, or fixed)
+  "point.remove", // removed by a moderator: rejected (purged after 30 days) or deleted at once
+  "story.hold",
+  "story.release",
+  "story.remove", // taken offline by a moderator: back to draft, with a note to its curators
   "user.invite",
   "user.set_role",
   "user.ban",
@@ -572,6 +578,125 @@ export type AuditEntry = Required<AuditEntryInput> & {
   actorName: string | null
   at: string
 }
+
+/* ───────────────────────── Reports and moderation ───────────────────────── */
+
+/**
+ * Why someone reports a point or story. A first draft, to be replaced by the written content
+ * guideline. Severe reasons hold (hide) the item on the first report; the rest once
+ * `REPORT_HOLD_THRESHOLD` different people report it (see `ModerationRepository.report`).
+ */
+export const reportReasons = [
+  "personal-info",
+  "puts-at-risk",
+  "sexual-or-minor",
+  "threats",
+  "harassment",
+  "graphic",
+  "misleading",
+  "rights",
+  "spam",
+  "other",
+] as const
+export const reportReasonSchema = z.enum(reportReasons)
+export type ReportReason = z.infer<typeof reportReasonSchema>
+
+export const REPORT_REASONS: Record<ReportReason, { label: string; severe: boolean }> = {
+  "personal-info": { label: "Shares personal information (doxxing)", severe: true },
+  "puts-at-risk": { label: "Puts someone at risk (an identifiable person, where vulnerable people are)", severe: true },
+  "sexual-or-minor": { label: "Sexual content, or involves a minor", severe: true },
+  threats: { label: "Threats or incitement to violence", severe: true },
+  harassment: { label: "Harassment or hate", severe: false },
+  graphic: { label: "Graphic content without context", severe: false },
+  misleading: { label: "False or misleading context", severe: false },
+  rights: { label: "I own this, or I didn't agree to this (rights, consent)", severe: false },
+  spam: { label: "Spam", severe: false },
+  other: { label: "Something else", severe: false },
+}
+
+/** Different reporters (within `REPORT_HOLD_WINDOW_DAYS`) that hold an item for a standard reason. */
+export const REPORT_HOLD_THRESHOLD = 3
+/** For a reason a moderator already kept the item up for: more reports needed, severe ones too. */
+export const REPORT_KEPT_THRESHOLD = 6
+export const REPORT_HOLD_WINDOW_DAYS = 7
+
+/**
+ * - `open`: waiting for a moderator.
+ * - `kept`: a moderator kept the item up. Later reports for the same reason need more people.
+ * - `upheld`: the item was fixed or removed.
+ */
+export const reportStatuses = ["open", "kept", "upheld"] as const
+export type ReportStatus = (typeof reportStatuses)[number]
+
+export const reportTargetTypes = ["point", "story"] as const
+export type ReportTarget = { type: (typeof reportTargetTypes)[number]; id: string }
+
+export type ReportInput = {
+  target: ReportTarget
+  /** The file the report is about, for a point with several. */
+  mediaId?: string | null
+  reason: ReportReason
+  justification: string
+  /**
+   * Who reported, for "one report per item per person" and counting different people: a hash of
+   * an anonymous cookie, or `staff:<user id>`. Never shown.
+   */
+  reporterKey: string
+  /** The day's hash of their IP (a second check for "one per item"); cleared after a few days. */
+  ipHash?: string | null
+  /** The caller's spam checks flagged it: kept, but it never holds anything. */
+  spam?: boolean
+}
+
+/** A report as moderators see it (without who sent it). */
+export type Report = {
+  id: string
+  target: ReportTarget
+  mediaId: string | null
+  reason: ReportReason
+  severe: boolean
+  justification: string
+  spam: boolean
+  status: ReportStatus
+  createdAt: string
+  closedAt: string | null
+  closedBy: string | null
+}
+
+export type ReportOutcome =
+  /** Recorded; `held` when this report took the item down. */
+  | { status: "recorded"; report: Report; held: boolean }
+  /** This person already reported this item: nothing recorded. */
+  | { status: "duplicate" }
+
+/** One reported or held item in the moderation queue, with its open reports (newest first). */
+export type ModerationItem = {
+  target: ReportTarget
+  title: string
+  /** The point's or story's workflow status. */
+  status: PointStatus | StoryStatus
+  heldAt: string | null
+  heldReason: string | null
+  reports: Report[]
+  /** An open severe report that isn't spam. */
+  severe: boolean
+  /** The oldest open report, or the hold if there are none. */
+  since: string
+}
+
+/**
+ * What a moderator decides about an item. Each closes its open reports, releases any hold and is
+ * recorded in the audit log.
+ * - `keep`: nothing wrong; reports closed as `kept` (more needed to hold it again for those reasons).
+ * - `fixed`: the moderator fixed it (obscured the spot, removed a file, edited text); reports upheld.
+ * - `remove`: a point is rejected (purged after 30 days), or deleted now with `deleteNow`; a story
+ *   goes back to draft with `note` for its curators. Reports upheld.
+ */
+export type ModerationDecision = { by: string; note: string } & (
+  | { action: "keep" }
+  | { action: "fixed" }
+  | { action: "remove"; deleteNow?: boolean }
+)
 
 /* ───────────────────────── Vocabularies ───────────────────────── */
 

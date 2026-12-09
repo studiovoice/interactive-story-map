@@ -2,8 +2,8 @@
  * Postgres rows ↔ domain objects. The domain types (and so the UI) see the same shapes as
  * `data/seed.json`: ISO strings for instants, "YYYY-MM-DDTHH:mm[:ss]" for capturedAt.
  */
-import type { Chapter, ChapterPoint, Job, StoredPoint, StoredStory, Collection, Point } from "@/lib/domain/schema"
-import type { chapterPoints, chapters, collections, jobs, points, stories } from "./schema"
+import type { Chapter, ChapterPoint, Job, Report, StoredPoint, StoredStory, Collection, Point } from "@/lib/domain/schema"
+import type { chapterPoints, chapters, collections, jobs, points, reports, stories } from "./schema"
 
 type PointRow = typeof points.$inferSelect
 type CollectionRow = typeof collections.$inferSelect
@@ -170,4 +170,21 @@ export function toJob(r: typeof jobs.$inferSelect): Job {
     createdAt: toIso(r.createdAt),
     updatedAt: toIso(r.updatedAt),
   } as Job
+}
+
+/** A report without who sent it. */
+export function toReport(r: typeof reports.$inferSelect): Report {
+  return {
+    id: r.id,
+    target: r.pointId ? { type: "point", id: r.pointId } : { type: "story", id: r.storyId! },
+    mediaId: r.mediaId,
+    reason: r.reason,
+    severe: r.severe,
+    justification: r.justification,
+    spam: r.spam,
+    status: r.status,
+    createdAt: toIso(r.createdAt),
+    closedAt: r.closedAt ? toIso(r.closedAt) : null,
+    closedBy: r.closedBy,
+  }
 }

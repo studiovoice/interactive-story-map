@@ -3,7 +3,7 @@
  * `describeStoreContract` with a way to get a fresh, empty store.
  */
 import { beforeAll, beforeEach, afterAll, describe, expect, it } from "vitest"
-import type { ChapterDraft, Issue, Job, PointInput, SpaceType } from "@/lib/domain/schema"
+import type { ChapterDraft, Issue, Job, PointInput, ReportInput, ReportReason, ReportTarget, SpaceType } from "@/lib/domain/schema"
 import { NotFoundError, WorkflowError, type DataStore, type PointPageOptions } from "@/lib/data/repository"
 import { distance } from "@/lib/geo"
 import { MIN_OBSCURED_RADIUS } from "@/lib/location"
@@ -1550,6 +1550,236 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         const saved = await store.points.update(p.id, { location: p.location, title: "Edited" })
         expect(saved).toMatchObject(seaport)
         expect(saved.location).toEqual(p.location)
+      })
+    })
+
+    /* ───────────── reports and moderation ───────────── */
+
+    describe("moderation", () => {
+      const pointTarget = (id: string): ReportTarget => ({ type: "point", id })
+      let n = 0
+      const report = (target: ReportTarget, who: string, reason: ReportReason = "harassment", extra: Partial<ReportInput> = {}) =>
+        store.moderation.report({
+          target,
+          reason,
+          // Different words each time: the same words as another report count as spam.
+          justification: `What ${who} saw there is not okay (${++n}).`,
+          reporterKey: `cookie:${who}`,
+          ...extra,
+        })
+      const heldAt = async (id: string) => (await store.points.get(id))!.heldAt
+      const actions = async (target: ReportTarget) =>
+        (await store.audit.forEntity(target.type, target.id)).map((e) => e.action)
+
+      /** A point that's public: accepted, in a published story. */
+      async function publicPoint() {
+        const { story, points } = await storyWithPoints(1)
+        await publish(story.id)
+        return { story: (await store.stories.get(story.id))!, point: points[0] }
+      }
+
+      it("holds a point on the first severe report, taking it off the public site", async () => {
+        const { point } = await publicPoint()
+        expect(await store.points.detail(point.id, PUBLIC)).not.toBeNull()
+
+        const outcome = await report(pointTarget(point.id), "ann", "personal-info", { mediaId: "med_1", ipHash: "ip-a" })
+        expect(outcome).toMatchObject({
+          status: "recorded",
+          held: true,
+          report: { target: pointTarget(point.id), mediaId: "med_1", reason: "personal-info", severe: true, spam: false, status: "open" },
+        })
+        expect((await store.points.get(point.id))!.heldReason).toMatch(/^Reported: Shares personal information/)
+        expect(await store.points.detail(point.id, PUBLIC)).toBeNull()
+        expect(await actions(pointTarget(point.id))).toEqual(["point.hold"])
+      })
+
+      it("holds for other reasons once 3 different people report it", async () => {
+        const { point } = await publicPoint()
+        const t = pointTarget(point.id)
+        expect(await report(t, "ann")).toMatchObject({ held: false })
+        expect(await report(t, "bo", "misleading")).toMatchObject({ held: false })
+        expect(await heldAt(point.id)).toBeNull()
+        expect(await report(t, "cy", "graphic")).toMatchObject({ held: true })
+        expect(await heldAt(point.id)).toMatch(ISO)
+        // Already held: later reports are recorded without another hold.
+        expect(await report(t, "dee", "personal-info")).toMatchObject({ status: "recorded", held: false })
+        expect(await actions(t)).toEqual(["point.hold"])
+      })
+
+      it("takes one report per item per person, by cookie or by the day's IP", async () => {
+        const { point } = await publicPoint()
+        const t = pointTarget(point.id)
+        await report(t, "ann", "harassment", { ipHash: "ip-a" })
+        expect(await report(t, "ann", "graphic")).toEqual({ status: "duplicate" })
+        expect(await report(t, "new-cookie", "graphic", { ipHash: "ip-a" })).toEqual({ status: "duplicate" })
+        // Another item is fine.
+        const other = await store.points.create(pointInput())
+        expect(await report(pointTarget(other.id), "ann")).toMatchObject({ status: "recorded" })
+        await expect(report(pointTarget("pt_missing00000"), "ann")).rejects.toThrow(NotFoundError)
+      })
+
+      it("keeps spam without letting it hold anything", async () => {
+        const { point } = await publicPoint()
+        const t = pointTarget(point.id)
+        expect(await report(t, "ann", "personal-info", { spam: true })).toMatchObject({ held: false, report: { spam: true } })
+        // The same words as another report (spacing and case aside) count as spam too, on any item.
+        const other = await store.points.create(pointInput())
+        const copied = { justification: "  this is FAKE   news " }
+        await report(pointTarget(other.id), "bo", "misleading", { justification: "This is fake news" })
+        expect(await report(t, "cy", "threats", copied)).toMatchObject({ held: false, report: { spam: true } })
+        for (const who of ["dee", "eve"]) await report(t, who, "misleading", { spam: true })
+        expect(await heldAt(point.id)).toBeNull()
+      })
+
+      it("holds once, when reports arrive together", async () => {
+        const { point } = await publicPoint()
+        const t = pointTarget(point.id)
+        const outcomes = await Promise.all(["a", "b", "c", "d", "e"].map((who) => report(t, who)))
+        expect(outcomes.filter((o) => o.status === "recorded" && o.held)).toHaveLength(1)
+        expect(await actions(t)).toEqual(["point.hold"])
+      })
+
+      it("lists reported and held items, severe first, then oldest", async () => {
+        const by = await staffUser()
+        const [quiet, severe, heldOnly] = [
+          await store.points.create(pointInput({ title: "Quiet" })),
+          await store.points.create(pointInput({ title: "Severe" })),
+          await store.points.create(pointInput({ title: "Held by an admin" })),
+        ]
+        const collection = await store.collections.create({ title: "C" })
+        const story = await store.stories.create({ collectionId: collection.id, title: "A story" })
+        const untouched = await store.points.create(pointInput({ title: "Untouched" }))
+
+        await report({ type: "story", id: story.id }, "ann")
+        await sleep(5)
+        await report(pointTarget(quiet.id), "ann", "spam", { spam: true })
+        await sleep(5)
+        await store.moderation.hold(pointTarget(heldOnly.id), "  Looks like a home  ", by)
+        await sleep(5)
+        await report(pointTarget(severe.id), "ann", "threats")
+        await report(pointTarget(severe.id), "bo", "other")
+
+        const queue = await store.moderation.queue()
+        expect(queue.map((i) => i.title)).toEqual(["Severe", "A story", "Quiet", "Held by an admin"])
+        expect(queue.map((i) => i.target.id)).not.toContain(untouched.id)
+        const [first, , quietItem, heldItem] = queue
+        expect(first).toMatchObject({ target: pointTarget(severe.id), status: "accepted", severe: true })
+        expect(first.reports.map((r) => r.reason)).toEqual(["other", "threats"]) // newest first
+        expect(first.since).toBe(first.reports[1].createdAt)
+        expect(quietItem).toMatchObject({ severe: false, heldAt: null })
+        expect(heldItem).toMatchObject({ reports: [], heldReason: "Looks like a home", since: heldItem.heldAt })
+        expect(queue[1]).toMatchObject({ target: { type: "story", id: story.id }, status: "draft" })
+        expect(await store.moderation.countQueue()).toBe(4)
+        expect(await actions(pointTarget(heldOnly.id))).toEqual(["point.hold"])
+      })
+
+      it("keeps an item up: reports closed, hold released, and that reason needs more people next time", async () => {
+        const by = await staffUser()
+        const { point } = await publicPoint()
+        const t = pointTarget(point.id)
+        await report(t, "ann", "personal-info")
+        expect(await store.moderation.decide(t, { action: "keep", by, note: "Public figure, public event" })).toEqual({ deleted: null })
+        expect(await heldAt(point.id)).toBeNull()
+        expect(await store.points.detail(point.id, PUBLIC)).not.toBeNull()
+        expect(await store.moderation.queue()).toEqual([])
+        const [release] = await store.audit.forEntity("point", point.id)
+        expect(release).toMatchObject({ action: "point.release", actorId: by, note: "Public figure, public event" })
+        expect(release.details).toMatchObject({ decision: "keep", reports: 1 })
+
+        // The same severe reason no longer holds on the first report, but does with 6 people.
+        for (const who of ["b", "c", "d", "e", "f"]) {
+          expect(await report(t, who, "personal-info")).toMatchObject({ held: false })
+        }
+        expect(await report(t, "g", "personal-info")).toMatchObject({ held: true })
+      })
+
+      it("still holds at once for a severe reason that wasn't kept", async () => {
+        const by = await staffUser()
+        const { point } = await publicPoint()
+        const t = pointTarget(point.id)
+        await report(t, "ann", "personal-info")
+        await store.moderation.decide(t, { action: "keep", by, note: "" })
+        expect(await report(t, "bo", "threats")).toMatchObject({ held: true })
+      })
+
+      it("releases a fixed item with its reports upheld", async () => {
+        const by = await staffUser()
+        const { point } = await publicPoint()
+        const t = pointTarget(point.id)
+        await report(t, "ann", "puts-at-risk")
+        await store.moderation.decide(t, { action: "fixed", by, note: "Obscured the location" })
+        expect(await heldAt(point.id)).toBeNull()
+        // Upheld, not kept: the reason still holds at once.
+        expect(await report(t, "bo", "puts-at-risk")).toMatchObject({ held: true })
+        expect((await store.audit.forEntity("point", point.id))[1].details).toMatchObject({ decision: "fixed" })
+      })
+
+      it("removes a point: rejected (purged later), or deleted at once", async () => {
+        const by = await staffUser()
+        const { point, story } = await publicPoint()
+        const t = pointTarget(point.id)
+        await report(t, "ann", "sexual-or-minor")
+        expect(await store.moderation.decide(t, { action: "remove", by, note: "Shows a child" })).toEqual({ deleted: null })
+        expect(await store.points.get(point.id)).toMatchObject({
+          status: "rejected",
+          screenedBy: by,
+          rejectedReason: "Shows a child",
+          heldAt: null,
+        })
+        expect(await store.points.detail(point.id, PUBLIC)).toBeNull()
+        expect(await store.points.detail(point.id, STAFF)).toBeNull() // out of the pool too
+        expect((await store.stories.getDetail(story.id, PUBLIC))!.chapters[0].points).toEqual([])
+        expect(await actions(t)).toEqual(["point.remove", "point.hold"])
+
+        const other = await store.points.create(pointInput({ title: "Other" }))
+        await report(pointTarget(other.id), "ann", "personal-info")
+        const { deleted } = await store.moderation.decide(pointTarget(other.id), { action: "remove", by, note: "Home address", deleteNow: true })
+        expect(deleted).toMatchObject({ id: other.id, title: "Other" })
+        expect(await store.points.get(other.id)).toBeNull()
+        expect(await store.moderation.queue()).toEqual([])
+        expect(await actions(pointTarget(other.id))).toEqual(["point.remove", "point.hold"])
+      })
+
+      it("takes a story offline: back to draft with a note for its curators", async () => {
+        const by = await staffUser()
+        const { story } = await publicPoint()
+        const t: ReportTarget = { type: "story", id: story.id }
+        await report(t, "ann", "threats")
+        expect(await store.stories.getDetail(story.id, PUBLIC)).toBeNull()
+        await store.moderation.decide(t, { action: "remove", by, note: "Remove the threatening chapter" })
+        expect(await store.stories.get(story.id)).toMatchObject({
+          status: "draft",
+          reviewedBy: by,
+          reviewNote: "Remove the threatening chapter",
+          heldAt: null,
+        })
+        expect((await actions(t)).slice(0, 2)).toEqual(["story.remove", "story.hold"])
+      })
+
+      it("refuses decisions on items that are gone", async () => {
+        const by = await staffUser()
+        await expect(store.moderation.decide(pointTarget("pt_missing00000"), { action: "keep", by, note: "" })).rejects.toThrow(NotFoundError)
+        await expect(store.moderation.hold({ type: "story", id: "sty_missing0000" }, "x", by)).rejects.toThrow(NotFoundError)
+      })
+
+      it("forgets reporters' IP hashes and purges closed reports", async () => {
+        const by = await staffUser()
+        const { point } = await publicPoint()
+        const t = pointTarget(point.id)
+        await report(t, "ann", "harassment", { ipHash: "ip-a" })
+        await sleep(5)
+        const cutoff = new Date()
+        await sleep(5)
+        await report(t, "bo", "harassment", { ipHash: "ip-b" })
+        expect(await store.moderation.clearIpHashes(cutoff)).toBe(1)
+        // ann's IP is forgotten, so only her cookie still matches; bo's IP still does.
+        expect(await report(t, "ann-again", "graphic", { ipHash: "ip-a" })).toMatchObject({ status: "recorded" })
+        expect(await report(t, "bo-again", "graphic", { ipHash: "ip-b" })).toEqual({ status: "duplicate" })
+
+        expect(await store.moderation.purgeClosed(new Date())).toBe(0) // all still open
+        await store.moderation.decide(t, { action: "keep", by, note: "" })
+        await sleep(5)
+        expect(await store.moderation.purgeClosed(new Date())).toBe(3)
       })
     })
 

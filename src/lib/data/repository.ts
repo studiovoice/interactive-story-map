@@ -16,6 +16,11 @@ import type {
   Collection,
   LngLat,
   MapPoint,
+  ModerationDecision,
+  ModerationItem,
+  ReportInput,
+  ReportOutcome,
+  ReportTarget,
   PointDetail,
   PointPage,
   PointSearchResult,
@@ -311,6 +316,38 @@ export interface JobRepository {
 
 export type JobClaim = { job: Job | null; timedOut: Job[] }
 
+/**
+ * Reports from the public (and staff) about points and stories, and moderators' decisions
+ * (docs/plans/submissions-curation-moderation.md, "Reports and moderation").
+ */
+export interface ModerationRepository {
+  /**
+   * Records a report and holds the item when it should come down: at once for a severe reason, or
+   * once `REPORT_HOLD_THRESHOLD` different people have open reports on it from the last
+   * `REPORT_HOLD_WINDOW_DAYS` days. A reason a moderator kept the item up for needs
+   * `REPORT_KEPT_THRESHOLD` people instead, severe or not. Spam (flagged by the caller, or the same
+   * text as another report in the last day) is kept but never holds anything. "duplicate" when the
+   * reporter (by key, or the day's IP hash) already reported this item. Throws `NotFoundError` if
+   * the item doesn't exist. Doesn't check who may see it: the caller does.
+   */
+  report(input: ReportInput): Promise<ReportOutcome>
+  /** Items with open reports or a hold: severe first, then oldest. */
+  queue(): Promise<ModerationItem[]>
+  /** How many items `queue` lists. */
+  countQueue(): Promise<number>
+  /** An admin takes something down directly, without a report. Recorded. */
+  hold(target: ReportTarget, reason: string, by: string): Promise<void>
+  /**
+   * Decides about an item (see `ModerationDecision`). Returns the point if it was deleted, so its
+   * files can go too. Throws `NotFoundError` if the item doesn't exist.
+   */
+  decide(target: ReportTarget, decision: ModerationDecision): Promise<{ deleted: StoredPoint | null }>
+  /** Forgets reporters' IP hashes on reports sent before `before`. Returns how many it cleared. */
+  clearIpHashes(before: Date): Promise<number>
+  /** Deletes reports closed before `before`. Returns how many. */
+  purgeClosed(before: Date): Promise<number>
+}
+
 export interface AuditRepository {
   record(entry: AuditEntryInput): Promise<AuditEntry>
   /** Everything recorded about one thing, newest first. */
@@ -333,6 +370,7 @@ export interface DataStore {
   vocab: VocabRepository
   limits: RequestLimitRepository
   jobs: JobRepository
+  moderation: ModerationRepository
 }
 
 export class NotFoundError extends Error {

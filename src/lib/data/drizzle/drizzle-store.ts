@@ -72,6 +72,7 @@ import {
   toStory,
 } from "./mappers"
 import { users } from "./auth-schema"
+import { moderationRepository } from "./moderation"
 import {
   auditLog,
   chapterPoints,
@@ -80,6 +81,7 @@ import {
   issues,
   jobs,
   points,
+  reports,
   requestLimits,
   schema,
   spaceTypes,
@@ -1179,6 +1181,7 @@ export function createDrizzleStore(db: Db, { mediaProcessing = true }: StoreOpti
         return rows.length
       },
     },
+    moderation: moderationRepository(db),
     vocab: {
       async issues() {
         return db.select().from(issues).orderBy(asc(issues.position), asc(issues.id))
@@ -1267,7 +1270,8 @@ async function checkLabels(db: Db, point: Pick<StoredPoint, "issueIds" | "media"
   }
 }
 
-async function insertAudit(db: Db, entry: AuditEntryInput): Promise<AuditEntry> {
+/** Exported for ./moderation.ts. */
+export async function insertAudit(db: Db, entry: AuditEntryInput): Promise<AuditEntry> {
   const [row] = await db
     .insert(auditLog)
     .values({
@@ -1319,6 +1323,6 @@ export async function insertSnapshot(
 /** Empty every table (tests and `db:seed --reset`). */
 export async function truncateAll(db: Db) {
   await db.execute(
-    sql`truncate ${jobs}, ${auditLog}, ${chapterPoints}, ${chapters}, ${stories}, ${collections}, ${points}`,
+    sql`truncate ${reports}, ${jobs}, ${auditLog}, ${chapterPoints}, ${chapters}, ${stories}, ${collections}, ${points}`,
   )
 }

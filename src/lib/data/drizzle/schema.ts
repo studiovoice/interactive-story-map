@@ -7,6 +7,7 @@
  */
 import { sql, type SQL } from "drizzle-orm"
 import {
+  boolean,
   check,
   doublePrecision,
   geometry,
@@ -30,6 +31,8 @@ import {
   processingStatuses,
   jobKinds,
   jobStatuses,
+  reportReasons,
+  reportStatuses,
   type JobPayload,
   textTypes,
   storyStatuses,
@@ -315,4 +318,44 @@ export const jobs = pgTable(
   ],
 )
 
-export const schema = { jobs, requestLimits, points, collections, stories, chapters, chapterPoints, auditLog, issues, spaceTypes }
+/**
+ * Reports about a point or a story (exactly one of `point_id`, `story_id`), deleted with it. Who
+ * sent one is only kept as `reporter_key` (a hash of an anonymous cookie, or `staff:<id>`) and,
+ * for a few days, the day's IP hash.
+ */
+export const reports = pgTable(
+  "reports",
+  {
+    id: text("id").primaryKey(),
+    pointId: text("point_id").references(() => points.id, { onDelete: "cascade" }),
+    storyId: text("story_id").references(() => stories.id, { onDelete: "cascade" }),
+    /** The file it's about, for a point with several. */
+    mediaId: text("media_id"),
+    reason: text("reason").$type<(typeof reportReasons)[number]>().notNull(),
+    /** The reason's severity when it was sent (the list may change). */
+    severe: boolean("severe").notNull(),
+    justification: text("justification").notNull(),
+    reporterKey: text("reporter_key").notNull(),
+    ipHash: text("ip_hash"),
+    /** Looked like spam: kept, but never holds anything. */
+    spam: boolean("spam").notNull().default(false),
+    status: text("status").$type<(typeof reportStatuses)[number]>().notNull().default("open"),
+    createdAt: instant("created_at"),
+    closedAt: timestamp("closed_at", { withTimezone: true, mode: "date", precision: 3 }),
+    closedBy: text("closed_by").references(() => users.id, { onDelete: "restrict" }),
+  },
+  (t) => [
+    check("reports_target_check", sql`num_nonnulls(${t.pointId}, ${t.storyId}) = 1`),
+    check("reports_reason_check", oneOf(t.reason, reportReasons)),
+    check("reports_status_check", oneOf(t.status, reportStatuses)),
+    // One report per item per person (nulls are distinct, so each index only covers its own kind).
+    uniqueIndex("reports_point_reporter_idx").on(t.pointId, t.reporterKey),
+    uniqueIndex("reports_story_reporter_idx").on(t.storyId, t.reporterKey),
+    // The queue (open reports) and the purge (closed ones).
+    index("reports_status_created_idx").on(t.status, t.createdAt),
+    // Repeated text across reports (a spam sign).
+    index("reports_created_at_idx").on(t.createdAt),
+  ],
+)
+
+export const schema = { reports, jobs, requestLimits, points, collections, stories, chapters, chapterPoints, auditLog, issues, spaceTypes }
