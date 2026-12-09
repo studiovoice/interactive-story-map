@@ -65,6 +65,7 @@ export function SubmissionQueue({
   page,
   pageSize,
   names,
+  notice,
 }: {
   tab: SubmissionTab
   rows: PointListRow[]
@@ -73,6 +74,8 @@ export function SubmissionQueue({
   pageSize: number
   /** Staff names by id, for "rejected by". */
   names: Record<string, string>
+  /** Shown under the list switcher, above the list (submissions whose files aren't ready). */
+  notice?: React.ReactNode
 }) {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [rejecting, setRejecting] = useState<string[] | null>(null)
@@ -117,6 +120,8 @@ export function SubmissionQueue({
           <Link href="/admin/review/submissions?tab=rejected">Rejected</Link>
         </Button>
       </nav>
+
+      {notice}
 
       {rows.length === 0 ? (
         <Empty className="border">

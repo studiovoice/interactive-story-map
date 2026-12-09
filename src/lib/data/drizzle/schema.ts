@@ -28,6 +28,9 @@ import {
   pointSources,
   pointStatuses,
   processingStatuses,
+  jobKinds,
+  jobStatuses,
+  type JobPayload,
   textTypes,
   storyStatuses,
   timePrecisions,
@@ -274,4 +277,35 @@ export const requestLimits = pgTable(
   (t) => [index("request_limits_reset_at_idx").on(t.resetAt)],
 )
 
-export const schema = { requestLimits, points, collections, stories, chapters, chapterPoints, auditLog, issues, spaceTypes }
+/**
+ * Background jobs (lib/jobs): a worker claims the next due job with `for update skip locked`, so two
+ * workers never take the same one. A claim is a lease: if the worker doesn't finish in time, the job
+ * can be claimed again. Finished jobs are deleted by the cleanup route after a while.
+ */
+export const jobs = pgTable(
+  "jobs",
+  {
+    id: text("id").primaryKey(),
+    kind: text("kind").$type<(typeof jobKinds)[number]>().notNull(),
+    payload: jsonb("payload").$type<JobPayload>().notNull(),
+    status: text("status").$type<(typeof jobStatuses)[number]>().notNull().default("queued"),
+    attempts: integer("attempts").notNull().default(0),
+    maxAttempts: integer("max_attempts").notNull().default(5),
+    runAfter: timestamp("run_after", { withTimezone: true, mode: "date", precision: 3 }).notNull().defaultNow(),
+    leaseToken: text("lease_token"),
+    leaseUntil: timestamp("lease_until", { withTimezone: true, mode: "date", precision: 3 }),
+    lastError: text("last_error"),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date", precision: 3 }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date", precision: 3 }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("jobs_kind_check", oneOf(t.kind, jobKinds)),
+    check("jobs_status_check", oneOf(t.status, jobStatuses)),
+    // Claiming: the next due job of a kind.
+    index("jobs_claim_idx").on(t.kind, t.status, t.runAfter),
+    // A point's jobs (retrying its files).
+    index("jobs_point_idx").on(sql`(${t.payload} ->> 'pointId')`),
+  ],
+)
+
+export const schema = { jobs, requestLimits, points, collections, stories, chapters, chapterPoints, auditLog, issues, spaceTypes }

@@ -35,6 +35,14 @@ const pointInput = (overrides: Partial<PointInput> = {}): PointInput => ({
   ...overrides,
 })
 
+/** A file saved in the bucket (as `saveWithStoredMedia` leaves it). */
+const stored = (id: string, kind: "image" | "video" | "document" = "image") => ({
+  id,
+  kind,
+  source: "storage" as const,
+  storageKey: `points/${id}/${kind}.${kind === "image" ? "jpg" : kind === "video" ? "mp4" : "pdf"}`,
+})
+
 export function describeStoreContract(name: string, setup: () => Promise<StoreHarness>) {
   describe(`DataStore contract: ${name}`, () => {
     let h: StoreHarness
@@ -442,6 +450,10 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         expect(await store.points.mediaOwner("med_aaaaaaaaaaaa", STAFF)).toBe(inStory.id)
 
         await publish(story.id)
+        // Published, but the public only gets files once their hidden data is removed.
+        expect(await store.points.mediaOwner("med_aaaaaaaaaaaa", PUBLIC)).toBeNull()
+        for (const id of ["med_aaaaaaaaaaaa", "med_bbbbbbbbbbbb"])
+          await store.points.mediaProcessed(inStory.id, id, { storageKey: `points/${id}/image.jpg`, thumbnailKey: null })
         expect(await store.points.mediaOwner("med_aaaaaaaaaaaa", PUBLIC)).toBe(inStory.id)
         expect(await store.points.mediaOwner("med_bbbbbbbbbbbb", PUBLIC)).toBe(inStory.id)
         expect(await store.points.mediaOwner("med_cccccccccccc", PUBLIC)).toBeNull()
@@ -1261,7 +1273,7 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
 
       it("keeps submissions with files out of the queue until they're processed", async () => {
         await h.addUser("usr_ada")
-        const withFiles = await store.points.create(pointInput({ media: [photo] }), PUBLIC_ORIGIN)
+        const withFiles = await store.points.create(pointInput({ media: [stored("med_queue0000000")] }), PUBLIC_ORIGIN)
         const noFiles = await store.points.create(pointInput(), PUBLIC_ORIGIN)
         expect(withFiles.processingStatus).toBe("processing")
         expect(await store.points.countSubmitted()).toBe(1)
@@ -1276,6 +1288,200 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         expect(await store.points.clearSubmitterHashes(new Date(Date.now() - 60_000))).toBe(0)
         expect(await store.points.clearSubmitterHashes(new Date(Date.now() + 60_000))).toBe(1)
         expect((await store.points.get(p.id))?.submitterHash).toBeNull()
+      })
+    })
+
+    /* ───────────── file processing and jobs ───────────── */
+
+    describe("file processing", () => {
+      // Jobs queued in one save have no order among them.
+      const jobsFor = async (pointId: string) =>
+        (await store.jobs.forPoint(pointId)).map((j) => [j.payload.mediaId, j.status]).sort()
+
+      it("queues a job for each saved file, in the same save", async () => {
+        const external = { id: "med_ext00000000", kind: "image" as const, url: "https://example.org/a.jpg" }
+        const tmp = { ...stored("med_tmp00000000"), storageKey: "tmp/med_tmp00000000/image.jpg" }
+        const staff = await store.points.create(
+          pointInput({ media: [stored("med_one00000000"), external, tmp, stored("med_two00000000", "video")] }),
+        )
+        // Only saved files (under points/): not links, not unsaved uploads.
+        expect(await jobsFor(staff.id)).toEqual([
+          ["med_one00000000", "queued"],
+          ["med_two00000000", "queued"],
+        ])
+        // Staff points stay usable meanwhile.
+        expect(staff.processingStatus).toBe("ready")
+
+        // Editing queues only files the point didn't have.
+        await store.points.update(staff.id, { media: [...staff.media, stored("med_three0000000")] })
+        expect((await jobsFor(staff.id)).map(([id]) => id)).toEqual([
+          "med_one00000000",
+          "med_three0000000",
+          "med_two00000000",
+        ])
+      })
+
+      it("never takes processing results from a form", async () => {
+        const forged = { ...stored("med_forged000000"), processedAt: "2026-01-01T00:00:00.000Z", thumbnailKey: "points/med_other0000000/thumb.jpg" }
+        const p = await store.points.create(pointInput({ media: [forged] }))
+        expect(p.media[0]).not.toHaveProperty("processedAt")
+        expect(p.media[0]).not.toHaveProperty("thumbnailKey")
+
+        await store.points.mediaProcessed(p.id, forged.id, { storageKey: forged.storageKey, thumbnailKey: "points/med_forged000000/thumb.jpg" })
+        const done = (await store.points.get(p.id))!.media[0]
+        expect(done.processedAt).toMatch(ISO)
+        // An edit sending other values keeps the real ones; the same file keeps them across edits.
+        const edited = await store.points.update(p.id, { title: "Edited", media: [{ ...done, processedAt: "2020-01-01T00:00:00.000Z", thumbnailKey: "x" }] })
+        expect(edited.media[0]).toMatchObject({ processedAt: done.processedAt, thumbnailKey: "points/med_forged000000/thumb.jpg" })
+      })
+
+      it("makes a submission ready once every file is processed", async () => {
+        const p = await store.points.create(
+          pointInput({ media: [stored("med_a0000000000"), stored("med_b0000000000", "video")] }),
+          PUBLIC_ORIGIN,
+        )
+        expect(p.processingStatus).toBe("processing")
+        expect(await store.points.processingCounts()).toEqual({ processing: 1, failed: 0 })
+
+        const result = (id: string, kind = "image.jpg") => ({ storageKey: `points/${id}/${kind}`, thumbnailKey: `points/${id}/thumb.jpg` })
+        expect(await store.points.mediaProcessed(p.id, "med_a0000000000", result("med_a0000000000"))).toBe("saved")
+        expect((await store.points.get(p.id))!.processingStatus).toBe("processing")
+        // A key that isn't the file's (replaced meanwhile) or a missing file saves nothing.
+        expect(await store.points.mediaProcessed(p.id, "med_b0000000000", result("med_b0000000000", "other.mp4"))).toBe("gone")
+        expect(await store.points.mediaProcessed("pt_missing", "med_b0000000000", result("med_b0000000000"))).toBe("gone")
+
+        expect(await store.points.mediaProcessed(p.id, "med_b0000000000", result("med_b0000000000", "video.mp4"))).toBe("saved")
+        const ready = (await store.points.get(p.id))!
+        expect(ready.processingStatus).toBe("ready")
+        expect(ready.media.map((m) => m.thumbnailKey)).toEqual(["points/med_a0000000000/thumb.jpg", "points/med_b0000000000/thumb.jpg"])
+        expect(ready.updatedAt).toBe(p.updatedAt) // not an edit
+        expect(await store.points.countSubmitted()).toBe(1)
+      })
+
+      it("fails a submission whose file can't be processed, and retries it", async () => {
+        const p = await store.points.create(pointInput({ media: [stored("med_bad00000000"), stored("med_ok000000000")] }), PUBLIC_ORIGIN)
+        await store.points.mediaProcessed(p.id, "med_ok000000000", { storageKey: "points/med_ok000000000/image.jpg", thumbnailKey: null })
+        await store.points.mediaFailed(p.id, "med_bad00000000")
+        expect((await store.points.get(p.id))!.processingStatus).toBe("failed")
+        expect(await store.points.processingCounts()).toEqual({ processing: 0, failed: 1 })
+        // Not in the queue, can't be screened.
+        expect(await store.points.countSubmitted()).toBe(0)
+
+        // Both files still have a job waiting, so retrying queues nothing.
+        expect(await store.points.retryProcessing(p.id)).toBe(0)
+        for (let i = 0; i < 2; i++) {
+          const job = (await store.jobs.claim(["media.process"], 60)).job!
+          if (job.payload.mediaId === "med_bad00000000")
+            expect(await store.jobs.fail(job.id, job.leaseToken!, "unreadable", { retry: false })).toMatchObject({ status: "failed" })
+          else expect(await store.jobs.complete(job.id, job.leaseToken!)).toBe(true)
+        }
+        // Only the unprocessed file is queued again, and the submission waits again.
+        expect(await store.points.retryProcessing(p.id)).toBe(1)
+        expect((await store.points.get(p.id))!.processingStatus).toBe("processing")
+        expect((await store.jobs.forPoint(p.id)).filter((j) => j.status === "queued").map((j) => j.payload.mediaId)).toEqual([
+          "med_bad00000000",
+        ])
+        await expect(store.points.retryProcessing("pt_missing")).rejects.toBeInstanceOf(NotFoundError)
+      })
+
+      it("waits for new files added to a submission before screening", async () => {
+        const p = await store.points.create(pointInput(), PUBLIC_ORIGIN)
+        expect(p.processingStatus).toBe("ready")
+        const edited = await store.points.update(p.id, { media: [stored("med_late0000000")] })
+        expect(edited.processingStatus).toBe("processing")
+      })
+    })
+
+    describe("jobs", () => {
+      const queue = async (n: number) => {
+        const p = await store.points.create(
+          pointInput({ media: Array.from({ length: n }, (_, i) => stored(`med_job${i}00000000`)) }),
+        )
+        return store.jobs.forPoint(p.id)
+      }
+
+      it("hands out due jobs oldest first, one worker each", async () => {
+        const queued = await queue(3)
+        const claims = await Promise.all([0, 1, 2, 3].map(() => store.jobs.claim(["media.process"], 60)))
+        const got = claims.map((c) => c.job?.id).filter(Boolean)
+        expect(new Set(got).size).toBe(3)
+        expect(got.sort()).toEqual(queued.map((j) => j.id).sort())
+        const running = (await store.jobs.get(queued[0].id))!
+        expect(running).toMatchObject({ status: "running", attempts: 1 })
+        expect(running.leaseToken).toBeTruthy()
+        expect(Date.parse(running.leaseUntil!)).toBeGreaterThan(Date.now() + 50_000)
+        expect((await store.jobs.claim(["media.process"], 60)).job).toBeNull()
+      })
+
+      it("completes only with the lease's token", async () => {
+        const [job] = await queue(1)
+        const { job: claimed } = await store.jobs.claim(["media.process"], 60)
+        expect(await store.jobs.complete(job.id, "not-the-token")).toBe(false)
+        expect(await store.jobs.fail(job.id, "not-the-token", "x")).toBeNull()
+        expect(await store.jobs.complete(job.id, claimed!.leaseToken!)).toBe(true)
+        expect(await store.jobs.get(job.id)).toMatchObject({ status: "done", leaseToken: null })
+        expect(await store.jobs.complete(job.id, claimed!.leaseToken!)).toBe(false)
+      })
+
+      it("retries a failed job later, then gives up after its last attempt", async () => {
+        const [job] = await queue(1)
+        const first = (await store.jobs.claim(["media.process"], 60)).job!
+        const retried = (await store.jobs.fail(job.id, first.leaseToken!, "network"))!
+        expect(retried).toMatchObject({ status: "queued", lastError: "network", leaseToken: null })
+        expect(Date.parse(retried.runAfter)).toBeGreaterThan(Date.now() + 20_000)
+        // Not due yet.
+        expect((await store.jobs.claim(["media.process"], 60)).job).toBeNull()
+
+        // Out of attempts: failed, not queued again. (Ended leases count as attempts too.)
+        await h.reset()
+        const [tired] = await queue(1)
+        for (let i = 0; i < 4; i++) {
+          await store.jobs.claim(["media.process"], 0)
+          await sleep(5)
+        }
+        const fifth = (await store.jobs.claim(["media.process"], 60)).job!
+        expect(fifth.attempts).toBe(5)
+        expect(await store.jobs.fail(tired.id, fifth.leaseToken!, "network")).toMatchObject({ status: "failed" })
+
+        // A failure trying again can't fix: given up at once.
+        await h.reset()
+        const [last] = await queue(1)
+        const c = (await store.jobs.claim(["media.process"], 60)).job!
+        expect(await store.jobs.fail(last.id, c.leaseToken!, "unreadable", { retry: false })).toMatchObject({
+          status: "failed",
+          attempts: 1,
+        })
+      })
+
+      it("takes a job back from a worker whose lease ended, and fails it on the last attempt", async () => {
+        const [job] = await queue(1)
+        const first = (await store.jobs.claim(["media.process"], 0)).job!
+        await sleep(5)
+        const second = (await store.jobs.claim(["media.process"], 0)).job!
+        expect(second.id).toBe(job.id)
+        expect(second.attempts).toBe(2)
+        // The first worker can't finish it any more.
+        expect(await store.jobs.complete(job.id, first.leaseToken!)).toBe(false)
+
+        for (let i = 3; i <= 5; i++) {
+          await sleep(5)
+          expect((await store.jobs.claim(["media.process"], 0)).job?.attempts).toBe(i)
+        }
+        await sleep(5)
+        const { job: none, timedOut } = await store.jobs.claim(["media.process"], 0)
+        expect(none).toBeNull()
+        expect(timedOut.map((j) => [j.id, j.status])).toEqual([[job.id, "failed"]])
+      })
+
+      it("deletes finished jobs after a while", async () => {
+        const [a, b] = await queue(2)
+        const c1 = (await store.jobs.claim(["media.process"], 60)).job!
+        await store.jobs.complete(c1.id, c1.leaseToken!)
+        expect(await store.jobs.purgeFinished(new Date(Date.now() - 60_000))).toBe(0)
+        expect(await store.jobs.purgeFinished(new Date(Date.now() + 60_000))).toBe(1)
+        expect(await store.jobs.get(c1.id)).toBeNull()
+        // The queued one stays.
+        expect((await store.jobs.get(c1.id === a.id ? b.id : a.id))?.status).toBe("queued")
       })
     })
 

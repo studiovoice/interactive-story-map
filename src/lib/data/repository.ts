@@ -9,6 +9,8 @@ import type {
   AuditEntryInput,
   ChapterDraft,
   Issue,
+  Job,
+  JobKind,
   SpaceType,
   Collection,
   LngLat,
@@ -91,9 +93,29 @@ export interface PointRepository {
   setHold(id: string, reason: string | null): Promise<Point>
   /**
    * The id of the point that has the file with this media id, if the audience may see that point;
-   * otherwise null. For the media route: a file is only served when its point is.
+   * otherwise null. For the media route: a file is only served when its point is. The public also
+   * needs the file processed (`processedAt`), so a file that may still hold GPS never reaches them.
    */
   mediaOwner(mediaId: string, opts: ReadOptions): Promise<string | null>
+  /**
+   * A file finished processing: records `processedAt` and its thumbnail, if the point still has that
+   * file under `storageKey` ("gone" otherwise: removed or replaced meanwhile). A submission whose
+   * files are now all processed becomes `ready` for screening.
+   */
+  mediaProcessed(
+    pointId: string,
+    mediaId: string,
+    result: { storageKey: string; thumbnailKey: string | null },
+  ): Promise<"saved" | "gone">
+  /** A file couldn't be processed: a submission still `processing` becomes `failed`. */
+  mediaFailed(pointId: string, mediaId: string): Promise<void>
+  /**
+   * Queues processing again for every stored file not processed yet; a submission goes back to
+   * `processing` (from `failed`). Returns how many files were queued.
+   */
+  retryProcessing(id: string): Promise<number>
+  /** Submissions waiting for their files, and those whose files failed. */
+  processingCounts(): Promise<{ processing: number; failed: number }>
   /**
    * Lightweight rows for drawing points on a map.
    * Stage 2 (see README): takes a map tile / bbox and returns only the points (or clusters) in it.
@@ -249,6 +271,33 @@ export interface RequestLimitRepository {
 
 export type RequestLimitResult = { allowed: boolean; count: number; retryAfterSeconds: number }
 
+/**
+ * Background jobs (lib/jobs). Points queue `media.process` jobs themselves when they gain stored
+ * files (in the same transaction), so a saved file is never left without one.
+ */
+export interface JobRepository {
+  /**
+   * Leases the next due job of these kinds for `leaseSeconds`: one that's queued and due, or running
+   * with an ended lease (its worker went away). Jobs whose lease ended on their last attempt are
+   * failed instead and returned as `timedOut`, for the caller to handle.
+   */
+  claim(kinds: readonly JobKind[], leaseSeconds: number): Promise<JobClaim>
+  get(id: string): Promise<Job | null>
+  /** Marks a running job done, if `token` still holds its lease. Returns whether it did. */
+  complete(id: string, token: string): Promise<boolean>
+  /**
+   * A running job failed (if `token` holds its lease): back to `queued` with a growing delay, or
+   * `failed` once out of attempts or when `retry` is false. Null when the lease was lost.
+   */
+  fail(id: string, token: string, error: string, opts?: { retry?: boolean }): Promise<Job | null>
+  /** Jobs about this point, oldest first. */
+  forPoint(pointId: string): Promise<Job[]>
+  /** Deletes jobs that finished (`done` or `failed`) before `before`. Returns how many. */
+  purgeFinished(before: Date): Promise<number>
+}
+
+export type JobClaim = { job: Job | null; timedOut: Job[] }
+
 export interface AuditRepository {
   record(entry: AuditEntryInput): Promise<AuditEntry>
   /** Everything recorded about one thing, newest first. */
@@ -270,6 +319,7 @@ export interface DataStore {
   audit: AuditRepository
   vocab: VocabRepository
   limits: RequestLimitRepository
+  jobs: JobRepository
 }
 
 export class NotFoundError extends Error {

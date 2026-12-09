@@ -18,6 +18,7 @@ import type { ActionResult } from "@/lib/actions"
 import { NotFoundError, store, WorkflowError } from "@/lib/data"
 import { newId } from "@/lib/ids"
 import { getStorage, mediaMaxBytes } from "@/lib/storage"
+import { PUBLIC_MIME_TYPES } from "@/lib/storage/rules"
 import {
   createMediaUpload,
   MediaError,
@@ -61,7 +62,9 @@ export async function startSubmission(input: {
     const files = z.array(mediaUploadRequestSchema).max(20, "Up to 20 files").parse(input.files)
     const storage = getStorage()
     if (files.length && !storage.canUpload) throw new MediaError("File uploads aren't available right now.")
-    const uploads = await Promise.all(files.map((f) => createMediaUpload(storage, mediaMaxBytes(), f)))
+    const uploads = await Promise.all(
+      files.map((f) => createMediaUpload(storage, mediaMaxBytes(), f, PUBLIC_MIME_TYPES)),
+    )
     const ticket = createTicket({
       id: newId("tkt"),
       files: Object.fromEntries(uploads.map((u) => [u.asset.id, u.asset.storageKey])),
@@ -86,11 +89,17 @@ export async function submitPoint(ticketValue: string, input: PublicSubmission):
     if (!once.allowed) throw new SubmissionError("This submission was already sent.")
 
     const assets = media.map((m) => ({ ...m, source: "storage" as const }))
-    await saveWithStoredMedia(getStorage(), mediaMaxBytes(), assets, [], (verified) =>
-      store.points.create(
-        { ...fields, media: verified },
-        { source: "public", termsVersion: TERMS_VERSION, submitterHash: ticket.submitterHash },
-      ),
+    await saveWithStoredMedia(
+      getStorage(),
+      mediaMaxBytes(),
+      assets,
+      [],
+      (verified) =>
+        store.points.create(
+          { ...fields, media: verified },
+          { source: "public", termsVersion: TERMS_VERSION, submitterHash: ticket.submitterHash },
+        ),
+      PUBLIC_MIME_TYPES,
     )
     return undefined
   })

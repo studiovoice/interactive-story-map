@@ -9,6 +9,8 @@ const DAY = 24 * 60 * 60 * 1000
 const KEEP_REJECTED_DAYS = 30
 /** Submitters' IP hashes are kept this long (to spot a burst of spam), then forgotten. */
 const KEEP_IP_HASH_DAYS = 7
+/** Finished background jobs are kept this long (to look into a failure), then deleted. */
+const KEEP_JOBS_DAYS = 14
 
 /**
  * GET /api/cron/cleanup, daily; needs `Authorization: Bearer <CRON_SECRET>`.
@@ -16,6 +18,7 @@ const KEEP_IP_HASH_DAYS = 7
  *   with the title and the rejection reason).
  * - Forgets submitters' IP hashes after 7 days.
  * - Deletes rate-limit counters whose window has ended.
+ * - Deletes background jobs that finished more than 14 days ago.
  */
 export async function GET(request: Request) {
   await connection()
@@ -28,5 +31,6 @@ export async function GET(request: Request) {
   )
   const ipHashesCleared = await store.points.clearSubmitterHashes(new Date(now - KEEP_IP_HASH_DAYS * DAY))
   const limitsDeleted = await store.limits.purgeExpired(new Date(now))
-  return Response.json({ purged: purged.length, ipHashesCleared, limitsDeleted })
+  const jobsDeleted = await store.jobs.purgeFinished(new Date(now - KEEP_JOBS_DAYS * DAY))
+  return Response.json({ purged: purged.length, ipHashesCleared, limitsDeleted, jobsDeleted })
 }

@@ -1,7 +1,7 @@
 import { FileTextIcon, MicIcon, PlayIcon } from "lucide-react"
 import type { MediaAsset, Point } from "@/lib/domain/schema"
 import { coverMedia, isVisual } from "@/lib/points/media"
-import { mediaUrl } from "@/lib/storage/client"
+import { mediaThumbnailUrl, mediaUrl } from "@/lib/storage/client"
 import { parseLocal, timeOfDay } from "@/lib/time"
 import { cn } from "@/lib/utils"
 import { LazyVideo } from "./lazy-video"
@@ -101,11 +101,18 @@ export function PointMedia({
 }) {
   const media = coverMedia(point.media)
   const url = media ? mediaUrl(media) : null
+  // Covers are small: the thumbnail when processing made one (for a video, a frame instead of the video).
+  const thumbnail = media ? mediaThumbnailUrl(media) : null
   const duration = formatDurationSec(media?.durationSec)
   const more = point.media.filter(isVisual).length - 1
 
   let content: React.ReactNode
-  if (media?.kind === "image" && url) {
+  if ((media?.kind === "image" || media?.kind === "video") && thumbnail) {
+    // eslint-disable-next-line @next/next/no-img-element -- a stored thumbnail
+    content = (
+      <img src={thumbnail} alt={point.title} loading="lazy" decoding="async" className="size-full object-cover" />
+    )
+  } else if (media?.kind === "image" && url) {
     // eslint-disable-next-line @next/next/no-img-element -- arbitrary external URLs
     content = <img src={url} alt={point.title} loading="lazy" decoding="async" className="size-full object-cover" />
   } else if (media?.kind === "video" && url) {

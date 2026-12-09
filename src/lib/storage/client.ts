@@ -25,3 +25,8 @@ export function mediaUrl(asset: MediaAsset): string | null {
   if (asset.storageKey) return storedMediaPath(asset.storageKey)
   return null
 }
+
+/** The small preview processing made (images and videos), or null when there's none yet. */
+export function mediaThumbnailUrl(asset: MediaAsset): string | null {
+  return asset.source === "storage" && asset.thumbnailKey ? storedMediaPath(asset.thumbnailKey) : null
+}

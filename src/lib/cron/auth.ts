@@ -8,7 +8,11 @@ import { timingSafeEqual } from "node:crypto"
  * everything, so a missing setting never leaves them open.
  */
 export function isCronRequest(request: Request): boolean {
-  const secret = process.env.CRON_SECRET
+  return hasBearerSecret(request, process.env.CRON_SECRET)
+}
+
+/** Whether the request sends `Authorization: Bearer <secret>`. Always false without a secret. */
+export function hasBearerSecret(request: Request, secret: string | undefined): boolean {
   if (!secret) return false
   const given = Buffer.from(request.headers.get("authorization") ?? "")
   const expected = Buffer.from(`Bearer ${secret}`)

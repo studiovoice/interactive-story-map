@@ -18,6 +18,15 @@ export const ALLOWED_MIME_TYPES: Record<MediaKind, readonly string[]> = {
 /** `accept` attribute for a file input: every allowed type. */
 export const ACCEPT_ATTRIBUTE = Object.values(ALLOWED_MIME_TYPES).flat().join(",")
 
+/**
+ * What the public form takes: everything but PDFs, whose hidden data can't be fully removed with
+ * the worker's tools (old values stay inside the file). Staff can still upload PDFs.
+ */
+export const PUBLIC_MIME_TYPES: readonly string[] = Object.values(ALLOWED_MIME_TYPES)
+  .flat()
+  .filter((t) => t !== "application/pdf")
+export const PUBLIC_ACCEPT_ATTRIBUTE = PUBLIC_MIME_TYPES.join(",")
+
 /** The media kind a MIME type belongs to, or null when we don't accept it. */
 export function mediaKindForMime(mimeType: string): MediaKind | null {
   const type = mimeType.toLowerCase()
@@ -66,7 +75,8 @@ export const isMediaId = (id: string) => MEDIA_ID.test(id)
  * - `tmp/<mediaId>/<kind>.<ext>`: just uploaded, not on a saved point yet. A bucket lifecycle rule deletes
  *   these after a day (scripts/storage/lifecycle.json), so abandoned uploads clean themselves up.
  * - `points/<mediaId>/<kind>.<ext>`: on a saved point. Files only get here by being moved out of `tmp/` when
- *   a point is saved, so each one belongs to exactly one point.
+ *   a point is saved, so each one belongs to exactly one point. Processing replaces it with the same file
+ *   minus its hidden data, and adds `points/<mediaId>/thumb.jpg` for images and videos.
  */
 export type KeyPrefix = "tmp" | "points"
 
@@ -80,6 +90,9 @@ export const uploadKeyFor = (mediaId: string, fileName: string) => keyFor("tmp",
 
 /** Key of a file on a saved point: `points/<mediaId>/<file-name>`. */
 export const storageKeyFor = (mediaId: string, fileName: string) => keyFor("points", mediaId, fileName)
+
+/** Key of a file's thumbnail, made by processing: `points/<mediaId>/thumb.jpg`. */
+export const thumbnailKeyFor = (mediaId: string) => keyFor("points", mediaId, "thumb.jpg")
 
 /** Split one of our keys into its parts, or null when the key isn't one of ours. */
 export function parseStorageKey(key: string): { prefix: KeyPrefix; mediaId: string; fileName: string } | null {

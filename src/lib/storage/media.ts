@@ -37,10 +37,12 @@ export async function createMediaUpload(
   storage: StorageProvider,
   maxBytes: number,
   request: MediaUploadRequest,
+  /** Narrower than every allowed type, e.g. `PUBLIC_MIME_TYPES` for the public form. */
+  allowedTypes?: readonly string[],
 ): Promise<MediaUpload> {
   if (!storage.canUpload) throw new MediaError("File uploads are not configured. Add a URL instead.")
   const { fileName, mimeType, size } = mediaUploadRequestSchema.parse(request)
-  const kind = mediaKindForMime(mimeType)
+  const kind = !allowedTypes || allowedTypes.includes(mimeType) ? mediaKindForMime(mimeType) : null
   if (!kind) throw new MediaError(`Files of type ${mimeType || "unknown"} can't be uploaded.`)
   if (size > maxBytes) throw new MediaError(`That file is too big (the limit is ${formatMb(maxBytes)}).`)
 
@@ -68,6 +70,7 @@ export async function verifyStoredMedia(
   maxBytes: number,
   next: MediaAsset[],
   previous: MediaAsset[] = [],
+  allowedTypes?: readonly string[],
 ): Promise<MediaAsset[]> {
   // Without a bucket, "storage" assets point at files in /public/media (dev only); nothing to check.
   if (!storage.canUpload) return next
@@ -90,7 +93,7 @@ export async function verifyStoredMedia(
         )
 
       const contentType = head.contentType?.split(";")[0].trim().toLowerCase() ?? ""
-      const kind = mediaKindForMime(contentType)
+      const kind = !allowedTypes || allowedTypes.includes(contentType) ? mediaKindForMime(contentType) : null
       const problem = !kind
         ? `${name} has a file type that isn't allowed.`
         : head.size > maxBytes
@@ -119,8 +122,9 @@ export async function saveWithStoredMedia<T>(
   next: MediaAsset[],
   previous: MediaAsset[],
   save: (media: MediaAsset[]) => Promise<T>,
+  allowedTypes?: readonly string[],
 ): Promise<T> {
-  const verified = await verifyStoredMedia(storage, maxBytes, next, previous)
+  const verified = await verifyStoredMedia(storage, maxBytes, next, previous, allowedTypes)
   if (!storage.canUpload) return save(verified)
 
   const moves: { from: string; to: string }[] = []
@@ -159,12 +163,12 @@ export async function saveWithStoredMedia<T>(
   return result
 }
 
-/** Keys that were on the point before but aren't any more. */
+/** Keys that were on the point before but aren't any more (with their thumbnails). */
 export function removedStorageKeys(previous: MediaAsset[], next: MediaAsset[]): string[] {
   const kept = new Set(next.flatMap((m) => (m.source === "storage" && m.storageKey ? [m.storageKey] : [])))
   return previous.flatMap((m) =>
     m.source === "storage" && m.storageKey && !kept.has(m.storageKey) && mediaIdFromKey(m.storageKey)
-      ? [m.storageKey]
+      ? [m.storageKey, ...(m.thumbnailKey && mediaIdFromKey(m.thumbnailKey) === m.id ? [m.thumbnailKey] : [])]
       : [],
   )
 }

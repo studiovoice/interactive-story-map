@@ -4,11 +4,12 @@ import { NotAllowed } from "@/components/auth/not-allowed"
 import { PageContainer, PageHeader } from "@/components/page-header"
 import { PageLoading } from "@/components/page-loading"
 import { ReviewTabs } from "@/components/review-tabs"
+import { ProcessingNotice } from "@/components/screening/processing-notice"
 import { SubmissionQueue, type SubmissionTab } from "@/components/screening/submission-queue"
 import { requireStaff } from "@/lib/auth/page"
 import { can } from "@/lib/auth/permissions"
 import { listStaff } from "@/lib/auth/staff"
-import { getSubmissions, SUBMISSIONS_PAGE_SIZE } from "@/lib/queries"
+import { getSubmissionProcessing, getSubmissions, SUBMISSIONS_PAGE_SIZE } from "@/lib/queries"
 
 export const metadata: Metadata = { title: "Submissions to screen" }
 
@@ -32,7 +33,11 @@ async function Submissions({ searchParams }: Pick<PageProps<"/admin/review/submi
   const params = await searchParams
   const tab: SubmissionTab = params.tab === "rejected" ? "rejected" : "waiting"
   const page = Math.max(1, Number(params.page) || 1)
-  const [{ rows, total }, staff] = await Promise.all([getSubmissions(tab, page), listStaff()])
+  const [{ rows, total }, staff, processing] = await Promise.all([
+    getSubmissions(tab, page),
+    listStaff(),
+    getSubmissionProcessing(),
+  ])
   const names = Object.fromEntries(staff.map((m) => [m.id, m.name]))
   return (
     <>
@@ -46,6 +51,7 @@ async function Submissions({ searchParams }: Pick<PageProps<"/admin/review/submi
         page={page}
         pageSize={SUBMISSIONS_PAGE_SIZE}
         names={names}
+        notice={tab === "waiting" && <ProcessingNotice {...processing} />}
       />
     </>
   )

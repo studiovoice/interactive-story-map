@@ -43,7 +43,7 @@ import {
 } from "@/lib/domain/schema"
 import { DEFAULT_APPROX_RADIUS, DEFAULT_OBSCURED_RADIUS } from "@/lib/location"
 import { uploadsEnabled } from "@/lib/storage/client"
-import { ACCEPT_ATTRIBUTE } from "@/lib/storage/rules"
+import { PUBLIC_ACCEPT_ATTRIBUTE, PUBLIC_MIME_TYPES } from "@/lib/storage/rules"
 import { startSubmission, submitPoint } from "@/lib/submissions/actions"
 import type { PublicSubmission } from "@/lib/submissions/schema"
 import { TERMS_SUMMARY } from "@/lib/submissions/terms"
@@ -113,7 +113,17 @@ export function SubmissionForm({ issues, siteKey }: { issues: Issue[]; siteKey: 
     precision === "exact" ? null : precision === "obscured" ? DEFAULT_OBSCURED_RADIUS : DEFAULT_APPROX_RADIUS
   const busy = stage !== "idle" && stage !== "done"
 
-  function addFiles(list: File[]) {
+  function addFiles(picked: File[]) {
+    const list = picked.filter((f) => PUBLIC_MIME_TYPES.includes(f.type))
+    const refused = picked.filter((f) => !list.includes(f))
+    if (refused.length) {
+      setErrors((e) => ({
+        ...e,
+        media: [
+          `${refused.map((f) => f.name).join(", ")} can't be sent here. Add photos, videos, audio or plain text files.`,
+        ],
+      }))
+    }
     const room = MAX_FILES - files.length
     const added = list.slice(0, room).map((file): Picked => {
       const kind = kindOf(file.type)
@@ -451,14 +461,14 @@ export function SubmissionForm({ issues, siteKey }: { issues: Issue[]; siteKey: 
         </Field>
 
         <FieldSet data-invalid={!!errors.media}>
-          <FieldLegend variant="label">Photos, videos, recordings or documents (optional)</FieldLegend>
+          <FieldLegend variant="label">Photos, videos, recordings or text files (optional)</FieldLegend>
           {uploadsEnabled ? (
             <>
               <input
                 ref={fileInput}
                 type="file"
                 multiple
-                accept={ACCEPT_ATTRIBUTE}
+                accept={PUBLIC_ACCEPT_ATTRIBUTE}
                 className="hidden"
                 onChange={(e) => {
                   addFiles([...(e.target.files ?? [])])

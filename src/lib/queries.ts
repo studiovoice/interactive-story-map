@@ -102,6 +102,26 @@ export const getSubmissions = cache(async (tab: "waiting" | "rejected", page: nu
   })
 })
 
+/**
+ * Submissions not in the queue because of their files: how many are still processing, and the ones
+ * that failed (oldest first, at most a page). Reads as a screener.
+ */
+export const getSubmissionProcessing = cache(async () => {
+  await connection()
+  const [counts, failed] = await Promise.all([
+    store.points.processingCounts(),
+    store.points.page({
+      audience: "screener",
+      status: "submitted",
+      processingStatus: "failed",
+      sort: "oldest",
+      page: 1,
+      pageSize: SUBMISSIONS_PAGE_SIZE,
+    }),
+  ])
+  return { ...counts, failedRows: failed.rows }
+})
+
 /** A story's audit log (submissions, reviews, withdrawals), newest first. */
 export const getStoryHistory = cache(async (storyId: string) => {
   await connection()

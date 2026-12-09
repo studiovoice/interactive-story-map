@@ -38,6 +38,7 @@ const store = vi.hoisted(() => {
       delete: vi.fn(async () => {}),
       screen: vi.fn(async (ids: string[]) => ids.slice(0, 1).map((id) => ({ ...point, id }))),
       restore: vi.fn(async () => point),
+      retryProcessing: vi.fn(async () => 1),
       deleteSubmissions: vi.fn(async (ids: string[]) =>
         ids.map((id) => ({
           ...point,
@@ -134,6 +135,7 @@ const calls: Record<string, () => Promise<{ ok: boolean; error?: string }>> = {
   screenSubmissions: () => actions.screenSubmissions(["pt_1"], { accept: true }),
   restoreSubmission: () => actions.restoreSubmission("pt_1"),
   deleteSubmissions: () => actions.deleteSubmissions(["pt_1"]),
+  retrySubmissionProcessing: () => actions.retrySubmissionProcessing("pt_1"),
   inviteUser: () => actions.inviteUser({ email: "new@example.org", role: "curator" }),
   setUserRole: () => actions.setUserRole("usr_other", "admin"),
   banUser: () => actions.banUser("usr_other"),
@@ -162,6 +164,7 @@ const allowed: Record<string, Role[]> = {
   screenSubmissions: ["admin"],
   restoreSubmission: ["admin"],
   deleteSubmissions: ["admin"],
+  retrySubmissionProcessing: ["admin"],
   inviteUser: ["admin"],
   setUserRole: ["admin"],
   banUser: ["admin"],

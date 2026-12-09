@@ -3,7 +3,23 @@
  * how it behaves. Takes the db so tests can pass PGlite or a test database;
  * the app gets its db from `./client.ts`.
  */
-import { and, asc, count, countDistinct, desc, eq, getTableColumns, inArray, isNull, sql, type SQL } from "drizzle-orm"
+import { randomUUID } from "node:crypto"
+import {
+  and,
+  asc,
+  count,
+  countDistinct,
+  desc,
+  eq,
+  getTableColumns,
+  inArray,
+  isNull,
+  lt,
+  lte,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm"
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core"
 import {
   chapterDraftSchema,
@@ -18,6 +34,7 @@ import {
   type ChapterWithPoints,
   type CollectionSummary,
   type LngLat,
+  type MediaAsset,
   type MediaKind,
   type MapPoint,
   type StoredPoint,
@@ -45,6 +62,7 @@ import {
   toChapter,
   toChapterPoint,
   toCollection,
+  toJob,
   toLocalDateTime,
   toPoint,
   toStory,
@@ -56,6 +74,7 @@ import {
   chapters,
   collections,
   issues,
+  jobs,
   points,
   requestLimits,
   schema,
@@ -190,6 +209,41 @@ function inBox([west, south, east, north]: [number, number, number, number]): SQ
   const box = (w: number, e: number) => sql`${points.location} && ST_MakeEnvelope(${w}, ${south}, ${e}, ${north}, 4326)`
   return west <= east ? box(west, east) : sql`(${box(west, 180)} or ${box(-180, east)})`
 }
+
+const sameStoredFile = (a: MediaAsset, b: MediaAsset) =>
+  a.id === b.id && a.source === "storage" && b.source === "storage" && a.storageKey === b.storageKey
+
+/**
+ * `processedAt` and `thumbnailKey` only come from processing: kept for a file the point already had
+ * (same id and key), dropped from anything a form sends.
+ */
+function keepProcessing(next: MediaAsset[], prev: MediaAsset[]): MediaAsset[] {
+  return next.map((asset) => {
+    const copy = { ...asset }
+    delete copy.processedAt
+    delete copy.thumbnailKey
+    const old = prev.find((p) => sameStoredFile(p, asset))
+    if (old?.processedAt) copy.processedAt = old.processedAt
+    if (old?.thumbnailKey) copy.thumbnailKey = old.thumbnailKey
+    return copy
+  })
+}
+
+/** Saved files (under `points/`) the point didn't have before: each needs processing. */
+const newStoredFiles = (next: MediaAsset[], prev: MediaAsset[]) =>
+  next.filter(
+    (m) => m.source === "storage" && m.storageKey?.startsWith("points/") && !prev.some((p) => sameStoredFile(p, m)),
+  )
+
+async function queueProcessing(db: Db, pointId: string, files: MediaAsset[]) {
+  if (!files.length) return
+  await db
+    .insert(jobs)
+    .values(files.map((m) => ({ id: newId("job"), kind: "media.process" as const, payload: { pointId, mediaId: m.id } })))
+}
+
+/** Delay before retry number `attempts`: 30 s, 1 min, 2 min… at most an hour. */
+const retryDelayMs = (attempts: number) => Math.min(30_000 * 2 ** Math.max(0, attempts - 1), 60 * 60_000)
 
 async function getPointRow(db: Db, id: string, forUpdate = false) {
   const q = db.select().from(points).where(eq(points.id, id))
@@ -327,6 +381,7 @@ export function createDrizzleStore(db: Db): DataStore {
         const point: StoredPoint = {
           ...parsed,
           ...normalizePointLocation(parsed),
+          media: keepProcessing(parsed.media, []),
           // Public submissions wait for screening; staff points go straight to the pool.
           status: isPublic ? "submitted" : "accepted",
           heldAt: null,
@@ -334,8 +389,8 @@ export function createDrizzleStore(db: Db): DataStore {
           screenedAt: null,
           screenedBy: null,
           rejectedReason: null,
-          // A submission's files are processed (metadata stripped) before anyone screens it.
-          processingStatus: isPublic && parsed.media.length ? "processing" : "ready",
+          // A submission's files are processed (hidden data removed) before anyone screens it.
+          processingStatus: isPublic && newStoredFiles(parsed.media, []).length ? "processing" : "ready",
           termsVersion: isPublic ? origin.termsVersion.trim() : null,
           termsAgreedAt: isPublic ? ts : null,
           submitterHash: isPublic ? (origin.submitterHash ?? null) : null,
@@ -346,8 +401,11 @@ export function createDrizzleStore(db: Db): DataStore {
           updatedAt: ts,
         }
         await checkLabels(db, point)
-        const [row] = await db.insert(points).values(fromPoint(point)).returning()
-        return toPoint(row)
+        return db.transaction(async (tx) => {
+          const [row] = await tx.insert(points).values(fromPoint(point)).returning()
+          await queueProcessing(tx, point.id, newStoredFiles(point.media, []))
+          return toPoint(row)
+        })
       },
       async update(id, input) {
         return db.transaction(async (tx) => {
@@ -355,7 +413,16 @@ export function createDrizzleStore(db: Db): DataStore {
           if (!prevRow) throw new NotFoundError("Point", id)
           const prev = toPoint(prevRow)
           const merged = pointInputSchema.parse({ ...prev, ...input })
-          const next: StoredPoint = { ...prev, ...merged, ...normalizePointLocation(merged, prev), updatedAt: now().toISOString() }
+          const added = newStoredFiles(merged.media, prev.media)
+          const next: StoredPoint = {
+            ...prev,
+            ...merged,
+            ...normalizePointLocation(merged, prev),
+            media: keepProcessing(merged.media, prev.media),
+            // A submission gaining files waits for them again before screening.
+            ...(prev.status === "submitted" && added.length ? { processingStatus: "processing" as const } : {}),
+            updatedAt: now().toISOString(),
+          }
           await checkLabels(tx, next)
           const row = fromPoint(next)
           const [updated] = await tx
@@ -363,6 +430,7 @@ export function createDrizzleStore(db: Db): DataStore {
             .set({ ...row, id: undefined, createdAt: undefined })
             .where(eq(points.id, id))
             .returning()
+          await queueProcessing(tx, id, added)
           return toPoint(updated)
         })
       },
@@ -494,9 +562,84 @@ export function createDrizzleStore(db: Db): DataStore {
           .select({ id: points.id })
           .from(points)
           // `@>` on the media list uses points_media_idx.
-          .where(and(sql`${points.media} @> ${JSON.stringify([{ id: mediaId }])}::jsonb`, visiblePoints(audience)))
+          .where(
+            and(
+              sql`${points.media} @> ${JSON.stringify([{ id: mediaId }])}::jsonb`,
+              visiblePoints(audience),
+              audience === "public"
+                ? sql`jsonb_path_exists(${points.media}, '$[*] ? (@.id == $id && exists(@.processedAt))', jsonb_build_object('id', ${mediaId}::text))`
+                : undefined,
+            ),
+          )
           .limit(1)
         return row?.id ?? null
+      },
+      async mediaProcessed(pointId, mediaId, result) {
+        return db.transaction(async (tx) => {
+          const row = await getPointRow(tx, pointId, true)
+          const point = row ? toPoint(row) : null
+          const file = point?.media.find(
+            (m) => m.id === mediaId && m.source === "storage" && m.storageKey === result.storageKey,
+          )
+          if (!point || !file) return "gone"
+          const media = point.media.map((m) => {
+            if (m !== file) return m
+            const done: MediaAsset = { ...m, processedAt: now().toISOString() }
+            if (result.thumbnailKey) done.thumbnailKey = result.thumbnailKey
+            else delete done.thumbnailKey
+            return done
+          })
+          const allDone = media.every((m) => m.source !== "storage" || m.processedAt)
+          await tx
+            .update(points)
+            .set({ media, ...(point.processingStatus === "processing" && allDone ? { processingStatus: "ready" } : {}) })
+            .where(eq(points.id, pointId))
+          return "saved"
+        })
+      },
+      async mediaFailed(pointId, mediaId) {
+        await db
+          .update(points)
+          .set({ processingStatus: "failed" })
+          .where(
+            and(
+              eq(points.id, pointId),
+              eq(points.processingStatus, "processing"),
+              sql`${points.media} @> ${JSON.stringify([{ id: mediaId }])}::jsonb`,
+            ),
+          )
+      },
+      async retryProcessing(id) {
+        return db.transaction(async (tx) => {
+          const row = await getPointRow(tx, id, true)
+          if (!row) throw new NotFoundError("Point", id)
+          const point = toPoint(row)
+          // Files already waiting for a worker aren't queued twice.
+          const waiting = new Set(
+            (
+              await tx
+                .select({ payload: jobs.payload })
+                .from(jobs)
+                .where(and(sql`${jobs.payload} ->> 'pointId' = ${id}`, inArray(jobs.status, ["queued", "running"])))
+            ).map((j) => j.payload.mediaId),
+          )
+          const files = newStoredFiles(point.media, []).filter((m) => !m.processedAt && !waiting.has(m.id))
+          await queueProcessing(tx, id, files)
+          const unprocessed = newStoredFiles(point.media, []).some((m) => !m.processedAt)
+          if (point.status === "submitted" && unprocessed && point.processingStatus !== "processing") {
+            await tx.update(points).set({ processingStatus: "processing" }).where(eq(points.id, id))
+          }
+          return files.length
+        })
+      },
+      async processingCounts() {
+        const rows = await db
+          .select({ status: points.processingStatus, n: count() })
+          .from(points)
+          .where(and(eq(points.status, "submitted"), inArray(points.processingStatus, ["processing", "failed"])))
+          .groupBy(points.processingStatus)
+        const n = (status: string) => rows.find((r) => r.status === status)?.n ?? 0
+        return { processing: n("processing"), failed: n("failed") }
       },
       async mapList({ audience, status }) {
         // Runs over every point, so both derived fields are computed set-wise: a per-row subquery
@@ -888,6 +1031,102 @@ export function createDrizzleStore(db: Db): DataStore {
         return rows.length
       },
     },
+    jobs: {
+      async claim(kinds, leaseSeconds) {
+        const at = now()
+        return db.transaction(async (tx) => {
+          const leaseEnded = and(eq(jobs.status, "running"), lt(jobs.leaseUntil, at))
+          // A worker that went away on the last attempt: give up rather than loop on a file that kills workers.
+          const timedOut = await tx
+            .update(jobs)
+            .set({
+              status: "failed",
+              lastError: "The worker didn't finish in time",
+              leaseToken: null,
+              leaseUntil: null,
+              updatedAt: at,
+            })
+            .where(and(inArray(jobs.kind, [...kinds]), leaseEnded, sql`${jobs.attempts} >= ${jobs.maxAttempts}`))
+            .returning()
+          const next = tx
+            .select({ id: jobs.id })
+            .from(jobs)
+            .where(
+              and(
+                inArray(jobs.kind, [...kinds]),
+                or(and(eq(jobs.status, "queued"), lte(jobs.runAfter, at)), leaseEnded),
+              ),
+            )
+            .orderBy(asc(jobs.runAfter), asc(jobs.createdAt), asc(jobs.id))
+            .limit(1)
+            .for("update", { skipLocked: true })
+          const [row] = await tx
+            .update(jobs)
+            .set({
+              status: "running",
+              attempts: sql`${jobs.attempts} + 1`,
+              leaseToken: randomUUID(),
+              leaseUntil: new Date(at.getTime() + leaseSeconds * 1000),
+              updatedAt: at,
+            })
+            .where(inArray(jobs.id, next))
+            .returning()
+          return { job: row ? toJob(row) : null, timedOut: timedOut.map(toJob) }
+        })
+      },
+      async get(id) {
+        const [row] = await db.select().from(jobs).where(eq(jobs.id, id))
+        return row ? toJob(row) : null
+      },
+      async complete(id, token) {
+        const rows = await db
+          .update(jobs)
+          .set({ status: "done", leaseToken: null, leaseUntil: null, lastError: null, updatedAt: now() })
+          .where(and(eq(jobs.id, id), eq(jobs.status, "running"), eq(jobs.leaseToken, token)))
+          .returning({ id: jobs.id })
+        return rows.length > 0
+      },
+      async fail(id, token, error, opts = {}) {
+        const at = now()
+        return db.transaction(async (tx) => {
+          const [row] = await tx
+            .select()
+            .from(jobs)
+            .where(and(eq(jobs.id, id), eq(jobs.status, "running"), eq(jobs.leaseToken, token)))
+            .for("update")
+          if (!row) return null
+          const giveUp = opts.retry === false || row.attempts >= row.maxAttempts
+          const [updated] = await tx
+            .update(jobs)
+            .set({
+              status: giveUp ? "failed" : "queued",
+              runAfter: giveUp ? row.runAfter : new Date(at.getTime() + retryDelayMs(row.attempts)),
+              lastError: error.slice(0, 2000),
+              leaseToken: null,
+              leaseUntil: null,
+              updatedAt: at,
+            })
+            .where(eq(jobs.id, id))
+            .returning()
+          return toJob(updated)
+        })
+      },
+      async forPoint(pointId) {
+        const rows = await db
+          .select()
+          .from(jobs)
+          .where(sql`${jobs.payload} ->> 'pointId' = ${pointId}`)
+          .orderBy(asc(jobs.createdAt), asc(jobs.id))
+        return rows.map(toJob)
+      },
+      async purgeFinished(before) {
+        const rows = await db
+          .delete(jobs)
+          .where(and(inArray(jobs.status, ["done", "failed"]), lt(jobs.updatedAt, before)))
+          .returning({ id: jobs.id })
+        return rows.length
+      },
+    },
     vocab: {
       async issues() {
         return db.select().from(issues).orderBy(asc(issues.position), asc(issues.id))
@@ -1027,5 +1266,7 @@ export async function insertSnapshot(
 
 /** Empty every table (tests and `db:seed --reset`). */
 export async function truncateAll(db: Db) {
-  await db.execute(sql`truncate ${auditLog}, ${chapterPoints}, ${chapters}, ${stories}, ${collections}, ${points}`)
+  await db.execute(
+    sql`truncate ${jobs}, ${auditLog}, ${chapterPoints}, ${chapters}, ${stories}, ${collections}, ${points}`,
+  )
 }

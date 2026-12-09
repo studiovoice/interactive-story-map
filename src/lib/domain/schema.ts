@@ -77,6 +77,13 @@ export const mediaAssetSchema = z.object({
   sourcingType: sourcingTypeSchema.optional(),
   /** Where it was found or first published, to credit the source. */
   sourceUrl: webUrlSchema.optional(),
+  /**
+   * Set by file processing (lib/jobs): when hidden data (GPS, camera, names) was removed from the
+   * stored file. Until then the public is never served it. Only the store sets it, never a form.
+   */
+  processedAt: z.string().optional(),
+  /** A small JPEG preview made by processing (images and videos), next to the file. Store-set too. */
+  thumbnailKey: z.string().optional(),
 })
 export type MediaAsset = z.infer<typeof mediaAssetSchema>
 
@@ -198,6 +205,36 @@ export const screeningSchema = z.object({
 export const processingStatuses = ["processing", "ready", "failed"] as const
 export const processingStatusSchema = z.enum(processingStatuses)
 export type ProcessingStatus = z.infer<typeof processingStatusSchema>
+
+/* ───────────────────────── Background jobs ───────────────────────── */
+
+/**
+ * Work for machines, queued in Postgres (see lib/jobs). `media.process` removes a stored file's
+ * hidden data and makes its thumbnail; an outside worker claims it through /api/worker.
+ */
+export const jobKinds = ["media.process"] as const
+export type JobKind = (typeof jobKinds)[number]
+/** `queued` → `running` (leased to a worker) → `done`, or back to `queued` to retry, or `failed`. */
+export const jobStatuses = ["queued", "running", "done", "failed"] as const
+export type JobStatus = (typeof jobStatuses)[number]
+export type JobPayload = { pointId: string; mediaId: string }
+
+export type Job = {
+  id: string
+  kind: JobKind
+  payload: JobPayload
+  status: JobStatus
+  /** Claims so far, including the current one. */
+  attempts: number
+  maxAttempts: number
+  runAfter: string
+  /** Proves which claim a worker holds; a worker whose lease ran out can't finish the job. */
+  leaseToken: string | null
+  leaseUntil: string | null
+  lastError: string | null
+  createdAt: string
+  updatedAt: string
+}
 
 /**
  * Who made a point. Not user input: the server sets it from the session, or for a public submission

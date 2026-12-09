@@ -4,7 +4,7 @@ import { ChevronLeftIcon, ChevronRightIcon, MicIcon, PlayIcon } from "lucide-rea
 import { useEffect, useRef, useState } from "react"
 import type { MediaAsset, Point } from "@/lib/domain/schema"
 import { isVisual } from "@/lib/points/media"
-import { mediaUrl } from "@/lib/storage/client"
+import { mediaThumbnailUrl, mediaUrl } from "@/lib/storage/client"
 import { cn } from "@/lib/utils"
 import { LazyVideo } from "./lazy-video"
 import { formatDurationSec, PointMedia } from "./point-media"
@@ -120,15 +120,24 @@ export function PointMediaViewer({ point, className }: { point: Point; className
             >
               {v.asset.kind === "video" ? (
                 <>
-                  {/* #t: show a frame from just after the start instead of a blank first frame. */}
-                  <LazyVideo src={v.url} className="size-full object-cover" />
+                  {mediaThumbnailUrl(v.asset) ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- a stored thumbnail
+                    <img src={mediaThumbnailUrl(v.asset)!} alt="" loading="lazy" className="size-full object-cover" />
+                  ) : (
+                    <LazyVideo src={v.url} className="size-full object-cover" />
+                  )}
                   <span className="absolute inset-0 m-auto grid size-4 place-items-center rounded-full bg-black/60 text-white">
                     <PlayIcon className="size-2 fill-current" />
                   </span>
                 </>
               ) : (
                 // eslint-disable-next-line @next/next/no-img-element -- arbitrary external URLs
-                <img src={v.url} alt="" loading="lazy" className="size-full object-cover" />
+                <img
+                  src={mediaThumbnailUrl(v.asset) ?? v.url}
+                  alt=""
+                  loading="lazy"
+                  className="size-full object-cover"
+                />
               )}
             </button>
           ))}

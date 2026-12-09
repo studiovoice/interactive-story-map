@@ -11,7 +11,7 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    include: ["src/**/*.test.ts"],
+    include: ["src/**/*.test.ts", "worker/**/*.test.ts"],
     // PGlite boots a WASM Postgres; give the first test some room.
     hookTimeout: 60_000,
     testTimeout: 20_000,

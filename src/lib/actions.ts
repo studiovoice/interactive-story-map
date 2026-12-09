@@ -197,6 +197,14 @@ export async function restoreSubmission(id: string): Promise<ActionResult> {
   })
 }
 
+/** Process a submission's files again after they failed (e.g. once the worker is fixed). */
+export async function retrySubmissionProcessing(id: string): Promise<ActionResult<{ queued: number }>> {
+  return run(async () => {
+    await requirePermission({ point: ["screen"] })
+    return { queued: await store.points.retryProcessing(id) }
+  })
+}
+
 /** Spam: gone at once with its files, without the 30 days a rejection waits. Never touches the pool. */
 export async function deleteSubmissions(ids: string[]): Promise<ActionResult<ScreenResult>> {
   return run(async () => {
