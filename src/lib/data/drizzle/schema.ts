@@ -21,6 +21,8 @@ import {
   type AnyPgColumn,
 } from "drizzle-orm/pg-core"
 import {
+  auditActions,
+  auditEntityTypes,
   chapterConnections,
   locationPrecisions,
   pointSources,
@@ -173,4 +175,29 @@ export const chapterPoints = pgTable(
   (t) => [primaryKey({ columns: [t.chapterId, t.pointId] }), index("chapter_points_point_id_idx").on(t.pointId)],
 )
 
-export const schema = { points, collections, stories, chapters, chapterPoints }
+/**
+ * Who did what, append-only. `entity_id` isn't a foreign key: entries stay when what they're
+ * about is deleted. Actors are RESTRICT like everywhere else: ban staff, don't delete them.
+ */
+export const auditLog = pgTable(
+  "audit_log",
+  {
+    id: text("id").primaryKey(),
+    at: instant("at"),
+    actorId: text("actor_id").references(() => users.id, { onDelete: "restrict" }),
+    action: text("action").$type<(typeof auditActions)[number]>().notNull(),
+    entityType: text("entity_type").$type<(typeof auditEntityTypes)[number]>().notNull(),
+    entityId: text("entity_id").notNull(),
+    note: text("note"),
+    details: jsonb("details").$type<Record<string, unknown>>(),
+  },
+  (t) => [
+    check("audit_log_action_check", oneOf(t.action, auditActions)),
+    check("audit_log_entity_type_check", oneOf(t.entityType, auditEntityTypes)),
+    // An entity's history, newest first.
+    index("audit_log_entity_idx").on(t.entityType, t.entityId, t.at),
+    index("audit_log_at_idx").on(t.at),
+  ],
+)
+
+export const schema = { points, collections, stories, chapters, chapterPoints, auditLog }

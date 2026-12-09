@@ -365,3 +365,40 @@ export type PointSearchResult = {
   /** The best few matches in full, closest to `near` first. */
   top: Point[]
 }
+
+/* ───────────────────────── Audit log ───────────────────────── */
+
+/**
+ * Staff decisions worth a record: who did what to which story (later: points, reports). Entries
+ * outlive what they're about, so a deleted story's history keeps its title in `details`.
+ */
+export const auditActions = [
+  "story.submit",
+  "story.approve",
+  "story.request_changes",
+  "story.withdraw",
+  "story.delete",
+] as const
+export type AuditAction = (typeof auditActions)[number]
+
+export const auditEntityTypes = ["story", "point", "collection"] as const
+export type AuditEntityType = (typeof auditEntityTypes)[number]
+
+export type AuditEntryInput = {
+  /** The staff member; null for the public or the system. */
+  actorId: string | null
+  action: AuditAction
+  entityType: AuditEntityType
+  entityId: string
+  /** Why, in their words: a review note, a takedown reason. */
+  note?: string | null
+  /** A little context, e.g. `{ title }`, so the entry still reads after the thing is gone. */
+  details?: Record<string, unknown> | null
+}
+
+export type AuditEntry = Required<AuditEntryInput> & {
+  id: string
+  /** The actor's name, if they still have an account. */
+  actorName: string | null
+  at: string
+}

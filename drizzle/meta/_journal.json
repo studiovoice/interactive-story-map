@@ -57,6 +57,13 @@
       "when": 1796771426065,
       "tag": "0007_story_review",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796784138185,
+      "tag": "0008_audit_log",
+      "breakpoints": true
     }
   ]
 }

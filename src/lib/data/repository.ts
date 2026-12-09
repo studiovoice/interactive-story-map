@@ -4,6 +4,9 @@
  * (`src/lib/data/__tests__/contract.ts`) describe how any implementation must behave.
  */
 import type {
+  AuditEntityType,
+  AuditEntry,
+  AuditEntryInput,
   ChapterDraft,
   Collection,
   LngLat,
@@ -138,7 +141,8 @@ export type ReviewDecision = { approve: boolean; by: string; note: string | null
 /**
  * Stories move draft → in_review → published, with `review` sending a story back to draft when
  * changes are needed and `withdraw` taking an in-review or published story back to draft for editing.
- * A move from any other status throws `WorkflowError`.
+ * A move from any other status throws `WorkflowError`. Each move writes its audit entry in the
+ * same transaction.
  */
 export interface StoryRepository {
   listByCollection(collectionId: string): Promise<StorySummary[]>
@@ -159,15 +163,22 @@ export interface StoryRepository {
   /** in_review → published (approve) or draft (changes needed, explained in `note`). */
   review(id: string, decision: ReviewDecision): Promise<StoredStory>
   /** in_review or published → draft, to edit it again. */
-  withdraw(id: string): Promise<StoredStory>
+  withdraw(id: string, by: string): Promise<StoredStory>
   /** Replace the story's chapters (and their point memberships) with `chapters`, in order. */
   saveChapters(storyId: string, chapters: ChapterDraft[]): Promise<StoryDetail>
+}
+
+export interface AuditRepository {
+  record(entry: AuditEntryInput): Promise<AuditEntry>
+  /** Everything recorded about one thing, newest first. */
+  forEntity(entityType: AuditEntityType, entityId: string): Promise<AuditEntry[]>
 }
 
 export interface DataStore {
   points: PointRepository
   collections: CollectionRepository
   stories: StoryRepository
+  audit: AuditRepository
 }
 
 export class NotFoundError extends Error {

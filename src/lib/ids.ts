@@ -2,7 +2,7 @@ import { customAlphabet } from "nanoid"
 
 const nano = customAlphabet("0123456789abcdefghijklmnopqrstuvwxyz", 12)
 
-export type IdPrefix = "pt" | "col" | "sty" | "ch" | "med"
+export type IdPrefix = "pt" | "col" | "sty" | "ch" | "med" | "aud"
 
 /**
  * Prefixed, URL-safe ids ("pt_k3j9x0a1b2c3"): our prefix + 12 random characters from nanoid.

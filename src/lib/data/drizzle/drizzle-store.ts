@@ -11,6 +11,9 @@ import {
   pointInputSchema,
   pointStatusSchema,
   storyInputSchema,
+  type AuditAction,
+  type AuditEntry,
+  type AuditEntryInput,
   type StoryStatus,
   type ChapterWithPoints,
   type CollectionSummary,
@@ -44,7 +47,8 @@ import {
   toPoint,
   toStory,
 } from "./mappers"
-import { chapterPoints, chapters, collections, points, schema, stories } from "./schema"
+import { users } from "./auth-schema"
+import { auditLog, chapterPoints, chapters, collections, points, schema, stories } from "./schema"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- works with any pg driver (postgres.js, PGlite)
 export type Db = PgDatabase<PgQueryResultHKT, typeof schema, any>
@@ -221,23 +225,36 @@ async function storyDetail(db: Db, storyId: string, audience: Audience): Promise
 /* ───────────── the store ───────────── */
 
 export function createDrizzleStore(db: Db): DataStore {
-  /** Move a story from one of `from` to `to` in one statement, so two reviewers can't both act on it. */
+  /**
+   * Move a story from one of `from` to `to` and record `action`, in one transaction. The update only
+   * matches a story still in `from`, so two reviewers can't both act on it.
+   */
   async function moveStory(
     id: string,
-    from: StoryStatus[],
-    to: StoryStatus,
-    set: Partial<typeof stories.$inferInsert>,
-    refusal: string,
+    move: { from: StoryStatus[]; to: StoryStatus; set?: Partial<typeof stories.$inferInsert>; refusal: string },
+    audit: { action: AuditAction; by: string; note?: string | null },
   ) {
-    const [row] = await db
-      .update(stories)
-      .set({ ...set, status: to, updatedAt: now() })
-      .where(and(eq(stories.id, id), inArray(stories.status, from)))
-      .returning()
-    if (row) return toStory(row)
-    const [current] = await db.select({ status: stories.status }).from(stories).where(eq(stories.id, id))
-    if (!current) throw new NotFoundError("Story", id)
-    throw new WorkflowError(`${refusal} (this story is ${current.status.replace("_", " ")})`)
+    return db.transaction(async (tx) => {
+      const [row] = await tx
+        .update(stories)
+        .set({ ...move.set, status: move.to, updatedAt: now() })
+        .where(and(eq(stories.id, id), inArray(stories.status, move.from)))
+        .returning()
+      if (!row) {
+        const [current] = await tx.select({ status: stories.status }).from(stories).where(eq(stories.id, id))
+        if (!current) throw new NotFoundError("Story", id)
+        throw new WorkflowError(`${move.refusal} (this story is ${current.status.replace("_", " ")})`)
+      }
+      await insertAudit(tx, {
+        actorId: audit.by,
+        action: audit.action,
+        entityType: "story",
+        entityId: id,
+        note: audit.note,
+        details: { title: row.title },
+      })
+      return toStory(row)
+    })
   }
 
   return {
@@ -571,23 +588,34 @@ export function createDrizzleStore(db: Db): DataStore {
       async submit(id, by) {
         return moveStory(
           id,
-          ["draft"],
-          "in_review",
-          { submittedAt: now(), submittedBy: by, ...noReview },
-          "Only a draft can be submitted for review",
+          {
+            from: ["draft"],
+            to: "in_review",
+            set: { submittedAt: now(), submittedBy: by, ...noReview },
+            refusal: "Only a draft can be submitted for review",
+          },
+          { action: "story.submit", by },
         )
       },
       async review(id, { approve, by, note }) {
+        const reviewNote = note?.trim() || null
         return moveStory(
           id,
-          ["in_review"],
-          approve ? "published" : "draft",
-          { reviewedAt: now(), reviewedBy: by, reviewNote: note?.trim() || null },
-          "Only a story waiting for review can be approved or sent back",
+          {
+            from: ["in_review"],
+            to: approve ? "published" : "draft",
+            set: { reviewedAt: now(), reviewedBy: by, reviewNote },
+            refusal: "Only a story waiting for review can be approved or sent back",
+          },
+          { action: approve ? "story.approve" : "story.request_changes", by, note: reviewNote },
         )
       },
-      async withdraw(id) {
-        return moveStory(id, ["in_review", "published"], "draft", {}, "Only a story in review or published can be withdrawn")
+      async withdraw(id, by) {
+        return moveStory(
+          id,
+          { from: ["in_review", "published"], to: "draft", refusal: "Only a story in review or published can be withdrawn" },
+          { action: "story.withdraw", by },
+        )
       },
       async saveChapters(storyId, drafts) {
         const parsed = drafts.map((d) => chapterDraftSchema.parse(d))
@@ -633,10 +661,56 @@ export function createDrizzleStore(db: Db): DataStore {
         })
       },
     },
+    audit: {
+      async record(entry) {
+        return insertAudit(db, entry)
+      },
+      async forEntity(entityType, entityId) {
+        const rows = await db
+          .select({ entry: auditLog, actorName: users.name })
+          .from(auditLog)
+          .leftJoin(users, eq(users.id, auditLog.actorId))
+          .where(and(eq(auditLog.entityType, entityType), eq(auditLog.entityId, entityId)))
+          .orderBy(desc(auditLog.at), desc(auditLog.id))
+        return rows.map((r) => toAuditEntry(r.entry, r.actorName))
+      },
+    },
   }
 }
 
 /** Rows of a snapshot (`data/seed.json`, or an old json-driver `db.json`) → tables, in foreign-key order. Used by the seed script. */
+async function insertAudit(db: Db, entry: AuditEntryInput): Promise<AuditEntry> {
+  const [row] = await db
+    .insert(auditLog)
+    .values({
+      id: newId("aud"),
+      at: now(),
+      actorId: entry.actorId,
+      action: entry.action,
+      entityType: entry.entityType,
+      entityId: entry.entityId,
+      note: entry.note?.trim() || null,
+      details: entry.details ?? null,
+    })
+    .returning()
+  const actor = entry.actorId
+    ? (await db.select({ name: users.name }).from(users).where(eq(users.id, entry.actorId)))[0]
+    : undefined
+  return toAuditEntry(row, actor?.name ?? null)
+}
+
+const toAuditEntry = (r: typeof auditLog.$inferSelect, actorName: string | null): AuditEntry => ({
+  id: r.id,
+  at: r.at.toISOString(),
+  actorId: r.actorId,
+  actorName,
+  action: r.action,
+  entityType: r.entityType,
+  entityId: r.entityId,
+  note: r.note,
+  details: r.details,
+})
+
 export async function insertSnapshot(
   db: Db,
   data: {
@@ -658,5 +732,5 @@ export async function insertSnapshot(
 
 /** Empty every table (tests and `db:seed --reset`). */
 export async function truncateAll(db: Db) {
-  await db.execute(sql`truncate ${chapterPoints}, ${chapters}, ${stories}, ${collections}, ${points}`)
+  await db.execute(sql`truncate ${auditLog}, ${chapterPoints}, ${chapters}, ${stories}, ${collections}, ${points}`)
 }

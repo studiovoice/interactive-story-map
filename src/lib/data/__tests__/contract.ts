@@ -806,9 +806,9 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         await h.addUser("usr_cora")
         const c = await store.collections.create({ title: "C" })
         const inReview = await store.stories.submit((await store.stories.create({ collectionId: c.id, title: "A" })).id, "usr_cora")
-        expect(await store.stories.withdraw(inReview.id)).toMatchObject({ status: "draft", submittedBy: "usr_cora" })
+        expect(await store.stories.withdraw(inReview.id, "usr_cora")).toMatchObject({ status: "draft", submittedBy: "usr_cora" })
         const live = await store.stories.create({ collectionId: c.id, title: "B", status: "published" })
-        const withdrawn = await store.stories.withdraw(live.id)
+        const withdrawn = await store.stories.withdraw(live.id, "usr_cora")
         expect(withdrawn.status).toBe("draft")
         expect(withdrawn.updatedAt >= live.updatedAt).toBe(true)
         expect(await store.stories.getDetail(live.id, PUBLIC)).toBeNull()
@@ -821,13 +821,15 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         const live = await store.stories.create({ collectionId: c.id, title: "Live", status: "published" })
         const refused = [
           store.stories.review(draft.id, { approve: true, by: "usr_ada", note: null }),
-          store.stories.withdraw(draft.id),
+          store.stories.withdraw(draft.id, "usr_ada"),
           store.stories.submit(live.id, "usr_ada"),
           store.stories.review(live.id, { approve: false, by: "usr_ada", note: "x" }),
         ]
         for (const attempt of refused) await expect(attempt).rejects.toBeInstanceOf(WorkflowError)
         expect(await store.stories.get(draft.id)).toEqual(draft)
         expect(await store.stories.get(live.id)).toEqual(live)
+        expect(await store.audit.forEntity("story", draft.id)).toEqual([])
+        expect(await store.audit.forEntity("story", live.id)).toEqual([])
         await expect(store.stories.submit("sty_missing", "usr_ada")).rejects.toBeInstanceOf(NotFoundError)
       })
 
@@ -842,6 +844,7 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         ])
         expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1)
         expect(results.find((r) => r.status === "rejected")?.reason).toBeInstanceOf(WorkflowError)
+        expect((await store.audit.forEntity("story", s.id)).map((e) => e.action)).toHaveLength(2) // submit + one review
       })
 
       it("keeps the status on edits that don't set one", async () => {
@@ -858,6 +861,63 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         expect(await store.stories.getDetail(story.id, STAFF)).toBeNull()
         expect((await store.points.detail(points[0].id, STAFF))!.usage).toEqual([])
         expect(await store.points.get(points[0].id)).not.toBeNull()
+      })
+    })
+
+    /* ───────────── audit log ───────────── */
+
+    describe("audit", () => {
+      it("records each story move with who, why and the title", async () => {
+        await h.addUser("usr_cora")
+        await h.addUser("usr_ada")
+        const c = await store.collections.create({ title: "C" })
+        const s = await store.stories.create({ collectionId: c.id, title: "Bridge march" }, "usr_cora")
+        await store.stories.submit(s.id, "usr_cora")
+        await sleep(2)
+        await store.stories.review(s.id, { approve: false, by: "usr_ada", note: "Add dates" })
+        await sleep(2)
+        await store.stories.submit(s.id, "usr_cora")
+        await sleep(2)
+        await store.stories.review(s.id, { approve: true, by: "usr_ada", note: null })
+        await sleep(2)
+        await store.stories.withdraw(s.id, "usr_cora")
+
+        const history = await store.audit.forEntity("story", s.id)
+        expect(history.map((e) => [e.action, e.actorId, e.note])).toEqual([
+          ["story.withdraw", "usr_cora", null],
+          ["story.approve", "usr_ada", null],
+          ["story.submit", "usr_cora", null],
+          ["story.request_changes", "usr_ada", "Add dates"],
+          ["story.submit", "usr_cora", null],
+        ])
+        expect(history[0]).toMatchObject({
+          entityType: "story",
+          entityId: s.id,
+          actorName: "usr_cora",
+          details: { title: "Bridge march" },
+        })
+        expect(history[0].id).toMatch(/^aud_/)
+        expect(history[0].at).toMatch(ISO)
+      })
+
+      it("records anything else and keeps it after the thing is deleted", async () => {
+        await h.addUser("usr_ada")
+        const c = await store.collections.create({ title: "C" })
+        const s = await store.stories.create({ collectionId: c.id, title: "Gone" })
+        const entry = await store.audit.record({
+          actorId: "usr_ada",
+          action: "story.delete",
+          entityType: "story",
+          entityId: s.id,
+          note: "  ",
+          details: { title: "Gone" },
+        })
+        expect(entry).toMatchObject({ actorName: "usr_ada", note: null, details: { title: "Gone" } })
+        await store.stories.delete(s.id)
+        expect(await store.audit.forEntity("story", s.id)).toEqual([entry])
+        const anonymous = await store.audit.record({ actorId: null, action: "story.delete", entityType: "story", entityId: "sty_x" })
+        expect(anonymous).toMatchObject({ actorId: null, actorName: null, note: null, details: null })
+        expect(await store.audit.forEntity("point", s.id)).toEqual([])
       })
     })
 
