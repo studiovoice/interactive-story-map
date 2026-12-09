@@ -2,7 +2,7 @@
  * Postgres rows ↔ domain objects. The domain types (and so the UI) see the same shapes as
  * `data/seed.json`: ISO strings for instants, "YYYY-MM-DDTHH:mm[:ss]" for capturedAt.
  */
-import type { Chapter, ChapterPoint, StoredPoint, Collection, Point, Story } from "@/lib/domain/schema"
+import type { Chapter, ChapterPoint, StoredPoint, StoredStory, Collection, Point } from "@/lib/domain/schema"
 import type { chapterPoints, chapters, collections, points, stories } from "./schema"
 
 type PointRow = typeof points.$inferSelect
@@ -89,24 +89,34 @@ export function fromCollection(c: Collection): CollectionRow {
   return { ...c, createdAt: new Date(c.createdAt), updatedAt: new Date(c.updatedAt) }
 }
 
-export function toStory(r: StoryRow): Story {
+export function toStory(r: StoryRow): StoredStory {
+  const iso = (v: Date | null) => (v ? toIso(v) : null)
   return {
     id: r.id,
     collectionId: r.collectionId,
     title: r.title,
     summary: r.summary,
     status: r.status,
-    heldAt: r.heldAt ? toIso(r.heldAt) : null,
+    createdBy: r.createdBy,
+    submittedAt: iso(r.submittedAt),
+    submittedBy: r.submittedBy,
+    reviewedAt: iso(r.reviewedAt),
+    reviewedBy: r.reviewedBy,
+    reviewNote: r.reviewNote,
+    heldAt: iso(r.heldAt),
     heldReason: r.heldReason,
     createdAt: toIso(r.createdAt),
     updatedAt: toIso(r.updatedAt),
   }
 }
 
-export function fromStory(s: Story): StoryRow {
+export function fromStory(s: StoredStory): StoryRow {
+  const date = (v: string | null) => (v ? new Date(v) : null)
   return {
     ...s,
-    heldAt: s.heldAt ? new Date(s.heldAt) : null,
+    submittedAt: date(s.submittedAt),
+    reviewedAt: date(s.reviewedAt),
+    heldAt: date(s.heldAt),
     createdAt: new Date(s.createdAt),
     updatedAt: new Date(s.updatedAt),
   }

@@ -114,13 +114,26 @@ export const stories = pgTable(
     title: text("title").notNull(),
     summary: text("summary").notNull().default(""),
     status: text("status").$type<(typeof storyStatuses)[number]>().notNull(),
+    /** The staff member who started it; null for older stories. RESTRICT: ban staff, don't delete them. */
+    createdBy: text("created_by").references(() => users.id, { onDelete: "restrict" }),
+    /** The last submission for review and the last review (see `storyStatuses`). */
+    submittedAt: timestamp("submitted_at", { withTimezone: true, mode: "date", precision: 3 }),
+    submittedBy: text("submitted_by").references(() => users.id, { onDelete: "restrict" }),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true, mode: "date", precision: 3 }),
+    reviewedBy: text("reviewed_by").references(() => users.id, { onDelete: "restrict" }),
+    reviewNote: text("review_note"),
     /** Set while held for moderation (a takedown); null otherwise. */
     heldAt: timestamp("held_at", { withTimezone: true, mode: "date", precision: 3 }),
     heldReason: text("held_reason"),
     createdAt: instant("created_at"),
     updatedAt: instant("updated_at"),
   },
-  (t) => [index("stories_collection_id_idx").on(t.collectionId), check("stories_status_check", oneOf(t.status, storyStatuses))],
+  (t) => [
+    index("stories_collection_id_idx").on(t.collectionId),
+    check("stories_status_check", oneOf(t.status, storyStatuses)),
+    // The review queue: stories in review, oldest submission first.
+    index("stories_status_submitted_at_idx").on(t.status, t.submittedAt),
+  ],
 )
 
 export const chapters = pgTable(

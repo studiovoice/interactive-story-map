@@ -28,7 +28,8 @@ const point: Point = {
   updatedAt: "2026-03-14T10:05:00.000Z",
 }
 
-const STAFF_ONLY = /usr_secret|J\. Ortiz|"source"|"createdBy"|"contributor"|"heldAt"|"heldReason"|Reported:|"accepted"/
+const STAFF_ONLY =
+  /usr_secret|J\. Ortiz|"source"|"createdBy"|"contributor"|"heldAt"|"heldReason"|Reported:|"accepted"|"submitted|"reviewed|"reviewNote"|Tighten/
 
 describe("public point helpers", () => {
   it("drop staff-only fields and keep the rest", () => {
@@ -47,6 +48,14 @@ describe("public point helpers", () => {
     const detail: PointDetail = { point, usage: [], addedBy: "Cora Curator" }
     const story = {
       id: "sty_1",
+      createdBy: "usr_secret",
+      submittedAt: "2026-03-15T09:00:00.000Z",
+      submittedBy: "usr_secret",
+      reviewedAt: "2026-03-15T10:00:00.000Z",
+      reviewedBy: "usr_secret",
+      reviewNote: "Tighten the second chapter",
+      heldAt: null,
+      heldReason: null,
       chapters: [{ id: "ch_1", points: [{ chapterId: "ch_1", pointId: "pt_1", position: 0, note: "", point }] }],
     } as unknown as StoryDetail
     for (const value of [

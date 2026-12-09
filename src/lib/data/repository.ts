@@ -19,7 +19,7 @@ import type {
   PointSource,
   PointStatus,
   PointType,
-  Story,
+  StoredStory,
   StoryListItem,
   TagCount,
   StoryDetail,
@@ -133,18 +133,33 @@ export interface CollectionRepository {
   delete(id: string): Promise<void>
 }
 
+export type ReviewDecision = { approve: boolean; by: string; note: string | null }
+
+/**
+ * Stories move draft → in_review → published, with `review` sending a story back to draft when
+ * changes are needed and `withdraw` taking an in-review or published story back to draft for editing.
+ * A move from any other status throws `WorkflowError`.
+ */
 export interface StoryRepository {
   listByCollection(collectionId: string): Promise<StorySummary[]>
   /** Every story the audience may see, by collection then title. */
   list(opts: ReadOptions): Promise<StoryListItem[]>
-  get(id: string): Promise<Story | null>
+  get(id: string): Promise<StoredStory | null>
   /** The story with its chapters and points; null if it's missing or the audience may not see it (a draft, for the public). */
   getDetail(id: string, opts: ReadOptions): Promise<StoryDetail | null>
-  create(input: StoryInput): Promise<Story>
-  update(id: string, input: Partial<Omit<StoryInput, "collectionId">>): Promise<Story>
+  /** `createdBy` is the staff user who started it (null for seeded or imported stories). */
+  create(input: StoryInput, createdBy?: string | null): Promise<StoredStory>
+  /** Leaves the status alone unless `input.status` is given. */
+  update(id: string, input: Partial<Omit<StoryInput, "collectionId">>): Promise<StoredStory>
   delete(id: string): Promise<void>
   /** Hold for moderation (with a reason) or release (null). Doesn't change `updatedAt`. */
-  setHold(id: string, reason: string | null): Promise<Story>
+  setHold(id: string, reason: string | null): Promise<StoredStory>
+  /** draft → in_review. Clears the previous review. */
+  submit(id: string, by: string): Promise<StoredStory>
+  /** in_review → published (approve) or draft (changes needed, explained in `note`). */
+  review(id: string, decision: ReviewDecision): Promise<StoredStory>
+  /** in_review or published → draft, to edit it again. */
+  withdraw(id: string): Promise<StoredStory>
   /** Replace the story's chapters (and their point memberships) with `chapters`, in order. */
   saveChapters(storyId: string, chapters: ChapterDraft[]): Promise<StoryDetail>
 }
@@ -159,5 +174,13 @@ export class NotFoundError extends Error {
   constructor(entity: string, id: string) {
     super(`${entity} ${id} not found`)
     this.name = "NotFoundError"
+  }
+}
+
+/** A story (or later, a point) can't make that move from the status it's in. */
+export class WorkflowError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = "WorkflowError"
   }
 }

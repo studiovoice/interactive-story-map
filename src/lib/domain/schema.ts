@@ -180,7 +180,15 @@ export type Collection = z.infer<typeof collectionSchema>
 
 /* ───────────────────────── Stories ───────────────────────── */
 
-export const storyStatuses = ["draft", "published"] as const
+/**
+ * Where a story is in review (docs/plans/submissions-curation-moderation.md):
+ *   draft ──submit──► in_review ──approve──► published
+ *     ▲                  │                      │
+ *     └─request changes──┘                      │
+ *     └──────────────withdraw / unpublish───────┘
+ * Only the store's workflow methods move a story between them (see `StoryRepository`).
+ */
+export const storyStatuses = ["draft", "in_review", "published"] as const
 export const storyStatusSchema = z.enum(storyStatuses)
 export type StoryStatus = z.infer<typeof storyStatusSchema>
 
@@ -188,17 +196,46 @@ export const storyInputSchema = z.object({
   collectionId: idSchema,
   title: z.string().trim().min(1, "Give the story a title").max(200),
   summary: z.string().trim().max(5000).default(""),
-  status: storyStatusSchema.default("draft"),
+  // TODO(review): goes away once the editor uses the workflow actions (submit, approve, withdraw).
+  status: z.enum(["draft", "published"]).default("draft"),
 })
 export type StoryInput = z.input<typeof storyInputSchema>
 
 export const storySchema = storyInputSchema.extend({
   id: idSchema,
+  status: storyStatusSchema.default("draft"),
+  /** The staff member who started it; null for stories from before review existed. */
+  createdBy: idSchema.nullable().default(null),
+  /** The last time it was submitted for review, and by whom. */
+  submittedAt: z.string().nullable().default(null),
+  submittedBy: idSchema.nullable().default(null),
+  /** The last review (approved or changes requested), and by whom. */
+  reviewedAt: z.string().nullable().default(null),
+  reviewedBy: idSchema.nullable().default(null),
+  /** Why changes were requested, or why it was taken offline; shown to the curator in the editor. */
+  reviewNote: z.string().nullable().default(null),
   ...holdSchema.shape,
   createdAt: z.string(),
   updatedAt: z.string(),
 })
-export type Story = z.infer<typeof storySchema>
+/** A story as stored, with every field. What staff reads return. */
+export type StoredStory = z.infer<typeof storySchema>
+
+/** Fields only staff see: who wrote and reviewed it, review notes, holds. See `toPublicStory`. */
+export const staffOnlyStoryFields = [
+  "createdBy",
+  "submittedAt",
+  "submittedBy",
+  "reviewedAt",
+  "reviewedBy",
+  "reviewNote",
+  "heldAt",
+  "heldReason",
+] as const
+type StaffOnlyStoryField = (typeof staffOnlyStoryFields)[number]
+
+/** A story as the UI gets it: complete for staff, without the staff-only fields for the public. */
+export type Story = Omit<StoredStory, StaffOnlyStoryField> & Partial<Pick<StoredStory, StaffOnlyStoryField>>
 
 /* ───────────────────────── Chapters ───────────────────────── */
 

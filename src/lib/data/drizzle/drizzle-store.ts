@@ -11,6 +11,7 @@ import {
   pointInputSchema,
   pointStatusSchema,
   storyInputSchema,
+  type StoryStatus,
   type ChapterWithPoints,
   type CollectionSummary,
   type LngLat,
@@ -25,6 +26,7 @@ import { newId } from "@/lib/ids"
 import { normalizePointLocation } from "@/lib/location"
 import {
   NotFoundError,
+  WorkflowError,
   pageBounds,
   type Audience,
   type DataStore,
@@ -95,6 +97,9 @@ const visiblePoints = (audience: Audience) =>
 /** Columns for holding (a reason) or releasing (null) a point or story. */
 const holdValues = (reason: string | null) =>
   reason === null ? { heldAt: null, heldReason: null } : { heldAt: now(), heldReason: reason.trim() || "Held" }
+
+/** Columns that clear a story's last submission and review. */
+const noReview = { reviewedAt: null, reviewedBy: null, reviewNote: null } as const
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 
@@ -216,6 +221,25 @@ async function storyDetail(db: Db, storyId: string, audience: Audience): Promise
 /* ───────────── the store ───────────── */
 
 export function createDrizzleStore(db: Db): DataStore {
+  /** Move a story from one of `from` to `to` in one statement, so two reviewers can't both act on it. */
+  async function moveStory(
+    id: string,
+    from: StoryStatus[],
+    to: StoryStatus,
+    set: Partial<typeof stories.$inferInsert>,
+    refusal: string,
+  ) {
+    const [row] = await db
+      .update(stories)
+      .set({ ...set, status: to, updatedAt: now() })
+      .where(and(eq(stories.id, id), inArray(stories.status, from)))
+      .returning()
+    if (row) return toStory(row)
+    const [current] = await db.select({ status: stories.status }).from(stories).where(eq(stories.id, id))
+    if (!current) throw new NotFoundError("Story", id)
+    throw new WorkflowError(`${refusal} (this story is ${current.status.replace("_", " ")})`)
+  }
+
   return {
     points: {
       async list() {
@@ -481,7 +505,7 @@ export function createDrizzleStore(db: Db): DataStore {
       async getDetail(id, { audience }) {
         return storyDetail(db, id, audience)
       },
-      async create(input) {
+      async create(input, createdBy = null) {
         const data = storyInputSchema.parse(input)
         return db.transaction(async (tx) => {
           const [collection] = await tx
@@ -492,7 +516,22 @@ export function createDrizzleStore(db: Db): DataStore {
           const ts = now().toISOString()
           const [row] = await tx
             .insert(stories)
-            .values(fromStory({ ...data, id: newId("sty"), heldAt: null, heldReason: null, createdAt: ts, updatedAt: ts }))
+            .values(
+              fromStory({
+                ...data,
+                id: newId("sty"),
+                createdBy,
+                submittedAt: null,
+                submittedBy: null,
+                reviewedAt: null,
+                reviewedBy: null,
+                reviewNote: null,
+                heldAt: null,
+                heldReason: null,
+                createdAt: ts,
+                updatedAt: ts,
+              }),
+            )
             .returning()
           // Every story starts with one empty chapter so the editor has somewhere to put points.
           await tx.insert(chapters).values({
@@ -512,10 +551,10 @@ export function createDrizzleStore(db: Db): DataStore {
         return db.transaction(async (tx) => {
           const [prev] = await tx.select().from(stories).where(eq(stories.id, id)).for("update")
           if (!prev) throw new NotFoundError("Story", id)
-          const data = storyInputSchema.parse({ ...toStory(prev), ...input, collectionId: prev.collectionId })
+          const data = storyInputSchema.parse({ ...toStory(prev), ...input, collectionId: prev.collectionId, status: undefined })
           const [row] = await tx
             .update(stories)
-            .set({ title: data.title, summary: data.summary, status: data.status, updatedAt: now() })
+            .set({ title: data.title, summary: data.summary, status: input.status ?? prev.status, updatedAt: now() })
             .where(eq(stories.id, id))
             .returning()
           return toStory(row)
@@ -528,6 +567,27 @@ export function createDrizzleStore(db: Db): DataStore {
         const [row] = await db.update(stories).set(holdValues(reason)).where(eq(stories.id, id)).returning()
         if (!row) throw new NotFoundError("Story", id)
         return toStory(row)
+      },
+      async submit(id, by) {
+        return moveStory(
+          id,
+          ["draft"],
+          "in_review",
+          { submittedAt: now(), submittedBy: by, ...noReview },
+          "Only a draft can be submitted for review",
+        )
+      },
+      async review(id, { approve, by, note }) {
+        return moveStory(
+          id,
+          ["in_review"],
+          approve ? "published" : "draft",
+          { reviewedAt: now(), reviewedBy: by, reviewNote: note?.trim() || null },
+          "Only a story waiting for review can be approved or sent back",
+        )
+      },
+      async withdraw(id) {
+        return moveStory(id, ["in_review", "published"], "draft", {}, "Only a story in review or published can be withdrawn")
       },
       async saveChapters(storyId, drafts) {
         const parsed = drafts.map((d) => chapterDraftSchema.parse(d))

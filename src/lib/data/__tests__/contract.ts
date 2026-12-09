@@ -4,7 +4,7 @@
  */
 import { beforeAll, beforeEach, afterAll, describe, expect, it } from "vitest"
 import type { ChapterDraft, PointInput } from "@/lib/domain/schema"
-import { NotFoundError, type DataStore } from "@/lib/data/repository"
+import { NotFoundError, WorkflowError, type DataStore } from "@/lib/data/repository"
 import { distance } from "@/lib/geo"
 import { MIN_OBSCURED_RADIUS } from "@/lib/location"
 
@@ -14,6 +14,8 @@ export type StoreHarness = {
   reset(): Promise<void>
   /** Load a snapshot (`data/seed.json` format). */
   seed?(snapshot: import("@/lib/data/snapshot").Snapshot): Promise<void>
+  /** Make sure a staff user with this id exists (stories and points refer to their authors). */
+  addUser(id: string): Promise<void>
   close?(): Promise<void>
 }
 
@@ -758,6 +760,95 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         expect((await store.stories.getDetail(story.id, STAFF))?.heldReason).toBe("Reported")
         expect(await store.stories.setHold(story.id, null)).toMatchObject({ heldAt: null, heldReason: null })
         await expect(store.stories.setHold("sty_missing", "x")).rejects.toThrow(NotFoundError)
+      })
+
+      it("records who started a story", async () => {
+        await h.addUser("usr_cora")
+        const c = await store.collections.create({ title: "C" })
+        const s = await store.stories.create({ collectionId: c.id, title: "S" }, "usr_cora")
+        expect(s).toMatchObject({
+          createdBy: "usr_cora",
+          submittedAt: null,
+          submittedBy: null,
+          reviewedAt: null,
+          reviewedBy: null,
+          reviewNote: null,
+        })
+        expect((await store.stories.create({ collectionId: c.id, title: "Imported" })).createdBy).toBeNull()
+      })
+
+      it("goes draft → in review → published, and back to draft with a note", async () => {
+        await h.addUser("usr_cora")
+        await h.addUser("usr_ada")
+        const c = await store.collections.create({ title: "C" })
+        const s = await store.stories.create({ collectionId: c.id, title: "S" }, "usr_cora")
+
+        const submitted = await store.stories.submit(s.id, "usr_cora")
+        expect(submitted).toMatchObject({ status: "in_review", submittedBy: "usr_cora" })
+        expect(submitted.submittedAt).toMatch(ISO)
+        expect(await store.stories.getDetail(s.id, PUBLIC)).toBeNull()
+
+        const sentBack = await store.stories.review(s.id, { approve: false, by: "usr_ada", note: "  Add dates  " })
+        expect(sentBack).toMatchObject({ status: "draft", reviewedBy: "usr_ada", reviewNote: "Add dates" })
+        expect(sentBack.reviewedAt).toMatch(ISO)
+
+        // Resubmitting clears the old review; the submission is the new one.
+        const again = await store.stories.submit(s.id, "usr_cora")
+        expect(again).toMatchObject({ status: "in_review", reviewedAt: null, reviewedBy: null, reviewNote: null })
+
+        const published = await store.stories.review(s.id, { approve: true, by: "usr_ada", note: "" })
+        expect(published).toMatchObject({ status: "published", reviewedBy: "usr_ada", reviewNote: null })
+        expect(await store.stories.getDetail(s.id, PUBLIC)).not.toBeNull()
+        expect(await store.stories.get(s.id)).toEqual(published)
+      })
+
+      it("withdraws an in-review or published story to draft", async () => {
+        await h.addUser("usr_cora")
+        const c = await store.collections.create({ title: "C" })
+        const inReview = await store.stories.submit((await store.stories.create({ collectionId: c.id, title: "A" })).id, "usr_cora")
+        expect(await store.stories.withdraw(inReview.id)).toMatchObject({ status: "draft", submittedBy: "usr_cora" })
+        const live = await store.stories.create({ collectionId: c.id, title: "B", status: "published" })
+        const withdrawn = await store.stories.withdraw(live.id)
+        expect(withdrawn.status).toBe("draft")
+        expect(withdrawn.updatedAt >= live.updatedAt).toBe(true)
+        expect(await store.stories.getDetail(live.id, PUBLIC)).toBeNull()
+      })
+
+      it("refuses moves from the wrong status, changing nothing", async () => {
+        await h.addUser("usr_ada")
+        const c = await store.collections.create({ title: "C" })
+        const draft = await store.stories.create({ collectionId: c.id, title: "Draft" })
+        const live = await store.stories.create({ collectionId: c.id, title: "Live", status: "published" })
+        const refused = [
+          store.stories.review(draft.id, { approve: true, by: "usr_ada", note: null }),
+          store.stories.withdraw(draft.id),
+          store.stories.submit(live.id, "usr_ada"),
+          store.stories.review(live.id, { approve: false, by: "usr_ada", note: "x" }),
+        ]
+        for (const attempt of refused) await expect(attempt).rejects.toBeInstanceOf(WorkflowError)
+        expect(await store.stories.get(draft.id)).toEqual(draft)
+        expect(await store.stories.get(live.id)).toEqual(live)
+        await expect(store.stories.submit("sty_missing", "usr_ada")).rejects.toBeInstanceOf(NotFoundError)
+      })
+
+      it("lets only one of two reviewers act on a submission", async () => {
+        await h.addUser("usr_ada")
+        await h.addUser("usr_bo")
+        const c = await store.collections.create({ title: "C" })
+        const s = await store.stories.submit((await store.stories.create({ collectionId: c.id, title: "S" })).id, "usr_ada")
+        const results = await Promise.allSettled([
+          store.stories.review(s.id, { approve: true, by: "usr_ada", note: null }),
+          store.stories.review(s.id, { approve: false, by: "usr_bo", note: "No" }),
+        ])
+        expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1)
+        expect(results.find((r) => r.status === "rejected")?.reason).toBeInstanceOf(WorkflowError)
+      })
+
+      it("keeps the status on edits that don't set one", async () => {
+        await h.addUser("usr_cora")
+        const c = await store.collections.create({ title: "C" })
+        const s = await store.stories.submit((await store.stories.create({ collectionId: c.id, title: "S" })).id, "usr_cora")
+        expect(await store.stories.update(s.id, { title: "Renamed" })).toMatchObject({ title: "Renamed", status: "in_review" })
       })
 
       it("deletes a story and its chapters", async () => {

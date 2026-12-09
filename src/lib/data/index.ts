@@ -12,4 +12,4 @@ import { getDb } from "./drizzle/client"
  */
 export const store: DataStore = createDrizzleStore(getDb())
 
-export { NotFoundError } from "./repository"
+export { NotFoundError, WorkflowError } from "./repository"

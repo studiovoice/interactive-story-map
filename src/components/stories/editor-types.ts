@@ -1,4 +1,4 @@
-import type { Camera, ChapterConnection, ChapterDraft, LngLat, StoryDetail, StoryStatus } from "@/lib/domain/schema"
+import type { Camera, ChapterConnection, ChapterDraft, LngLat, StoryDetail, StoryInput } from "@/lib/domain/schema"
 import { newId } from "@/lib/ids"
 
 export type EditorChapter = {
@@ -11,7 +11,8 @@ export type EditorChapter = {
   points: { pointId: string; note: string }[]
 }
 
-export type EditorMeta = { title: string; summary: string; status: StoryStatus }
+// TODO(review): the editor stops setting the status once it uses submit / withdraw.
+export type EditorMeta = { title: string; summary: string; status: NonNullable<StoryInput["status"]> }
 
 export type EditorState = { meta: EditorMeta; chapters: EditorChapter[] }
 
@@ -19,7 +20,7 @@ export type EditorMode = "select" | "add" | "route"
 
 export function stateFromStory(story: StoryDetail): EditorState {
   return {
-    meta: { title: story.title, summary: story.summary, status: story.status },
+    meta: { title: story.title, summary: story.summary, status: story.status === "published" ? "published" : "draft" },
     chapters: story.chapters.map((c) => ({
       id: c.id,
       title: c.title,

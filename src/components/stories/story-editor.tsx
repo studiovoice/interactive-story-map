@@ -32,7 +32,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { deleteStory, saveStory } from "@/lib/actions"
-import type { LngLat, Point, StoryDetail, StoryStatus } from "@/lib/domain/schema"
+import type { LngLat, Point, StoryDetail } from "@/lib/domain/schema"
 import { boundsOf } from "@/lib/geo"
 import { formatCaptured } from "@/lib/time"
 import { isFuzzy } from "@/lib/location"
@@ -43,6 +43,7 @@ import {
   stateFromStory,
   toDrafts,
   type EditorChapter,
+  type EditorMeta,
   type EditorMode,
   type EditorState,
 } from "./editor-types"
@@ -347,7 +348,9 @@ export function StoryEditor({ story, points }: { story: StoryDetail; points: Poi
                 size="sm"
                 variant="outline"
                 value={meta.status}
-                onValueChange={(v) => v && setState((s) => ({ ...s, meta: { ...s.meta, status: v as StoryStatus } }))}
+                onValueChange={(v) =>
+                  v && setState((s) => ({ ...s, meta: { ...s.meta, status: v as EditorMeta["status"] } }))
+                }
               >
                 <ToggleGroupItem value="draft">Draft</ToggleGroupItem>
                 <ToggleGroupItem value="published">Published</ToggleGroupItem>

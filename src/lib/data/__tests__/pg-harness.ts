@@ -4,6 +4,7 @@
  */
 import path from "node:path"
 import { createDrizzleStore, insertSnapshot, truncateAll, type Db } from "@/lib/data/drizzle/drizzle-store"
+import { users } from "@/lib/data/drizzle/auth-schema"
 import { schema } from "@/lib/data/drizzle/schema"
 import type { StoreHarness } from "./contract"
 
@@ -38,6 +39,13 @@ function harness(db: Db, close: () => Promise<void>): StoreHarness {
     store: createDrizzleStore(db),
     reset: () => truncateAll(db),
     seed: (snapshot) => db.transaction((tx) => insertSnapshot(tx, snapshot)),
+    // Kept across resets; content tables point at users, never the other way round.
+    addUser: async (id) => {
+      await db
+        .insert(users)
+        .values({ id, name: id, email: `${id}@example.org`, role: "curator" })
+        .onConflictDoNothing()
+    },
     close,
   }
 }

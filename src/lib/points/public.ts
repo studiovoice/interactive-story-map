@@ -1,10 +1,11 @@
 /**
- * What the public may see of a point. Public responses (the map's point panel, search, story
+ * What the public may see of a point or story. Public responses (the map's point panel, search, story
  * playback) go through these, so who added a point, where it came from and the old free-text
  * `contributor` never reach a visitor's browser. Staff responses keep everything.
  */
 import {
   staffOnlyPointFields,
+  staffOnlyStoryFields,
   type Point,
   type PointDetail,
   type PointSearchResult,
@@ -25,9 +26,12 @@ export function toPublicSearchResult(result: PointSearchResult): PointSearchResu
   return { ...result, top: result.top.map(toPublicPoint) }
 }
 
+/** Also drops who wrote and reviewed the story, the review note and any hold. */
 export function toPublicStory(story: StoryDetail): StoryDetail {
+  const copy = { ...story }
+  for (const field of staffOnlyStoryFields) delete copy[field]
   return {
-    ...story,
+    ...copy,
     chapters: story.chapters.map((ch) => ({
       ...ch,
       points: ch.points.map((cp) => ({ ...cp, point: toPublicPoint(cp.point) })),
