@@ -8,10 +8,15 @@
  *
  * Who may do what: src/lib/auth/permissions.ts.
  */
+import { isAPIError } from "better-auth/api"
 import { revalidatePath } from "next/cache"
+import { headers } from "next/headers"
+import { after } from "next/server"
 import { z } from "zod"
-import { can, type Permissions } from "@/lib/auth/permissions"
-import { AuthError, getViewer, requirePermission, type Viewer } from "@/lib/auth/server"
+import { APP_NAME } from "@/lib/auth/config"
+import { inviteEmail, sendEmail } from "@/lib/auth/email"
+import { can, roleLabels, roleNames, type Permissions, type Role } from "@/lib/auth/permissions"
+import { auth, AuthError, getViewer, requireFreshPermission, requirePermission, type Viewer } from "@/lib/auth/server"
 import { store, NotFoundError, WorkflowError } from "@/lib/data"
 import { canDeleteStory, canEditStory, editLockReason } from "@/lib/stories/workflow"
 import { getStorage, mediaMaxBytes } from "@/lib/storage"
@@ -65,6 +70,8 @@ async function run<T>(fn: () => Promise<T>, { revalidate = true } = {}): Promise
     ) {
       return { ok: false, error: err.message }
     }
+    // Better Auth's own refusals (e.g. "User already exists"), from the admin endpoints.
+    if (isAPIError(err)) return { ok: false, error: err.body?.message ?? err.message }
     console.error(err)
     return { ok: false, error: "Something went wrong. Please try again." }
   }
@@ -263,6 +270,111 @@ export async function deleteStory(id: string): Promise<ActionResult> {
     await recordStoryDelete(viewer, story)
     return undefined
   })
+}
+
+/* ───────────── staff accounts ───────────── */
+/*
+ * Admins only, through Better Auth's admin endpoints (`auth.api`, which check the session's
+ * permission again). Their HTTP routes are closed (src/lib/auth/config.ts), so these are the only
+ * way in: each needs a fresh sign-in, refuses changes to your own account (so there's always an
+ * admin left: the one acting), and is written to the audit log. Accounts are banned, never deleted:
+ * points and stories keep pointing at who made them.
+ */
+
+const roleSchema = z.enum(roleNames as [Role, ...Role[]], { error: "Choose a role" })
+
+const inviteSchema = z.object({
+  email: z.string().trim().toLowerCase().pipe(z.email("Enter an email address")),
+  name: z.string().trim().max(100, "Keep the name under 100 characters").optional(),
+  role: roleSchema,
+})
+export type InviteInput = z.input<typeof inviteSchema>
+
+/** Creates a staff account and emails them where to sign in. */
+export async function inviteUser(input: InviteInput): Promise<ActionResult<{ id: string }>> {
+  return run(async () => {
+    const viewer = await requireFreshPermission({ user: ["create", "set-role"] })
+    const { email, name, role } = inviteSchema.parse(input)
+    const requestHeaders = await headers()
+    const { user } = await auth.api.createUser({
+      body: { email, name: name || email.split("@")[0], role },
+      headers: requestHeaders,
+    })
+    await recordUserChange(viewer, "user.invite", user.id, { email, role })
+
+    const base = process.env.BETTER_AUTH_URL ?? requestHeaders.get("origin") ?? ""
+    const signInUrl = `${base}/sign-in?email=${encodeURIComponent(email)}`
+    const article = role === "admin" ? "an" : "a"
+    const message = inviteEmail(email, `${article} ${roleLabels[role].toLowerCase()}`, APP_NAME, signInUrl)
+    // After the response, like sign-in codes; the account exists either way, so a failure is logged.
+    after(sendEmail(message).catch((err) => console.error("Sending the invite failed:", err)))
+    return { id: user.id }
+  })
+}
+
+/** Takes effect on their next request: roles are read from the database each time (no cookie cache). */
+export async function setUserRole(id: string, role: Role): Promise<ActionResult> {
+  return run(async () => {
+    const viewer = await requireFreshPermission({ user: ["set-role"] })
+    const next = roleSchema.parse(role)
+    const target = await requireOtherUser(viewer, id, "change your own role")
+    if (target.role === next) return undefined
+    await auth.api.setRole({ body: { userId: id, role: next }, headers: await headers() })
+    await recordUserChange(viewer, "user.set_role", id, { email: target.email, from: target.role, to: next })
+    return undefined
+  })
+}
+
+/** Disables the account and ends all its sessions at once. */
+export async function banUser(id: string, reason?: string): Promise<ActionResult> {
+  return run(async () => {
+    const viewer = await requireFreshPermission({ user: ["ban"] })
+    const note =
+      z.string().trim().max(500, "Keep the reason under 500 characters").optional().parse(reason) || undefined
+    const target = await requireOtherUser(viewer, id, "disable your own account")
+    await auth.api.banUser({ body: { userId: id, banReason: note }, headers: await headers() })
+    await recordUserChange(viewer, "user.ban", id, { email: target.email }, note)
+    return undefined
+  })
+}
+
+export async function unbanUser(id: string): Promise<ActionResult> {
+  return run(async () => {
+    const viewer = await requireFreshPermission({ user: ["ban"] })
+    const target = await requireOtherUser(viewer, id, "re-enable your own account")
+    await auth.api.unbanUser({ body: { userId: id }, headers: await headers() })
+    await recordUserChange(viewer, "user.unban", id, { email: target.email })
+    return undefined
+  })
+}
+
+/** Signs them out everywhere (a lost laptop). Not sensitive enough to need a fresh sign-in. */
+export async function endUserSessions(id: string): Promise<ActionResult> {
+  return run(async () => {
+    const viewer = await requirePermission({ session: ["revoke"] })
+    const target = await requireOtherUser(viewer, id, "end your own sessions here (sign out instead)")
+    await auth.api.revokeUserSessions({ body: { userId: id }, headers: await headers() })
+    await recordUserChange(viewer, "user.end_sessions", id, { email: target.email })
+    return undefined
+  })
+}
+
+/** The staff account `id`, which must not be the viewer's own. */
+async function requireOtherUser(viewer: Viewer, id: string, what: string) {
+  if (id === viewer.id) throw new WorkflowError(`You can't ${what}.`)
+  const user = await auth.api.getUser({ query: { id }, headers: await headers() })
+  if (!user) throw new NotFoundError("Staff member", id)
+  return user
+}
+
+function recordUserChange(
+  viewer: Viewer,
+  action: "user.invite" | "user.set_role" | "user.ban" | "user.unban" | "user.end_sessions",
+  userId: string,
+  details: Record<string, unknown>,
+  note?: string,
+) {
+  return store.audit.record({ actorId: viewer.id, action, entityType: "user", entityId: userId, note, details })
 }
 
 type StoryRef = Pick<Story, "id" | "title" | "status"> & { createdBy?: string | null }

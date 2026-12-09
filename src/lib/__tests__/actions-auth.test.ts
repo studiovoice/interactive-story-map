@@ -8,7 +8,23 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { Role } from "@/lib/auth/permissions"
 
-const session = vi.hoisted(() => ({ current: null as null | { user: Record<string, unknown> } }))
+const session = vi.hoisted(() => ({
+  current: null as null | { user: Record<string, unknown>; session: { createdAt: Date } },
+}))
+/** Better Auth's admin endpoints (the user-management actions call them). */
+const authApi = vi.hoisted(() => ({
+  getUser: vi.fn(async ({ query }: { query: { id: string } }) => ({
+    id: query.id,
+    email: "someone@example.org",
+    role: "curator",
+  })),
+  createUser: vi.fn(async () => ({ user: { id: "usr_new" } })),
+  setRole: vi.fn(async () => ({})),
+  banUser: vi.fn(async () => ({})),
+  unbanUser: vi.fn(async () => ({})),
+  revokeUserSessions: vi.fn(async () => ({})),
+}))
+const sendEmail = vi.hoisted(() => vi.fn(async () => {}))
 const store = vi.hoisted(() => {
   const point = { id: "pt_1", media: [], source: "staff", createdBy: null }
   // A draft the curator started (so they may delete it).
@@ -43,7 +59,12 @@ const store = vi.hoisted(() => {
   }
 })
 
-vi.mock("@/lib/auth/config", () => ({ createAuth: () => ({ api: { getSession: async () => session.current } }) }))
+vi.mock("@/lib/auth/config", async (original) => ({
+  ...(await original()),
+  createAuth: () => ({ api: { getSession: async () => session.current, ...authApi } }),
+}))
+vi.mock("@/lib/auth/email", async (original) => ({ ...(await original()), sendEmail }))
+vi.mock("next/server", async (original) => ({ ...(await original()), after: (task: Promise<unknown>) => task }))
 vi.mock("@/lib/data/drizzle/client", () => ({ getDb: () => ({}) }))
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }))
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }))
@@ -63,9 +84,12 @@ vi.mock("@/lib/storage/media", () => ({
 
 const actions = await import("@/lib/actions")
 
-function signInAs(role: Role | null, extra: Record<string, unknown> = {}) {
+function signInAs(role: Role | null, extra: Record<string, unknown> = {}, signedInAt = new Date()) {
   session.current = role
-    ? { user: { id: `usr_${role}`, name: role, email: `${role}@example.org`, role, banned: false, ...extra } }
+    ? {
+        user: { id: `usr_${role}`, name: role, email: `${role}@example.org`, role, banned: false, ...extra },
+        session: { createdAt: signedInAt },
+      }
     : null
 }
 
@@ -97,6 +121,11 @@ const calls: Record<string, () => Promise<{ ok: boolean; error?: string }>> = {
   reviewStory: () => actions.reviewStory("sty_1", { approve: true }),
   withdrawStory: () => actions.withdrawStory("sty_1"),
   publishStory: () => actions.publishStory("sty_1"),
+  inviteUser: () => actions.inviteUser({ email: "new@example.org", role: "curator" }),
+  setUserRole: () => actions.setUserRole("usr_other", "admin"),
+  banUser: () => actions.banUser("usr_other"),
+  unbanUser: () => actions.unbanUser("usr_other"),
+  endUserSessions: () => actions.endUserSessions("usr_other"),
 }
 
 /** Who may call what (docs/plans/auth-and-roles.md). */
@@ -117,6 +146,11 @@ const allowed: Record<string, Role[]> = {
   reviewStory: ["admin"],
   withdrawStory: ["curator", "admin"],
   publishStory: ["admin"],
+  inviteUser: ["admin"],
+  setUserRole: ["admin"],
+  banUser: ["admin"],
+  unbanUser: ["admin"],
+  endUserSessions: ["admin"],
 }
 
 beforeEach(() => vi.clearAllMocks())
@@ -296,12 +330,109 @@ describe("story review", () => {
   })
 })
 
+describe("staff accounts", () => {
+  const dayAgo = (hours: number) => new Date(Date.now() - hours * 60 * 60 * 1000)
+
+  it("needs a sign-in from the last day, except to end sessions", async () => {
+    signInAs("admin", {}, dayAgo(25))
+    for (const name of ["inviteUser", "setUserRole", "banUser", "unbanUser"]) {
+      expect(await calls[name](), name).toMatchObject({ ok: false, error: expect.stringMatching(/sign in again/) })
+    }
+    expectNoWrites()
+    expect(await calls.endUserSessions()).toMatchObject({ ok: true })
+
+    signInAs("admin", {}, dayAgo(23))
+    expect(await calls.banUser()).toMatchObject({ ok: true })
+  })
+
+  it("refuses changes to your own account", async () => {
+    signInAs("admin")
+    for (const res of [
+      await actions.setUserRole("usr_admin", "curator"),
+      await actions.banUser("usr_admin"),
+      await actions.unbanUser("usr_admin"),
+      await actions.endUserSessions("usr_admin"),
+    ]) {
+      expect(res).toMatchObject({ ok: false, error: expect.stringMatching(/your own/) })
+    }
+    expectNoWrites()
+  })
+
+  it("invites by email, sends the sign-in link and logs it", async () => {
+    signInAs("admin")
+    expect(await actions.inviteUser({ email: "  New@Example.org ", role: "admin" })).toMatchObject({
+      ok: true,
+      data: { id: "usr_new" },
+    })
+    expect(authApi.createUser).toHaveBeenCalledWith(
+      expect.objectContaining({ body: { email: "new@example.org", name: "new", role: "admin" } }),
+    )
+    expect(sendEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: "new@example.org",
+        text: expect.stringMatching(/as an admin[^]*sign-in\?email=new%40example.org/),
+      }),
+    )
+    expect(store.audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({ actorId: "usr_admin", action: "user.invite", entityType: "user", entityId: "usr_new" }),
+    )
+
+    vi.clearAllMocks()
+    expect(await actions.inviteUser({ email: "not an email", role: "curator" })).toMatchObject({
+      ok: false,
+      fieldErrors: { email: ["Enter an email address"] },
+    })
+    expect(await actions.inviteUser({ email: "a@b.org", role: "owner" as Role })).toMatchObject({ ok: false })
+    expectNoWrites()
+  })
+
+  it("logs role changes and bans with what changed", async () => {
+    signInAs("admin")
+    await actions.setUserRole("usr_other", "admin")
+    expect(authApi.setRole).toHaveBeenCalledWith(
+      expect.objectContaining({ body: { userId: "usr_other", role: "admin" } }),
+    )
+    expect(store.audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "user.set_role",
+        details: { email: "someone@example.org", from: "curator", to: "admin" },
+      }),
+    )
+
+    vi.clearAllMocks()
+    await actions.setUserRole("usr_other", "curator") // already a curator
+    expectNoWrites()
+
+    await actions.banUser("usr_other", "  Left the project ")
+    expect(authApi.banUser).toHaveBeenCalledWith(
+      expect.objectContaining({ body: { userId: "usr_other", banReason: "Left the project" } }),
+    )
+    expect(store.audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "user.ban", note: "Left the project" }),
+    )
+  })
+
+  it("passes on Better Auth's refusals", async () => {
+    signInAs("admin")
+    const { APIError } = await import("better-auth/api")
+    authApi.createUser.mockRejectedValueOnce(
+      new APIError("BAD_REQUEST", { message: "User already exists. Use another email." }),
+    )
+    expect(await calls.inviteUser()).toMatchObject({ ok: false, error: "User already exists. Use another email." })
+    expect(store.audit.record).not.toHaveBeenCalled()
+  })
+})
+
 /** The mocked point, with these files. */
 function withMedia(...media: object[]) {
   return { id: "pt_1", media, source: "staff", createdBy: null } as never
 }
 
 function expectNoWrites() {
+  for (const [method, fn] of Object.entries(authApi)) {
+    if (method !== "getUser") expect(fn, method).not.toHaveBeenCalled()
+  }
+  expect(sendEmail).not.toHaveBeenCalled()
   for (const repo of Object.values(store)) {
     for (const [method, fn] of Object.entries(repo)) {
       if (method === "get" || method === "listByCollection") continue

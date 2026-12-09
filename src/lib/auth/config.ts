@@ -26,6 +26,32 @@ type CreateAuthOptions = {
 }
 
 const DAY = 60 * 60 * 24
+/** Inviting people, changing roles and banning need a sign-in from the last day. */
+export const FRESH_SIGN_IN_SECONDS = DAY
+
+/**
+ * The admin plugin's HTTP routes, closed: staff are managed through our server actions
+ * (src/lib/actions.ts), which also need a fresh sign-in, refuse changes to your own account and
+ * write the audit log. The actions call the same endpoints through `auth.api`, which these don't
+ * block.
+ */
+const ADMIN_HTTP_PATHS = [
+  "create-user",
+  "update-user",
+  "remove-user",
+  "set-role",
+  "set-user-password",
+  "ban-user",
+  "unban-user",
+  "get-user",
+  "list-users",
+  "list-user-sessions",
+  "revoke-user-session",
+  "revoke-user-sessions",
+  "impersonate-user",
+  "stop-impersonating",
+  "has-permission",
+].map((p) => `/admin/${p}`)
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- any Drizzle Postgres database (postgres.js, PGlite)
 export function createAuth(db: any, { runInBackground = (task) => void task }: CreateAuthOptions = {}) {
@@ -36,12 +62,13 @@ export function createAuth(db: any, { runInBackground = (task) => void task }: C
     database: drizzleAdapter(db, { provider: "pg", schema: authSchema, usePlural: true, schemaName: "auth" }),
     // Only email codes. No passwords, and no social sign-in.
     emailAndPassword: { enabled: false },
+    disabledPaths: ADMIN_HTTP_PATHS,
     session: {
       // Sliding 7-day sessions, renewed at most once a day while in use.
       expiresIn: 7 * DAY,
       updateAge: DAY,
       // Changing roles, banning, and other sensitive actions need a sign-in from the last day.
-      freshAge: DAY,
+      freshAge: FRESH_SIGN_IN_SECONDS,
       // No cookie cache: a ban or role change applies on the next request.
     },
     rateLimit: {

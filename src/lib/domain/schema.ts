@@ -382,8 +382,9 @@ export type PointSearchResult = {
 /* ───────────────────────── Audit log ───────────────────────── */
 
 /**
- * Staff decisions worth a record: who did what to which story (later: points, reports). Entries
- * outlive what they're about, so a deleted story's history keeps its title in `details`.
+ * Staff decisions worth a record: who did what to which story or staff account (later: points,
+ * reports). Entries outlive what they're about, so a deleted story's history keeps its title in
+ * `details`.
  */
 export const auditActions = [
   "story.submit",
@@ -392,10 +393,15 @@ export const auditActions = [
   "story.withdraw",
   "story.delete",
   "story.publish", // an admin's own draft, published without review
+  "user.invite",
+  "user.set_role",
+  "user.ban",
+  "user.unban",
+  "user.end_sessions",
 ] as const
 export type AuditAction = (typeof auditActions)[number]
 
-export const auditEntityTypes = ["story", "point", "collection"] as const
+export const auditEntityTypes = ["story", "point", "collection", "user"] as const
 export type AuditEntityType = (typeof auditEntityTypes)[number]
 
 export type AuditEntryInput = {

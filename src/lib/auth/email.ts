@@ -47,3 +47,18 @@ export function signInCodeEmail(to: string, code: string, appName: string, minut
       `<p>It expires in ${minutes} minutes and works once. If you didn't try to sign in, you can ignore this email.</p>`,
   }
 }
+
+/** Tells someone an admin added them, and where to sign in. Accounts have no password to set. */
+export function inviteEmail(to: string, role: string, appName: string, signInUrl: string): Email {
+  const text =
+    `You've been added to ${appName} as ${role}.\n\n` +
+    `Sign in at ${signInUrl} with this email address: we'll send you a one-time code each time.`
+  return {
+    to,
+    subject: `You've been added to ${appName}`,
+    text,
+    html:
+      `<p>You've been added to ${escapeHtml(appName)} as ${escapeHtml(role)}.</p>` +
+      `<p><a href="${escapeHtml(signInUrl)}">Sign in</a> with this email address: we'll send you a one-time code each time.</p>`,
+  }
+}

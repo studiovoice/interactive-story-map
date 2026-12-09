@@ -21,11 +21,13 @@ function safeNext(next: string | null): string {
  */
 export function SignInForm() {
   const router = useRouter()
-  const next = safeNext(useSearchParams().get("next"))
+  const params = useSearchParams()
+  const next = safeNext(params.get("next"))
   const { data: session, isPending: sessionPending } = useSession()
 
   const [step, setStep] = useState<"email" | "code">("email")
-  const [email, setEmail] = useState("")
+  // Prefilled from an invite email's link.
+  const [email, setEmail] = useState(params.get("email") ?? "")
   const [code, setCode] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)

@@ -20,7 +20,7 @@ import type { AuditAction, AuditEntry } from "@/lib/domain/schema"
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" })
 
-const actionLabels: Record<AuditAction, string> = {
+const actionLabels: Partial<Record<AuditAction, string>> = {
   "story.submit": "Submitted for review",
   "story.approve": "Approved and published",
   "story.request_changes": "Sent back for changes",

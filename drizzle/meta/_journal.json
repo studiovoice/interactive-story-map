@@ -78,6 +78,13 @@
       "when": 1796787994489,
       "tag": "0010_vocab",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796793329076,
+      "tag": "0011_user_audit",
+      "breakpoints": true
     }
   ]
 }
