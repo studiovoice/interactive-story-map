@@ -7,6 +7,7 @@ import type { ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { UserMenu } from "@/components/auth/user-menu"
 import { SettingsMenu } from "@/components/settings-menu"
+import { Separator } from "@/components/ui/separator"
 import { useViewerRole } from "@/lib/auth/client"
 import { cn } from "@/lib/utils"
 
@@ -44,36 +45,56 @@ function Header({ pathname, adminNav }: { pathname: string; adminNav?: ReactNode
         <span className="hidden sm:inline">VOICE</span>
       </Link>
       <nav className="flex items-center gap-1">
-        {NAV.filter((item) => staff || !item.staff).map(({ href, label, icon: Icon, match }) => (
-          <Button
-            key={href}
-            asChild
-            variant="ghost"
-            size="sm"
-            className={cn("text-muted-foreground", match(pathname) && "bg-muted text-foreground")}
-          >
-            <Link href={href}>
-              <Icon />
-              {label}
-            </Link>
-          </Button>
+        {NAV.filter((item) => !item.staff).map((item) => (
+          <NavButton key={item.href} item={item} pathname={pathname} />
         ))}
-        {adminNav}
+        {staff && (
+          // Staff pages as their own group, after a divider.
+          <div role="group" aria-label="Staff pages" className="flex items-center gap-1">
+            <Separator orientation="vertical" className="mx-1 data-vertical:h-5 data-vertical:self-center" />
+            {NAV.filter((item) => item.staff).map((item) => (
+              <NavButton key={item.href} item={item} pathname={pathname} />
+            ))}
+            {adminNav}
+          </div>
+        )}
       </nav>
       <div className="ml-auto flex items-center gap-1">
+        <SettingsMenu />
+        <UserMenu pathname={pathname} />
         {/* The public submission form. Staff add points from the Pool instead (/submit still works for them). */}
         {!staff && (
-          <Button asChild size="sm" variant={pathname.startsWith("/submit") ? "secondary" : "default"} className="mr-1">
+          <Button asChild size="sm" variant={pathname.startsWith("/submit") ? "secondary" : "default"} className="ml-1">
             <Link href="/submit">
               <PlusIcon />
               Share
             </Link>
           </Button>
         )}
-        <SettingsMenu />
-        <UserMenu pathname={pathname} />
       </div>
     </header>
+  )
+}
+
+function NavButton({
+  item: { href, label, icon: Icon, match },
+  pathname,
+}: {
+  item: (typeof NAV)[number]
+  pathname: string
+}) {
+  return (
+    <Button
+      asChild
+      variant="ghost"
+      size="sm"
+      className={cn("text-muted-foreground", match(pathname) && "bg-muted text-foreground")}
+    >
+      <Link href={href}>
+        <Icon />
+        {label}
+      </Link>
+    </Button>
   )
 }
 

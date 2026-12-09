@@ -29,7 +29,7 @@ function initials(name: string | null | undefined, email: string): string {
   return (letters ?? "?").toUpperCase()
 }
 
-/** Header: "Sign in" for the public, or the staff member's menu. */
+/** Header: "Sign in" for the public, or the staff member's menu. The settings gear sits beside it. */
 export function UserMenu({ pathname }: { pathname: string }) {
   const router = useRouter()
   const { data: session, isPending } = useSession()
@@ -40,15 +40,23 @@ export function UserMenu({ pathname }: { pathname: string }) {
   if (!session) {
     if (pathname === "/sign-in") return null
     return (
-      <Button asChild variant="ghost" size="sm" className="text-muted-foreground">
-        <Link href={signInHref(pathname)} aria-label="Staff sign in">
-          <LogInIcon /> <span className="hidden sm:inline">Staff sign in</span>
+      // Same size and shape as Share beside it, outlined where Share is filled. A stronger border and
+      // full-strength text than the default outline, so it reads in light and dark. Narrow screens: just the icon.
+      <Button
+        asChild
+        variant="outline"
+        size="sm"
+        className="border-foreground/25 text-foreground hover:border-foreground/40 max-sm:size-7 max-sm:px-0 dark:border-foreground/25 dark:hover:border-foreground/40"
+      >
+        <Link href={signInHref(pathname)} aria-label="Sign in">
+          <LogInIcon />
+          <span className="hidden sm:inline">Sign in</span>
         </Link>
       </Button>
     )
   }
 
-  const { name, email, role } = session.user
+  const { name, email, role, banned } = session.user
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -67,7 +75,7 @@ export function UserMenu({ pathname }: { pathname: string }) {
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        {!session.user.banned && isRole(role) && can(role, { user: ["list"] }) && (
+        {!banned && isRole(role) && can(role, { user: ["list"] }) && (
           <DropdownMenuItem asChild>
             <Link href="/admin/users">
               <UsersIcon /> Staff
