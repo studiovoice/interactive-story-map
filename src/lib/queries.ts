@@ -77,6 +77,29 @@ export const getReviewCount = cache(async () => {
   return store.stories.countInReview()
 })
 
+/** Public submissions waiting for screening, for the Review badge. Screeners only. */
+export const getSubmissionCount = cache(async () => {
+  await connection()
+  return store.points.countSubmitted()
+})
+
+export const SUBMISSIONS_PAGE_SIZE = 20
+
+/**
+ * One page of the screening queue (`waiting`: oldest first) or of rejected submissions (newest
+ * decision first). Reads as a screener, so check `point: ["screen"]` before calling.
+ */
+export const getSubmissions = cache(async (tab: "waiting" | "rejected", page: number) => {
+  await connection()
+  return store.points.page({
+    audience: "screener",
+    status: tab === "waiting" ? "submitted" : "rejected",
+    sort: tab === "waiting" ? "oldest" : "screened",
+    page,
+    pageSize: SUBMISSIONS_PAGE_SIZE,
+  })
+})
+
 /** A story's audit log (submissions, reviews, withdrawals), newest first. */
 export const getStoryHistory = cache(async (storyId: string) => {
   await connection()

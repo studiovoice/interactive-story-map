@@ -68,8 +68,8 @@ function Header({ pathname, adminNav }: { pathname: string; adminNav?: ReactNode
   )
 }
 
-/** "Review" with the number of stories waiting, for admins. */
-export function ReviewNavButton({ count }: { count: number }) {
+/** "Review" with the number of things waiting (submissions to screen, stories to review), for admins. */
+export function ReviewNavButton({ href, count }: { href: string; count: number }) {
   const active = usePathname().startsWith("/admin/review")
   return (
     <Button
@@ -78,7 +78,7 @@ export function ReviewNavButton({ count }: { count: number }) {
       size="sm"
       className={cn("text-muted-foreground", active && "bg-muted text-foreground")}
     >
-      <Link href="/admin/review/stories" aria-label={`Review: ${count} ${count === 1 ? "story" : "stories"} waiting`}>
+      <Link href={href} aria-label={`Review: ${count} waiting`}>
         <InboxIcon />
         Review
         {count > 0 && (
