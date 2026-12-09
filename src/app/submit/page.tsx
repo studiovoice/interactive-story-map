@@ -11,8 +11,10 @@ import { getViewer } from "@/lib/auth/server"
 import { getVocab } from "@/lib/queries"
 import { turnstileSiteKey } from "@/lib/submissions/captcha"
 
-// Not linked or indexed yet: it opens once uploaded files have their metadata stripped (C4 step 5).
-export const metadata: Metadata = { title: "Share something", robots: { index: false } }
+export const metadata: Metadata = {
+  title: "Share something",
+  description: "Add a place to the VOICE Story Map: what happened there, your story, or photos and recordings.",
+}
 
 /** The public submission form: anonymous, no account. */
 export default function SubmitPage() {

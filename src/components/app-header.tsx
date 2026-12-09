@@ -1,6 +1,6 @@
 "use client"
 
-import { FolderOpenIcon, InboxIcon, LayoutGridIcon, MapIcon, MapPinIcon } from "lucide-react"
+import { FolderOpenIcon, InboxIcon, LayoutGridIcon, MapIcon, MapPinIcon, PlusIcon } from "lucide-react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import type { ReactNode } from "react"
@@ -61,6 +61,15 @@ function Header({ pathname, adminNav }: { pathname: string; adminNav?: ReactNode
         {adminNav}
       </nav>
       <div className="ml-auto flex items-center gap-1">
+        {/* The public submission form. Staff add points from the Pool instead (/submit still works for them). */}
+        {!staff && (
+          <Button asChild size="sm" variant={pathname.startsWith("/submit") ? "secondary" : "default"} className="mr-1">
+            <Link href="/submit">
+              <PlusIcon />
+              Share
+            </Link>
+          </Button>
+        )}
         <SettingsMenu />
         <UserMenu pathname={pathname} />
       </div>
