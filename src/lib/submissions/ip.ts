@@ -10,16 +10,7 @@
  * Not `server-only` so tests can import it, but never import it from the browser.
  */
 import { createHmac } from "node:crypto"
-
-const DEV_SECRET = "dev-only-ip-hash-secret"
-
-/** IP_HASH_SECRET; required in production. Changing it only breaks today's links between hashes. */
-function secret(): string {
-  const value = process.env.IP_HASH_SECRET
-  if (value) return value
-  if (process.env.NODE_ENV === "production") throw new Error("IP_HASH_SECRET is not set (see .env.example).")
-  return DEV_SECRET
-}
+import { submissionKey } from "./secret"
 
 /**
  * The client's IP from the request headers: the first `x-forwarded-for` entry (set by the hosting
@@ -35,5 +26,8 @@ export function clientIp(headers: Headers): string | null {
 /** The day's hash of `ip`: 32 hex characters. `at` picks the day (UTC); tests pass it. */
 export function hashIp(ip: string, at = new Date()): string {
   const day = at.toISOString().slice(0, 10)
-  return createHmac("sha256", secret()).update(`${day}|${ip.trim().toLowerCase()}`).digest("hex").slice(0, 32)
+  return createHmac("sha256", submissionKey("ip"))
+    .update(`${day}|${ip.trim().toLowerCase()}`)
+    .digest("hex")
+    .slice(0, 32)
 }
