@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import { Geist, Geist_Mono } from "next/font/google"
 import { Suspense } from "react"
 import { AppHeader } from "@/components/app-header"
+import { ReviewNav } from "@/components/review-nav"
 import { ThemeProvider } from "@/components/theme-provider"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
@@ -23,7 +24,14 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <TooltipProvider>
             {/* usePathname() is URL data; the fallback is the same header without the active tab. */}
             <Suspense fallback={<AppHeader pathname="" />}>
-              <AppHeader />
+              <AppHeader
+                adminNav={
+                  // Reads the session; streams in after the rest of the header.
+                  <Suspense fallback={null}>
+                    <ReviewNav />
+                  </Suspense>
+                }
+              />
             </Suspense>
             <main className="flex min-h-0 flex-1 flex-col">{children}</main>
             <Toaster position="bottom-center" />

@@ -22,6 +22,7 @@ import type {
   PointSource,
   PointStatus,
   PointType,
+  ReviewQueueItem,
   StoredStory,
   StoryListItem,
   StoryStatus,
@@ -147,6 +148,9 @@ export type ReviewDecision = { approve: boolean; by: string; note: string | null
  */
 export interface StoryRepository {
   listByCollection(collectionId: string): Promise<StorySummary[]>
+  /** Stories waiting for review, oldest submission first. */
+  reviewQueue(): Promise<ReviewQueueItem[]>
+  countInReview(): Promise<number>
   /** Every story the audience may see, by collection then title. */
   list(opts: ReadOptions): Promise<StoryListItem[]>
   get(id: string): Promise<StoredStory | null>

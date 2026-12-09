@@ -860,6 +860,28 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         expect((await store.audit.forEntity("story", s.id)).map((e) => e.action)).toHaveLength(2) // submit + one review
       })
 
+      it("lists stories waiting for review, oldest submission first", async () => {
+        await h.addUser("usr_cora")
+        const c = await store.collections.create({ title: "March" })
+        const { story: withPoints } = await storyWithPoints(2)
+        const first = await store.stories.create({ collectionId: c.id, title: "First" })
+        const draft = await store.stories.create({ collectionId: c.id, title: "Still a draft" })
+        await store.stories.submit(first.id, "usr_cora")
+        await sleep(5)
+        await store.stories.submit(withPoints.id, "usr_cora")
+        expect(draft.status).toBe("draft")
+
+        const queue = await store.stories.reviewQueue()
+        expect(queue.map((s) => s.id)).toEqual([first.id, withPoints.id])
+        expect(queue[0]).toMatchObject({ collectionTitle: "March", submittedByName: "usr_cora", chapterCount: 1, pointCount: 0 })
+        expect(queue[1]).toMatchObject({ status: "in_review", pointCount: 2 })
+        expect(await store.stories.countInReview()).toBe(2)
+
+        await store.stories.review(first.id, { approve: true, by: "usr_cora", note: null })
+        expect((await store.stories.reviewQueue()).map((s) => s.id)).toEqual([withPoints.id])
+        expect(await store.stories.countInReview()).toBe(1)
+      })
+
       it("keeps the status on edits that don't set one", async () => {
         await h.addUser("usr_cora")
         const c = await store.collections.create({ title: "C" })

@@ -1,8 +1,9 @@
 "use client"
 
-import { FolderOpenIcon, LayoutGridIcon, MapIcon, MapPinIcon } from "lucide-react"
+import { FolderOpenIcon, InboxIcon, LayoutGridIcon, MapIcon, MapPinIcon } from "lucide-react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
+import type { ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { UserMenu } from "@/components/auth/user-menu"
 import { SettingsMenu } from "@/components/settings-menu"
@@ -22,15 +23,16 @@ const NAV = [
   },
 ]
 
-export function AppHeader({ pathname: fixed }: { pathname?: string }) {
-  return fixed === undefined ? <HeaderWithPath /> : <Header pathname={fixed} />
+/** `adminNav`: links that need server data (the review queue's count), rendered on the server. */
+export function AppHeader({ pathname: fixed, adminNav }: { pathname?: string; adminNav?: ReactNode }) {
+  return fixed === undefined ? <HeaderWithPath adminNav={adminNav} /> : <Header pathname={fixed} adminNav={adminNav} />
 }
 
-function HeaderWithPath() {
-  return <Header pathname={usePathname()} />
+function HeaderWithPath({ adminNav }: { adminNav?: ReactNode }) {
+  return <Header pathname={usePathname()} adminNav={adminNav} />
 }
 
-function Header({ pathname }: { pathname: string }) {
+function Header({ pathname, adminNav }: { pathname: string; adminNav?: ReactNode }) {
   // Points and Collections are staff pages; the public gets the map and the points list (Browse).
   const staff = useViewerRole() !== null
   return (
@@ -56,11 +58,35 @@ function Header({ pathname }: { pathname: string }) {
             </Link>
           </Button>
         ))}
+        {adminNav}
       </nav>
       <div className="ml-auto flex items-center gap-1">
         <SettingsMenu />
         <UserMenu pathname={pathname} />
       </div>
     </header>
+  )
+}
+
+/** "Review" with the number of stories waiting, for admins. */
+export function ReviewNavButton({ count }: { count: number }) {
+  const active = usePathname().startsWith("/admin/review")
+  return (
+    <Button
+      asChild
+      variant="ghost"
+      size="sm"
+      className={cn("text-muted-foreground", active && "bg-muted text-foreground")}
+    >
+      <Link href="/admin/review/stories" aria-label={`Review: ${count} ${count === 1 ? "story" : "stories"} waiting`}>
+        <InboxIcon />
+        Review
+        {count > 0 && (
+          <span className="rounded-full bg-primary px-1.5 text-[11px] leading-4 font-medium text-primary-foreground tabular-nums">
+            {count}
+          </span>
+        )}
+      </Link>
+    </Button>
   )
 }

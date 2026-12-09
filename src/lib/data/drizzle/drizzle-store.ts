@@ -480,32 +480,30 @@ export function createDrizzleStore(db: Db): DataStore {
 
     stories: {
       async listByCollection(collectionId) {
-        const storyPoints = sql`(
-          select distinct cp.point_id from ${chapterPoints} cp
-          join ${chapters} ch on ch.id = cp.chapter_id
-          where ch.story_id = ${outer("stories", "id")})`
         const rows = await db
-          .select({
-            s: stories,
-            chapterCount: sql<number>`(select count(*) from ${chapters} ch where ch.story_id = ${outer("stories", "id")})`.mapWith(
-              Number,
-            ),
-            pointCount: sql<number>`(select count(*) from ${storyPoints} sp)`.mapWith(Number),
-            startsAt: sql<string | null>`(select ${localText(sql`min(p.captured_at)`)} from ${points} p where p.id in ${storyPoints})`,
-            endsAt: sql<string | null>`(select ${localText(sql`max(p.captured_at)`)} from ${points} p where p.id in ${storyPoints})`,
-          })
+          .select(storySummaryColumns())
           .from(stories)
           .where(eq(stories.collectionId, collectionId))
           .orderBy(desc(stories.updatedAt), asc(stories.id))
-        return rows.map(
-          (r): StorySummary => ({
-            ...toStory(r.s),
-            chapterCount: r.chapterCount,
-            pointCount: r.pointCount,
-            startsAt: toLocalDateTime(r.startsAt),
-            endsAt: toLocalDateTime(r.endsAt),
-          }),
-        )
+        return rows.map(toStorySummary)
+      },
+      async reviewQueue() {
+        const rows = await db
+          .select({ ...storySummaryColumns(), collectionTitle: collections.title, submittedByName: users.name })
+          .from(stories)
+          .innerJoin(collections, eq(collections.id, stories.collectionId))
+          .leftJoin(users, eq(users.id, stories.submittedBy))
+          .where(eq(stories.status, "in_review"))
+          .orderBy(asc(stories.submittedAt), asc(stories.id))
+        return rows.map((r) => ({
+          ...toStorySummary(r),
+          collectionTitle: r.collectionTitle,
+          submittedByName: r.submittedByName,
+        }))
+      },
+      async countInReview() {
+        const [row] = await db.select({ n: count() }).from(stories).where(eq(stories.status, "in_review"))
+        return row.n
       },
       async list({ audience }) {
         return db
@@ -680,6 +678,37 @@ export function createDrizzleStore(db: Db): DataStore {
 }
 
 /** Rows of a snapshot (`data/seed.json`, or an old json-driver `db.json`) → tables, in foreign-key order. Used by the seed script. */
+/** A story's row plus its chapter and point counts and time span (`StorySummary`). */
+function storySummaryColumns() {
+  const storyPoints = sql`(
+    select distinct cp.point_id from ${chapterPoints} cp
+    join ${chapters} ch on ch.id = cp.chapter_id
+    where ch.story_id = ${outer("stories", "id")})`
+  return {
+    s: stories,
+    chapterCount: sql<number>`(select count(*) from ${chapters} ch where ch.story_id = ${outer("stories", "id")})`.mapWith(
+      Number,
+    ),
+    pointCount: sql<number>`(select count(*) from ${storyPoints} sp)`.mapWith(Number),
+    startsAt: sql<string | null>`(select ${localText(sql`min(p.captured_at)`)} from ${points} p where p.id in ${storyPoints})`,
+    endsAt: sql<string | null>`(select ${localText(sql`max(p.captured_at)`)} from ${points} p where p.id in ${storyPoints})`,
+  }
+}
+
+const toStorySummary = (r: {
+  s: typeof stories.$inferSelect
+  chapterCount: number
+  pointCount: number
+  startsAt: string | null
+  endsAt: string | null
+}): StorySummary => ({
+  ...toStory(r.s),
+  chapterCount: r.chapterCount,
+  pointCount: r.pointCount,
+  startsAt: toLocalDateTime(r.startsAt),
+  endsAt: toLocalDateTime(r.endsAt),
+})
+
 async function insertAudit(db: Db, entry: AuditEntryInput): Promise<AuditEntry> {
   const [row] = await db
     .insert(auditLog)

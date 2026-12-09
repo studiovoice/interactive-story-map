@@ -3,7 +3,7 @@
 import type { Map as MlMap, PaddingOptions } from "maplibre-gl"
 import { CrosshairIcon, PauseIcon, PencilIcon, PlayIcon, SkipBackIcon, SkipForwardIcon } from "lucide-react"
 import Link from "next/link"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { chapterCamera, NO_PADDING } from "@/components/map/camera"
 import { AreaLayer } from "@/components/map/area-layer"
 import { MapLayer } from "@/components/map/map-layer"
@@ -42,16 +42,20 @@ export function StoryPlayer({
   story,
   startAtPointId,
   autoplay = false,
+  banner,
 }: {
   story: StoryDetail
   startAtPointId?: string
   autoplay?: boolean
+  /** Shown above the player, e.g. the review decision for admins. */
+  banner?: ReactNode
 }) {
   const timeline = useMemo(() => buildTimeline(story), [story])
   const canEdit = useCan({ story: ["edit"] })
   if (timeline.isEmpty) {
     return (
       <div className="flex h-[calc(100dvh-3.5rem)] flex-col">
+        {banner}
         <PlayerHeader story={story} timeline={timeline} />
         <Empty className="m-4 border">
           <EmptyHeader>
@@ -73,7 +77,9 @@ export function StoryPlayer({
       </div>
     )
   }
-  return <Player story={story} timeline={timeline} startAtPointId={startAtPointId} autoplay={autoplay} />
+  return (
+    <Player story={story} timeline={timeline} startAtPointId={startAtPointId} autoplay={autoplay} banner={banner} />
+  )
 }
 
 function Player({
@@ -81,9 +87,11 @@ function Player({
   timeline,
   startAtPointId,
   autoplay,
+  banner,
 }: {
   story: StoryDetail
   timeline: Timeline
+  banner: ReactNode
   startAtPointId?: string
   autoplay: boolean
 }) {
@@ -225,6 +233,7 @@ function Player({
 
   return (
     <div className="flex flex-col md:h-[calc(100dvh-3.5rem)]">
+      {banner}
       <PlayerHeader story={story} timeline={timeline} />
 
       <div className="relative px-3 sm:px-4 md:min-h-0 md:flex-1">

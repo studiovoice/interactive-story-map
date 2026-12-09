@@ -312,6 +312,13 @@ export type StorySummary = Story & {
   endsAt: string | null
 }
 
+/** A story in the admins' review queue. */
+export type ReviewQueueItem = StorySummary & {
+  collectionTitle: string
+  /** Who submitted it, if they still have an account. */
+  submittedByName: string | null
+}
+
 /** Where a point is used, for the "Part of a story" panel. */
 export type PointUsage = {
   storyId: string

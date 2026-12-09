@@ -68,3 +68,22 @@ export const getStoryList = cache(async () => {
   await connection()
   return store.stories.list({ audience: await getAudience() })
 })
+
+/* Staff-only reads: the page checks the viewer's permission before calling these. */
+
+/** Stories waiting for review, oldest submission first. */
+export const getReviewQueue = cache(async () => {
+  await connection()
+  return store.stories.reviewQueue()
+})
+
+export const getReviewCount = cache(async () => {
+  await connection()
+  return store.stories.countInReview()
+})
+
+/** A story's audit log (submissions, reviews, withdrawals), newest first. */
+export const getStoryHistory = cache(async (storyId: string) => {
+  await connection()
+  return store.audit.forEntity("story", storyId)
+})

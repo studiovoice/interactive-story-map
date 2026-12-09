@@ -3,8 +3,11 @@ import { notFound } from "next/navigation"
 import { Suspense } from "react"
 import { PageLoading } from "@/components/page-loading"
 import { StoryPlayer } from "@/components/stories/story-player"
+import { StoryReviewDecision } from "@/components/stories/story-review-decision"
+import { getViewer } from "@/lib/auth/server"
 import { toPublicStory } from "@/lib/points/public"
-import { getStoryDetail } from "@/lib/queries"
+import { getStoryDetail, getStoryHistory } from "@/lib/queries"
+import { canReviewStory } from "@/lib/stories/workflow"
 
 export async function generateMetadata({ params }: PageProps<"/stories/[storyId]">): Promise<Metadata> {
   const story = await getStoryDetail((await params).storyId)
@@ -25,13 +28,16 @@ async function Story({ params, searchParams }: PageProps<"/stories/[storyId]">) 
   const story = await getStoryDetail(storyId)
   if (!story) notFound()
   const at = typeof sp.at === "string" ? sp.at : undefined
-  // The player doesn't need staff-only point fields, for anyone; keep them out of the page.
+  // Admins review a submitted story here, after playing it through.
+  const reviewing = canReviewStory(await getViewer(), story)
+  // The player doesn't need staff-only point and story fields, for anyone; keep them out of the page.
   return (
     <StoryPlayer
       key={story.updatedAt}
       story={toPublicStory(story)}
       startAtPointId={at}
       autoplay={sp.autoplay === "1"}
+      banner={reviewing && <StoryReviewDecision storyId={story.id} history={await getStoryHistory(story.id)} />}
     />
   )
 }
