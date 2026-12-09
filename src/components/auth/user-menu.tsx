@@ -1,6 +1,6 @@
 "use client"
 
-import { LogInIcon, LogOutIcon, UserIcon } from "lucide-react"
+import { LogInIcon, LogOutIcon, UserIcon, UsersIcon } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
@@ -13,7 +13,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { signOut, useSession } from "@/lib/auth/client"
-import { isRole, roleLabels } from "@/lib/auth/permissions"
+import { can, isRole, roleLabels } from "@/lib/auth/permissions"
 
 /** Header: "Sign in" for the public, or the staff member's menu. */
 export function UserMenu({ pathname }: { pathname: string }) {
@@ -50,6 +50,13 @@ export function UserMenu({ pathname }: { pathname: string }) {
           {isRole(role) && <div className="mt-1 text-xs text-muted-foreground">{roleLabels[role]}</div>}
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        {!session.user.banned && isRole(role) && can(role, { user: ["list"] }) && (
+          <DropdownMenuItem asChild>
+            <Link href="/admin/users">
+              <UsersIcon /> Staff
+            </Link>
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem
           onSelect={async () => {
             await signOut()

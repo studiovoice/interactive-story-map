@@ -1,0 +1,140 @@
+"use client"
+
+import { UserPlusIcon } from "lucide-react"
+import { useState, useTransition } from "react"
+import { toast } from "sonner"
+import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { inviteUser } from "@/lib/actions"
+import { roleLabels, roleNames, type Role } from "@/lib/auth/permissions"
+
+const roleHelp: Record<Role, string> = {
+  curator: "Adds and labels points, builds collections and stories, and submits stories for review.",
+  admin: "Everything a curator does, plus publishing stories, editing any point, and managing staff.",
+}
+
+/** Creates an account and emails them a link to sign in. There's no password to set. */
+export function InviteDialog() {
+  const [open, setOpen] = useState(false)
+  const [email, setEmail] = useState("")
+  const [name, setName] = useState("")
+  const [role, setRole] = useState<Role>("curator")
+  const [errors, setErrors] = useState<{ form?: string; email?: string; name?: string }>({})
+  const [pending, start] = useTransition()
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(v) => {
+        setOpen(v)
+        if (v) {
+          setEmail("")
+          setName("")
+          setRole("curator")
+          setErrors({})
+        }
+      }}
+    >
+      <DialogTrigger asChild>
+        <Button>
+          <UserPlusIcon /> Invite
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <form
+          className="flex flex-col gap-5"
+          onSubmit={(e) => {
+            e.preventDefault()
+            start(async () => {
+              const res = await inviteUser({ email, name, role })
+              if (!res.ok) {
+                const { email: emailError, name: nameError } = res.fieldErrors ?? {}
+                if (emailError || nameError) setErrors({ email: emailError?.[0], name: nameError?.[0] })
+                else setErrors({ form: res.error })
+                return
+              }
+              toast.success(`Invite sent to ${email.trim()}`)
+              setOpen(false)
+            })
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>Invite someone</DialogTitle>
+            <DialogDescription>
+              They&apos;ll get an email with a link to sign in. Each sign-in uses a one-time code sent to this address.
+            </DialogDescription>
+          </DialogHeader>
+          <FieldGroup>
+            <Field data-invalid={!!errors.email}>
+              <FieldLabel htmlFor="invite-email">Email</FieldLabel>
+              <Input
+                id="invite-email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                autoFocus
+                required
+                aria-invalid={!!errors.email}
+              />
+              {errors.email && <FieldError>{errors.email}</FieldError>}
+            </Field>
+            <Field data-invalid={!!errors.name}>
+              <FieldLabel htmlFor="invite-name">Name (optional)</FieldLabel>
+              <Input
+                id="invite-name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                maxLength={100}
+                aria-invalid={!!errors.name}
+              />
+              {errors.name ? (
+                <FieldError>{errors.name}</FieldError>
+              ) : (
+                <FieldDescription>Shown on what they add. Defaults to the start of their email.</FieldDescription>
+              )}
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="invite-role">Role</FieldLabel>
+              <Select value={role} onValueChange={(v) => setRole(v as Role)}>
+                <SelectTrigger id="invite-role" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {roleNames.map((r) => (
+                    <SelectItem key={r} value={r}>
+                      {roleLabels[r]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <FieldDescription>{roleHelp[role]}</FieldDescription>
+            </Field>
+          </FieldGroup>
+          {errors.form && <FieldError>{errors.form}</FieldError>}
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button type="button" variant="ghost" disabled={pending}>
+                Cancel
+              </Button>
+            </DialogClose>
+            <Button type="submit" disabled={pending}>
+              {pending ? "Inviting…" : "Send invite"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
