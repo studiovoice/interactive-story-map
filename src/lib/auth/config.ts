@@ -3,7 +3,8 @@
  * schema generator can each pass their own database. Pure: no `server-only`.
  *
  * Staff only, invite only: there is no sign-up. Admins create accounts (`pnpm admin:create` for
- * the first one); people sign in with a one-time code sent by email. No passwords.
+ * the first one); people sign in with a one-time code. No passwords. The code is emailed, or, with
+ * SIGN_IN_DELIVERY=links (no email set up yet), put in a sign-in link that an admin hands over.
  */
 import { betterAuth } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
@@ -14,8 +15,21 @@ import { sendEmail, signInCodeEmail } from "./email"
 import { ac, roles } from "./permissions"
 
 export const APP_NAME = "VOICE Story Map"
-/** How long a sign-in code works. */
-export const SIGN_IN_CODE_MINUTES = 10
+/**
+ * How sign-in codes reach people. `email`: they ask for one on /sign-in and it's emailed (Resend).
+ * `links`: nothing is emailed; an admin gets a sign-in link for them from /admin/users (or
+ * `pnpm admin:sign-in-link`) and sends it some other way. For before the org's email is set up.
+ */
+export type SignInDelivery = "email" | "links"
+
+export function signInDelivery(): SignInDelivery {
+  return process.env.SIGN_IN_DELIVERY === "links" ? "links" : "email"
+}
+
+/** How long a sign-in code works. Longer for links, which pass through a person first. */
+export function signInCodeMinutes(delivery = signInDelivery()): number {
+  return delivery === "links" ? 60 : 10
+}
 
 type CreateAuthOptions = {
   /**
@@ -55,6 +69,8 @@ const ADMIN_HTTP_PATHS = [
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- any Drizzle Postgres database (postgres.js, PGlite)
 export function createAuth(db: any, { runInBackground = (task) => void task }: CreateAuthOptions = {}) {
+  const delivery = signInDelivery()
+  const codeMinutes = signInCodeMinutes(delivery)
   return betterAuth({
     appName: APP_NAME,
     // BETTER_AUTH_SECRET and BETTER_AUTH_URL are read from the environment.
@@ -79,14 +95,17 @@ export function createAuth(db: any, { runInBackground = (task) => void task }: C
       emailOTP({
         // Invite only: a code is never sent to an address without an account.
         disableSignUp: true,
-        expiresIn: SIGN_IN_CODE_MINUTES * 60,
+        expiresIn: codeMinutes * 60,
         allowedAttempts: 3,
         storeOTP: "hashed",
         async sendVerificationOTP({ email, otp, type }) {
           if (type !== "sign-in") return
+          // Links mode: codes are only made by admins (`createVerificationOTP`, which doesn't call
+          // this), so a code asked for on the sign-in page goes nowhere. Locally it's still printed.
+          if (delivery === "links" && process.env.NODE_ENV === "production") return
           // Not awaited (Better Auth's advice, against timing attacks); errors are logged.
           runInBackground(
-            sendEmail(signInCodeEmail(email, otp, APP_NAME, SIGN_IN_CODE_MINUTES)).catch((err) =>
+            sendEmail(signInCodeEmail(email, otp, APP_NAME, codeMinutes)).catch((err) =>
               console.error("Sending the sign-in code failed:", err),
             ),
           )
@@ -106,3 +125,15 @@ export function createAuth(db: any, { runInBackground = (task) => void task }: C
 }
 
 export type Auth = ReturnType<typeof createAuth>
+
+/**
+ * A one-time sign-in link for an existing account, without sending anything: for links mode, and
+ * `pnpm admin:sign-in-link`. Server-only (`createVerificationOTP` has no HTTP route). The code is
+ * in the fragment (#), which browsers never send to the server, so it stays out of request logs.
+ * It replaces any code they had, works once, and expires after `signInCodeMinutes()`.
+ */
+export async function createSignInLink(auth: Auth, email: string, baseUrl: string): Promise<string> {
+  const code = await auth.api.createVerificationOTP({ body: { email, type: "sign-in" } })
+  const fragment = new URLSearchParams({ email, code })
+  return `${baseUrl.replace(/\/$/, "")}/sign-in#${fragment}`
+}

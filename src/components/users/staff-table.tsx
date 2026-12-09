@@ -1,6 +1,6 @@
 "use client"
 
-import { BanIcon, LogOutIcon, MoreHorizontalIcon, RotateCcwIcon } from "lucide-react"
+import { BanIcon, LinkIcon, LogOutIcon, MoreHorizontalIcon, RotateCcwIcon } from "lucide-react"
 import { useState, useTransition } from "react"
 import { toast } from "sonner"
 import { ConfirmDelete } from "@/components/confirm-delete"
@@ -26,16 +26,29 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Textarea } from "@/components/ui/textarea"
-import { banUser, endUserSessions, setUserRole, unbanUser } from "@/lib/actions"
+import { SignInLink } from "@/components/users/sign-in-link"
+import { banUser, createUserSignInLink, endUserSessions, setUserRole, unbanUser } from "@/lib/actions"
+import type { SignInDelivery } from "@/lib/auth/config"
 import { roleLabels, roleNames, type Role } from "@/lib/auth/permissions"
 import type { StaffAccount } from "@/lib/auth/staff"
 import { formatInstant } from "@/lib/time"
 
 /**
  * Every staff account, for admins. Your own row is read-only: you can't change your own role or
- * disable yourself (the server refuses too), so there's always an admin left.
+ * disable yourself (the server refuses too), so there's always an admin left. In links mode
+ * (no email), each row's menu also makes a one-time sign-in link to send that person.
  */
-export function StaffTable({ accounts, viewerId }: { accounts: StaffAccount[]; viewerId: string }) {
+export function StaffTable({
+  accounts,
+  viewerId,
+  delivery,
+  codeMinutes,
+}: {
+  accounts: StaffAccount[]
+  viewerId: string
+  delivery: SignInDelivery
+  codeMinutes: number
+}) {
   return (
     <div className="overflow-x-auto rounded-lg border">
       <Table>
@@ -83,7 +96,9 @@ export function StaffTable({ accounts, viewerId }: { accounts: StaffAccount[]; v
                       : `Joined ${formatInstant(a.joinedAt)}`}
                   </div>
                 </TableCell>
-                <TableCell>{!self && <AccountActions account={a} />}</TableCell>
+                <TableCell>
+                  {!self && <AccountActions account={a} delivery={delivery} codeMinutes={codeMinutes} />}
+                </TableCell>
               </TableRow>
             )
           })}
@@ -122,8 +137,16 @@ function RoleSelect({ account }: { account: StaffAccount }) {
   )
 }
 
-function AccountActions({ account }: { account: StaffAccount }) {
-  const [dialog, setDialog] = useState<"disable" | "enable" | "sign-out" | null>(null)
+function AccountActions({
+  account,
+  delivery,
+  codeMinutes,
+}: {
+  account: StaffAccount
+  delivery: SignInDelivery
+  codeMinutes: number
+}) {
+  const [dialog, setDialog] = useState<"disable" | "enable" | "sign-out" | "link" | null>(null)
   const close = (open: boolean) => !open && setDialog(null)
   return (
     <>
@@ -134,6 +157,11 @@ function AccountActions({ account }: { account: StaffAccount }) {
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
+          {delivery === "links" && !account.banned && (
+            <DropdownMenuItem onSelect={() => setDialog("link")}>
+              <LinkIcon /> Get sign-in link
+            </DropdownMenuItem>
+          )}
           {account.activeSessions > 0 && (
             <DropdownMenuItem onSelect={() => setDialog("sign-out")}>
               <LogOutIcon /> Sign out everywhere
@@ -176,6 +204,7 @@ function AccountActions({ account }: { account: StaffAccount }) {
         action={() => unbanUser(account.id)}
       />
       <DisableDialog account={account} open={dialog === "disable"} onOpenChange={close} />
+      <SignInLinkDialog account={account} minutes={codeMinutes} open={dialog === "link"} onOpenChange={close} />
     </>
   )
 }
@@ -245,6 +274,74 @@ function DisableDialog({
             </Button>
           </DialogFooter>
         </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/**
+ * Links mode: makes a sign-in link only when the admin confirms, since each one replaces the last
+ * (a link sent earlier stops working) and is written to the audit log.
+ */
+function SignInLinkDialog({
+  account,
+  minutes,
+  open,
+  onOpenChange,
+}: {
+  account: StaffAccount
+  minutes: number
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}) {
+  const [link, setLink] = useState<string | null>(null)
+  const [pending, start] = useTransition()
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(v) => {
+        if (v) setLink(null)
+        onOpenChange(v)
+      }}
+    >
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Sign-in link for {account.name}</DialogTitle>
+          <DialogDescription>
+            {link
+              ? "Copy it and send it to them."
+              : `A one-time link that signs ${account.email} in, to send them by chat or text. Any link you made for them before stops working.`}
+          </DialogDescription>
+        </DialogHeader>
+        {link && <SignInLink link={link} name={account.name} minutes={minutes} />}
+        <DialogFooter>
+          {link ? (
+            <DialogClose asChild>
+              <Button type="button">Done</Button>
+            </DialogClose>
+          ) : (
+            <>
+              <DialogClose asChild>
+                <Button type="button" variant="ghost" disabled={pending}>
+                  Cancel
+                </Button>
+              </DialogClose>
+              <Button
+                type="button"
+                disabled={pending}
+                onClick={() =>
+                  start(async () => {
+                    const res = await createUserSignInLink(account.id)
+                    if (res.ok) setLink(res.data.signInLink)
+                    else toast.error(res.error)
+                  })
+                }
+              >
+                <LinkIcon /> {pending ? "Making link…" : "Make link"}
+              </Button>
+            </>
+          )}
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   )

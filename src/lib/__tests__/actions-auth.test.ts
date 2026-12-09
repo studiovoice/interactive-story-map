@@ -5,7 +5,7 @@
  * The session lookup and the store are mocked; the permission logic (`getViewer`,
  * `requirePermission`, `can`) is the real one.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Role } from "@/lib/auth/permissions"
 
 const session = vi.hoisted(() => ({
@@ -23,6 +23,7 @@ const authApi = vi.hoisted(() => ({
   banUser: vi.fn(async () => ({})),
   unbanUser: vi.fn(async () => ({})),
   revokeUserSessions: vi.fn(async () => ({})),
+  createVerificationOTP: vi.fn(async () => "123456"),
 }))
 const sendEmail = vi.hoisted(() => vi.fn(async () => {}))
 const deleteStoredMedia = vi.hoisted(() => vi.fn(async () => {}))
@@ -149,6 +150,10 @@ const calls: Record<string, () => Promise<{ ok: boolean; error?: string }>> = {
   banUser: () => actions.banUser("usr_other"),
   unbanUser: () => actions.unbanUser("usr_other"),
   endUserSessions: () => actions.endUserSessions("usr_other"),
+  createUserSignInLink: () => {
+    vi.stubEnv("SIGN_IN_DELIVERY", "links") // only offered without email
+    return actions.createUserSignInLink("usr_other")
+  },
 }
 
 /** Who may call what (docs/plans/auth-and-roles.md). */
@@ -180,9 +185,11 @@ const allowed: Record<string, Role[]> = {
   banUser: ["admin"],
   unbanUser: ["admin"],
   endUserSessions: ["admin"],
+  createUserSignInLink: ["admin"],
 }
 
 beforeEach(() => vi.clearAllMocks())
+afterEach(() => vi.unstubAllEnvs())
 
 describe("server actions check permissions", () => {
   it("covers every exported action", () => {
@@ -454,6 +461,75 @@ describe("staff accounts", () => {
     })
     expect(await actions.inviteUser({ email: "a@b.org", role: "owner" as Role })).toMatchObject({ ok: false })
     expectNoWrites()
+  })
+
+  describe("without email (SIGN_IN_DELIVERY=links)", () => {
+    beforeEach(() => vi.stubEnv("SIGN_IN_DELIVERY", "links"))
+
+    it("invites with a sign-in link instead of an email, and logs the link", async () => {
+      vi.stubEnv("BETTER_AUTH_URL", "https://map.example.org")
+      signInAs("admin")
+      expect(await actions.inviteUser({ email: "New@Example.org", role: "curator" })).toMatchObject({
+        ok: true,
+        data: { id: "usr_new", signInLink: "https://map.example.org/sign-in#email=new%40example.org&code=123456" },
+      })
+      expect(authApi.createVerificationOTP).toHaveBeenCalledWith({
+        body: { email: "new@example.org", type: "sign-in" },
+      })
+      expect(sendEmail).not.toHaveBeenCalled()
+      expect(store.audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: "user.invite" }))
+      expect(store.audit.record).toHaveBeenCalledWith(
+        expect.objectContaining({ action: "user.sign_in_link", entityId: "usr_new" }),
+      )
+    })
+
+    it("makes a sign-in link for someone else, after a fresh sign-in, and logs it", async () => {
+      signInAs("admin")
+      const res = await actions.createUserSignInLink("usr_other")
+      expect(res).toMatchObject({
+        ok: true,
+        data: { signInLink: expect.stringMatching(/\/sign-in#email=someone%40example.org&code=123456$/) },
+      })
+      expect(store.audit.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: "user.sign_in_link",
+          entityId: "usr_other",
+          details: { email: "someone@example.org" },
+        }),
+      )
+
+      vi.clearAllMocks()
+      expect(await actions.createUserSignInLink("usr_admin")).toMatchObject({
+        ok: false,
+        error: expect.stringMatching(/yourself/),
+      })
+      authApi.getUser.mockResolvedValueOnce({
+        id: "usr_other",
+        email: "someone@example.org",
+        role: "curator",
+        banned: true,
+      } as never)
+      expect(await actions.createUserSignInLink("usr_other")).toMatchObject({
+        ok: false,
+        error: expect.stringMatching(/disabled/),
+      })
+      signInAs("admin", {}, dayAgo(25))
+      expect(await actions.createUserSignInLink("usr_other")).toMatchObject({
+        ok: false,
+        error: expect.stringMatching(/sign in again/),
+      })
+      expect(authApi.createVerificationOTP).not.toHaveBeenCalled()
+      expectNoWrites()
+    })
+  })
+
+  it("makes no sign-in links when codes are emailed", async () => {
+    signInAs("admin")
+    expect(await actions.createUserSignInLink("usr_other")).toMatchObject({
+      ok: false,
+      error: expect.stringMatching(/emailed/),
+    })
+    expect(authApi.createVerificationOTP).not.toHaveBeenCalled()
   })
 
   it("logs role changes and bans with what changed", async () => {

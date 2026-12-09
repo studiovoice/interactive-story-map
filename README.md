@@ -64,6 +64,11 @@ Only staff (admins and curators) have accounts; the public never signs in. Sign-
 - Codes have 6 digits, expire after 10 minutes, work once and allow 3 tries. Sessions last 7 days and renew while in
   use.
 - Production needs `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `RESEND_API_KEY` and `EMAIL_FROM` (see `.env.example`).
+- **No email yet?** Set `SIGN_IN_DELIVERY=links` (then `RESEND_API_KEY` isn't needed). Nothing is emailed: inviting
+  someone at `/admin/users` gives you a one-time sign-in link to send them by chat, and "Get sign-in link" on their
+  row makes a new one whenever they need to sign in again. Links work once, for an hour, and are logged. The first
+  admin gets one with `pnpm admin:sign-in-link you@example.org` (also handy if every admin is signed out). Switch back
+  to email by unsetting it. Takedown notices to admins aren't emailed meanwhile: check the Reports queue.
 
 Code: [`src/lib/auth/`](src/lib/auth) (`config.ts` the setup, `permissions.ts` roles, `server.ts` `auth` and
 `getViewer()`, `client.ts` for the browser), routes at `/api/auth/*`. Its tables are in their own Postgres schema,

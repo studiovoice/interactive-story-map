@@ -1,7 +1,9 @@
 /**
- * Sending email (sign-in codes). Resend when RESEND_API_KEY is set; otherwise, outside
- * production, the message is printed to the server console so local sign-in works without an
- * email account. Not `server-only` so scripts can use it, but never import it from the browser.
+ * Sending email (sign-in codes, invites, takedown notices). Resend when RESEND_API_KEY is set;
+ * otherwise, outside production, the message is printed to the server console so local sign-in
+ * works without an email account. In production without email (SIGN_IN_DELIVERY=links), messages
+ * are dropped with a one-line note. Not `server-only` so scripts can use it, but never import it
+ * from the browser.
  */
 import { Resend } from "resend"
 
@@ -12,7 +14,11 @@ let resend: Resend | null = null
 export async function sendEmail(email: Email): Promise<void> {
   const key = process.env.RESEND_API_KEY
   if (!key) {
-    if (process.env.NODE_ENV === "production") throw new Error("RESEND_API_KEY is not set; can't send email.")
+    if (process.env.NODE_ENV === "production") {
+      if (process.env.SIGN_IN_DELIVERY !== "links") throw new Error("RESEND_API_KEY is not set; can't send email.")
+      // Not the message itself: it can hold a sign-in code or reported content.
+      return console.info("An email wasn't sent: email isn't set up (SIGN_IN_DELIVERY=links).")
+    }
     console.info(
       `\n── Email (not sent: RESEND_API_KEY is not set) ──\nTo: ${email.to}\nSubject: ${email.subject}\n\n${email.text}\n`,
     )

@@ -7,7 +7,8 @@
  *   pnpm admin:create someone@example.org --role curator
  *
  * Then sign in at /sign-in with that email: a code is emailed (or printed by `pnpm dev` when
- * RESEND_API_KEY isn't set). Uses DATABASE_URL; run `pnpm db:migrate` first.
+ * RESEND_API_KEY isn't set). Without email (SIGN_IN_DELIVERY=links), get a link with
+ * `pnpm admin:sign-in-link <email>`. Uses DATABASE_URL; run `pnpm db:migrate` first.
  */
 import "./load-env"
 import { parseArgs } from "node:util"

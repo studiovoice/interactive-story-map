@@ -13,7 +13,7 @@ import { revalidatePath } from "next/cache"
 import { headers } from "next/headers"
 import { after } from "next/server"
 import { z } from "zod"
-import { APP_NAME } from "@/lib/auth/config"
+import { APP_NAME, createSignInLink, signInDelivery } from "@/lib/auth/config"
 import { inviteEmail, sendEmail } from "@/lib/auth/email"
 import { can, roleLabels, roleNames, type Permissions, type Role } from "@/lib/auth/permissions"
 import { auth, AuthError, getViewer, requireFreshPermission, requirePermission, type Viewer } from "@/lib/auth/server"
@@ -37,6 +37,7 @@ import {
   pointMetadataSchema,
   reportTargetTypes,
   storyInputSchema,
+  type AuditAction,
   type ChapterDraft,
   type Collection,
   type CollectionInput,
@@ -402,8 +403,11 @@ const inviteSchema = z.object({
 })
 export type InviteInput = z.input<typeof inviteSchema>
 
-/** Creates a staff account and emails them where to sign in. */
-export async function inviteUser(input: InviteInput): Promise<ActionResult<{ id: string }>> {
+/**
+ * Creates a staff account and emails them where to sign in. In links mode (SIGN_IN_DELIVERY=links)
+ * nothing is emailed: it returns a sign-in link for the admin to send them.
+ */
+export async function inviteUser(input: InviteInput): Promise<ActionResult<{ id: string; signInLink?: string }>> {
   return run(async () => {
     const viewer = await requireFreshPermission({ user: ["create", "set-role"] })
     const { email, name, role } = inviteSchema.parse(input)
@@ -414,7 +418,12 @@ export async function inviteUser(input: InviteInput): Promise<ActionResult<{ id:
     })
     await recordUserChange(viewer, "user.invite", user.id, { email, role })
 
-    const base = process.env.BETTER_AUTH_URL ?? requestHeaders.get("origin") ?? ""
+    const base = appBaseUrl(requestHeaders)
+    if (signInDelivery() === "links") {
+      const signInLink = await createSignInLink(auth, email, base)
+      await recordUserChange(viewer, "user.sign_in_link", user.id, { email })
+      return { id: user.id, signInLink }
+    }
     const signInUrl = `${base}/sign-in?email=${encodeURIComponent(email)}`
     const article = role === "admin" ? "an" : "a"
     const message = inviteEmail(email, `${article} ${roleLabels[role].toLowerCase()}`, APP_NAME, signInUrl)
@@ -422,6 +431,31 @@ export async function inviteUser(input: InviteInput): Promise<ActionResult<{ id:
     after(sendEmail(message).catch((err) => console.error("Sending the invite failed:", err)))
     return { id: user.id }
   })
+}
+
+/**
+ * Links mode only: a fresh one-time sign-in link for someone, to send them by chat. It signs in
+ * whoever opens it, so it's as sensitive as inviting: fresh sign-in, logged, never for yourself
+ * (use `pnpm admin:sign-in-link`) or a disabled account.
+ */
+export async function createUserSignInLink(id: string): Promise<ActionResult<{ signInLink: string }>> {
+  return run(
+    async () => {
+      const viewer = await requireFreshPermission({ user: ["create"] })
+      if (signInDelivery() !== "links")
+        throw new WorkflowError("Sign-in codes are emailed; they can sign in at /sign-in.")
+      const target = await requireOtherUser(viewer, id, "make a sign-in link for yourself here")
+      if (target.banned) throw new WorkflowError("This account is disabled. Re-enable it first.")
+      const signInLink = await createSignInLink(auth, target.email, appBaseUrl(await headers()))
+      await recordUserChange(viewer, "user.sign_in_link", id, { email: target.email })
+      return { signInLink }
+    },
+    { revalidate: false },
+  )
+}
+
+function appBaseUrl(requestHeaders: Headers) {
+  return process.env.BETTER_AUTH_URL ?? requestHeaders.get("origin") ?? ""
 }
 
 /** Takes effect on their next request: roles are read from the database each time (no cookie cache). */
@@ -481,7 +515,7 @@ async function requireOtherUser(viewer: Viewer, id: string, what: string) {
 
 function recordUserChange(
   viewer: Viewer,
-  action: "user.invite" | "user.set_role" | "user.ban" | "user.unban" | "user.end_sessions",
+  action: Extract<AuditAction, `user.${string}`>,
   userId: string,
   details: Record<string, unknown>,
   note?: string,

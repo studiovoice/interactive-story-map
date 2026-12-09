@@ -554,6 +554,7 @@ export const auditActions = [
   "user.ban",
   "user.unban",
   "user.end_sessions",
+  "user.sign_in_link", // an admin made a sign-in link for them (links mode: no email)
 ] as const
 export type AuditAction = (typeof auditActions)[number]
 
