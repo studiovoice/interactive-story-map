@@ -57,6 +57,8 @@ export const mediaAssetSchema = z.object({
   mimeType: z.string().optional(),
   /** For video/audio. */
   durationSec: z.number().nonnegative().optional(),
+  /** What kind of place the file shows (a `SpaceType` id), set when labelling. Per file: one point can show several. */
+  spaceTypeId: idSchema.optional(),
 })
 export type MediaAsset = z.infer<typeof mediaAssetSchema>
 
@@ -89,6 +91,8 @@ export const pointInputSchema = z.object({
   capturedAt: localDateTimeSchema.nullable().default(null),
   timePrecision: timePrecisionSchema.default("exact"),
   tags: z.array(z.string().trim().min(1).max(40)).max(30).default([]),
+  /** The issues it's about (`Issue` ids), set when labelling. Free `tags` stay alongside. */
+  issueIds: z.array(idSchema).max(10).default([]),
   contributor: z.string().trim().max(120).default(""),
   /** In display order: the first image or video is the cover (see lib/points/media.ts). */
   media: z.array(mediaAssetSchema).max(20).default([]),
@@ -407,4 +411,43 @@ export type AuditEntry = Required<AuditEntryInput> & {
   /** The actor's name, if they still have an account. */
   actorName: string | null
   at: string
+}
+
+/* ───────────────────────── Vocabularies ───────────────────────── */
+
+/**
+ * The fixed lists points are labelled with, loaded from `data/vocab/*.csv` by `pnpm db:vocab`. Ids
+ * are slugs of the label ("civil-rights", "bridges") and never change once used; points refer to them.
+ */
+
+/** What a point is about, mapped to a Library of Congress subject heading (except "Other"). */
+export type Issue = {
+  id: string
+  label: string
+  lcshHeading: string | null
+  lcshUri: string | null
+  /** When to use it. */
+  description: string
+  position: number
+}
+
+/** What kind of place a file shows, mostly from the Getty Art & Architecture Thesaurus. */
+export type SpaceType = {
+  id: string
+  /** The thesaurus term, e.g. "bridges (built works)". */
+  term: string
+  /** For display, e.g. "Bridges". */
+  label: string
+  /** e.g. "Streets and transportation". */
+  group: string
+  /** e.g. "public", "private, open to public". */
+  access: string
+  definition: string
+  /** When to use it, in VOICE's words; may be empty. */
+  useNote: string
+  /** "Getty AAT", or "VOICE" for our own terms. */
+  source: string
+  sourceId: string | null
+  uri: string | null
+  position: number
 }

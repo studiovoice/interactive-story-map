@@ -154,6 +154,7 @@ export function PointForm({
     capturedAt: timeKnown && capturedAt ? capturedAt : null,
     timePrecision: approximate ? "approximate" : "exact",
     tags: [],
+    issueIds: point?.issueIds ?? [],
     contributor,
     media: media.filter((m) => m.url || m.storageKey),
     source: point?.source ?? "staff",
@@ -193,6 +194,8 @@ export function PointForm({
             .filter(Boolean),
         ),
       ],
+      // Labelled in the pool, not here; keep what's set.
+      issueIds: point?.issueIds ?? [],
       contributor,
       media: media
         .filter((m) => (m.source === "storage" ? m.storageKey : m.url?.trim() || m.fileName?.trim()))

@@ -3,7 +3,7 @@
  * `describeStoreContract` with a way to get a fresh, empty store.
  */
 import { beforeAll, beforeEach, afterAll, describe, expect, it } from "vitest"
-import type { ChapterDraft, PointInput } from "@/lib/domain/schema"
+import type { ChapterDraft, Issue, PointInput, SpaceType } from "@/lib/domain/schema"
 import { NotFoundError, WorkflowError, type DataStore } from "@/lib/data/repository"
 import { distance } from "@/lib/geo"
 import { MIN_OBSCURED_RADIUS } from "@/lib/location"
@@ -911,6 +911,61 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         expect(await store.stories.getDetail(story.id, STAFF)).toBeNull()
         expect((await store.points.detail(points[0].id, STAFF))!.usage).toEqual([])
         expect(await store.points.get(points[0].id)).not.toBeNull()
+      })
+    })
+
+    /* ───────────── vocabularies ───────────── */
+
+    describe("vocab", () => {
+      const issue = (id: string, position: number): Issue => ({
+        id,
+        label: id,
+        lcshHeading: null,
+        lcshUri: null,
+        description: "",
+        position,
+      })
+      const spaceType = (id: string, position: number): SpaceType => ({
+        id,
+        term: id,
+        label: id,
+        group: "Streets",
+        access: "public",
+        definition: "",
+        useNote: "",
+        source: "Getty AAT",
+        sourceId: null,
+        uri: null,
+        position,
+      })
+
+      it("loads, updates and keeps rows, in list order", async () => {
+        await store.vocab.upsert({ issues: [issue("racism", 1), issue("civil-rights", 0)], spaceTypes: [spaceType("bridges", 0)] })
+        await store.vocab.upsert({ issues: [{ ...issue("racism", 1), label: "Racism" }], spaceTypes: [] })
+        const issues = await store.vocab.issues()
+        expect(issues.filter((i) => ["civil-rights", "racism"].includes(i.id))).toEqual([
+          issue("civil-rights", 0),
+          { ...issue("racism", 1), label: "Racism" },
+        ])
+        expect((await store.vocab.spaceTypes()).find((t) => t.id === "bridges")).toEqual(spaceType("bridges", 0))
+      })
+
+      it("labels points with issues and files with space types, refusing unknown ones", async () => {
+        await store.vocab.upsert({ issues: [issue("racism", 0)], spaceTypes: [spaceType("bridges", 0)] })
+        const file = { id: "med_aaaaaaaaaaaa", kind: "image" as const, url: "https://example.org/a.jpg" }
+        const p = await store.points.create(pointInput({ issueIds: ["racism"], media: [{ ...file, spaceTypeId: "bridges" }] }))
+        expect(p.issueIds).toEqual(["racism"])
+        expect(p.media[0].spaceTypeId).toBe("bridges")
+        expect(await store.points.get(p.id)).toEqual(p)
+
+        // An edit that doesn't mention labels keeps them.
+        expect((await store.points.update(p.id, { title: "Renamed" })).issueIds).toEqual(["racism"])
+
+        await expect(store.points.create(pointInput({ issueIds: ["nope"] }))).rejects.toThrow(/Issue nope/)
+        await expect(store.points.update(p.id, { media: [{ ...file, spaceTypeId: "nope" }] })).rejects.toThrow(
+          /Space type nope/,
+        )
+        expect(await store.points.get(p.id)).toMatchObject({ title: "Renamed", issueIds: ["racism"] })
       })
     })
 

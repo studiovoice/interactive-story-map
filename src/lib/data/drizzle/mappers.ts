@@ -58,6 +58,7 @@ export function toPoint(r: PointRow): StoredPoint {
     capturedAt: toLocalDateTime(r.capturedAt),
     timePrecision: r.timePrecision,
     tags: r.tags,
+    issueIds: r.issueIds,
     contributor: r.contributor,
     media: r.media,
     status: r.status,

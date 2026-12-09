@@ -33,6 +33,7 @@ pnpm install
 cp .env.example .env.local   # Postgres + uploads, matching docker-compose.yml
 pnpm services:up             # start Postgres + RustFS, create the bucket
 pnpm db:migrate              # create the tables
+pnpm db:vocab                # load the label lists (issues, space types) from data/vocab/*.csv; rerun after editing them
 pnpm db:seed                 # load data/seed.json (or: pnpm db:seed data/db.json to import old json-driver data)
 pnpm admin:create you@example.org   # your staff account (see "Staff sign-in")
 pnpm dev                     # http://localhost:3000

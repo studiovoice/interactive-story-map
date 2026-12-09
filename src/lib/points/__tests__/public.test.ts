@@ -17,6 +17,7 @@ const point: Point = {
   capturedAt: "2026-03-14T10:05",
   timePrecision: "exact",
   tags: ["march"],
+  issueIds: [],
   contributor: "J. Ortiz",
   media: [],
   status: "accepted",

@@ -3,7 +3,7 @@
  * how it behaves. Takes the db so tests can pass PGlite or a test database;
  * the app gets its db from `./client.ts`.
  */
-import { and, asc, count, countDistinct, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm"
+import { and, asc, count, countDistinct, desc, eq, getTableColumns, inArray, isNull, sql, type SQL } from "drizzle-orm"
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core"
 import {
   chapterDraftSchema,
@@ -48,7 +48,17 @@ import {
   toStory,
 } from "./mappers"
 import { users } from "./auth-schema"
-import { auditLog, chapterPoints, chapters, collections, points, schema, stories } from "./schema"
+import {
+  auditLog,
+  chapterPoints,
+  chapters,
+  collections,
+  issues,
+  points,
+  schema,
+  spaceTypes,
+  stories,
+} from "./schema"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- works with any pg driver (postgres.js, PGlite)
 export type Db = PgDatabase<PgQueryResultHKT, typeof schema, any>
@@ -283,6 +293,7 @@ export function createDrizzleStore(db: Db): DataStore {
           createdAt: ts,
           updatedAt: ts,
         }
+        await checkLabels(db, point)
         const [row] = await db.insert(points).values(fromPoint(point)).returning()
         return toPoint(row)
       },
@@ -293,6 +304,7 @@ export function createDrizzleStore(db: Db): DataStore {
           const prev = toPoint(prevRow)
           const merged = pointInputSchema.parse({ ...prev, ...input })
           const next: StoredPoint = { ...prev, ...merged, ...normalizePointLocation(merged, prev), updatedAt: now().toISOString() }
+          await checkLabels(tx, next)
           const row = fromPoint(next)
           const [updated] = await tx
             .update(points)
@@ -687,6 +699,27 @@ export function createDrizzleStore(db: Db): DataStore {
         return rows.map((r) => toAuditEntry(r.entry, r.actorName))
       },
     },
+    vocab: {
+      async issues() {
+        return db.select().from(issues).orderBy(asc(issues.position), asc(issues.id))
+      },
+      async spaceTypes() {
+        return db.select().from(spaceTypes).orderBy(asc(spaceTypes.position), asc(spaceTypes.id))
+      },
+      async upsert(vocab) {
+        await db.transaction(async (tx) => {
+          for (const rows of chunks(vocab.issues)) {
+            await tx.insert(issues).values(rows).onConflictDoUpdate({ target: issues.id, set: excludedColumns(issues) })
+          }
+          for (const rows of chunks(vocab.spaceTypes)) {
+            await tx
+              .insert(spaceTypes)
+              .values(rows)
+              .onConflictDoUpdate({ target: spaceTypes.id, set: excludedColumns(spaceTypes) })
+          }
+        })
+      },
+    },
   }
 }
 
@@ -721,6 +754,38 @@ const toStorySummary = (r: {
   startsAt: toLocalDateTime(r.startsAt),
   endsAt: toLocalDateTime(r.endsAt),
 })
+
+/** Rows in batches, to stay under Postgres's limit on parameters per statement. */
+const chunks = <T>(rows: T[], size = 500) =>
+  Array.from({ length: Math.ceil(rows.length / size) }, (_, i) => rows.slice(i * size, (i + 1) * size))
+
+/** Every column but the id, set from the row that conflicted (`insert … on conflict do update`). */
+function excludedColumns(table: typeof issues | typeof spaceTypes) {
+  const columns = getTableColumns(table)
+  return Object.fromEntries(
+    Object.entries(columns)
+      .filter(([key]) => key !== "id")
+      .map(([key, col]) => [key, sql.raw(`excluded."${col.name}"`)]),
+  )
+}
+
+/** Refuse issues and file space types that don't exist (they're plain ids, not foreign keys). */
+async function checkLabels(db: Db, point: Pick<StoredPoint, "issueIds" | "media">) {
+  const issueIds = [...new Set(point.issueIds)]
+  const spaceTypeIds = [...new Set(point.media.flatMap((m) => (m.spaceTypeId ? [m.spaceTypeId] : [])))]
+  if (issueIds.length) {
+    const found = new Set((await db.select({ id: issues.id }).from(issues).where(inArray(issues.id, issueIds))).map((r) => r.id))
+    const missing = issueIds.find((id) => !found.has(id))
+    if (missing) throw new NotFoundError("Issue", missing)
+  }
+  if (spaceTypeIds.length) {
+    const found = new Set(
+      (await db.select({ id: spaceTypes.id }).from(spaceTypes).where(inArray(spaceTypes.id, spaceTypeIds))).map((r) => r.id),
+    )
+    const missing = spaceTypeIds.find((id) => !found.has(id))
+    if (missing) throw new NotFoundError("Space type", missing)
+  }
+}
 
 async function insertAudit(db: Db, entry: AuditEntryInput): Promise<AuditEntry> {
   const [row] = await db
@@ -764,8 +829,6 @@ export async function insertSnapshot(
     chapterPoints: (typeof chapterPoints.$inferInsert)[]
   },
 ) {
-  const chunks = <T>(rows: T[], size = 500) =>
-    Array.from({ length: Math.ceil(rows.length / size) }, (_, i) => rows.slice(i * size, (i + 1) * size))
   for (const rows of chunks(data.collections)) await db.insert(collections).values(rows.map(fromCollection))
   for (const rows of chunks(data.stories)) await db.insert(stories).values(rows.map(fromStory))
   for (const rows of chunks(data.points)) await db.insert(points).values(rows.map(fromPoint))

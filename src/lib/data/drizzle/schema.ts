@@ -57,6 +57,11 @@ export const points = pgTable(
     capturedAt: timestamp("captured_at", { withTimezone: false, mode: "string", precision: 0 }),
     timePrecision: text("time_precision").$type<(typeof timePrecisions)[number]>().notNull(),
     tags: text("tags").array().notNull().default(sql`'{}'::text[]`),
+    /**
+     * `issues.id`s. An array like `tags` rather than a join table, so every point read stays one row;
+     * the store checks the ids exist on write, and issue ids never change once used.
+     */
+    issueIds: text("issue_ids").array().notNull().default(sql`'{}'::text[]`),
     contributor: text("contributor").notNull().default(""),
     /** `staff` or `public`, set once at creation (see `pointSources`). */
     source: text("source").$type<(typeof pointSources)[number]>().notNull(),
@@ -91,8 +96,35 @@ export const points = pgTable(
     // Finding the point a file belongs to (`media @> '[{"id": …}]'`), for the media route; also
     // serves the type filter (`media @> '[{"kind": …}]'`).
     index("points_media_idx").using("gin", sql`${t.media} jsonb_path_ops`),
+    // The pool's issue filter (`issue_ids @> array[…]`).
+    index("points_issue_ids_idx").using("gin", t.issueIds),
   ],
 )
+
+/** Issues points are labelled with (`Issue`), loaded from data/vocab/issues.csv by `pnpm db:vocab`. */
+export const issues = pgTable("issues", {
+  id: text("id").primaryKey(),
+  label: text("label").notNull(),
+  lcshHeading: text("lcsh_heading"),
+  lcshUri: text("lcsh_uri"),
+  description: text("description").notNull().default(""),
+  position: integer("position").notNull(),
+})
+
+/** Kinds of place a file shows (`SpaceType`), from data/vocab/space-types.csv. Files refer to them by id. */
+export const spaceTypes = pgTable("space_types", {
+  id: text("id").primaryKey(),
+  term: text("term").notNull(),
+  label: text("label").notNull(),
+  group: text("group").notNull(),
+  access: text("access").notNull().default(""),
+  definition: text("definition").notNull().default(""),
+  useNote: text("use_note").notNull().default(""),
+  source: text("source").notNull(),
+  sourceId: text("source_id"),
+  uri: text("uri"),
+  position: integer("position").notNull(),
+})
 
 export const collections = pgTable(
   "collections",
@@ -200,4 +232,4 @@ export const auditLog = pgTable(
   ],
 )
 
-export const schema = { points, collections, stories, chapters, chapterPoints, auditLog }
+export const schema = { points, collections, stories, chapters, chapterPoints, auditLog, issues, spaceTypes }

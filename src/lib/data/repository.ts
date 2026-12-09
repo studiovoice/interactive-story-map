@@ -8,6 +8,8 @@ import type {
   AuditEntry,
   AuditEntryInput,
   ChapterDraft,
+  Issue,
+  SpaceType,
   Collection,
   LngLat,
   MapPoint,
@@ -47,7 +49,8 @@ export interface PointRepository {
   /**
    * `origin` says who made it (default: staff, creator unknown). Set by the server from the
    * session, never from user input. Public points start `submitted`, staff points `accepted`.
-   * `update` never changes origin, status or holds.
+   * `update` never changes origin, status or holds. Both throw `NotFoundError` for an issue or a
+   * file's space type that doesn't exist.
    */
   create(input: PointInput, origin?: PointOrigin): Promise<Point>
   update(id: string, input: Partial<PointInput>): Promise<Point>
@@ -184,11 +187,20 @@ export interface AuditRepository {
   forEntity(entityType: AuditEntityType, entityId: string): Promise<AuditEntry[]>
 }
 
+/** The fixed label lists (issues, space types), in their CSV order. */
+export interface VocabRepository {
+  issues(): Promise<Issue[]>
+  spaceTypes(): Promise<SpaceType[]>
+  /** Insert or update rows by id. Rows not listed are kept: points may still use them. */
+  upsert(vocab: { issues: Issue[]; spaceTypes: SpaceType[] }): Promise<void>
+}
+
 export interface DataStore {
   points: PointRepository
   collections: CollectionRepository
   stories: StoryRepository
   audit: AuditRepository
+  vocab: VocabRepository
 }
 
 export class NotFoundError extends Error {

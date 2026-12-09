@@ -71,6 +71,13 @@
       "when": 1796787225929,
       "tag": "0009_story_publish",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796787994489,
+      "tag": "0010_vocab",
+      "breakpoints": true
     }
   ]
 }

@@ -15,6 +15,7 @@ const point = (id: string, capturedAt: string | null): Point => ({
   capturedAt,
   timePrecision: "exact",
   tags: [],
+  issueIds: [],
   contributor: "",
   media: [],
   createdAt: "",
