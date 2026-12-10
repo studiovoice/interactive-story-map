@@ -51,5 +51,5 @@ export function placesGroup(
   }
 }
 
-/** Required credit for the OpenStreetMap-based geocoder. */
-export const GEOCODER_CREDIT = "Place search by Photon · © OpenStreetMap contributors"
+/** Credit shown before the server says which geocoder it uses (usePlaceSearch().credit has the real one). */
+export const GEOCODER_CREDIT = "Place search · © OpenStreetMap contributors"

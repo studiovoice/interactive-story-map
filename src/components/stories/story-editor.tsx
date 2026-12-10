@@ -14,7 +14,7 @@ import { MapView } from "@/components/map/map-view"
 import { PointsLayer } from "@/components/map/points-layer"
 import { useThemeColors } from "@/components/map/use-theme-colors"
 import { PointMedia } from "@/components/points/point-media"
-import { flyToPlace, GEOCODER_CREDIT, placesGroup } from "@/components/search/place-items"
+import { flyToPlace, placesGroup } from "@/components/search/place-items"
 import { SearchCombobox } from "@/components/search/search-combobox"
 import { usePlaceSearch } from "@/components/search/use-place-search"
 import {
@@ -525,7 +525,7 @@ export function StoryEditor({
               if (map) flyToPlace(map, place)
             }),
           ]}
-          footer={GEOCODER_CREDIT}
+          footer={placeSearch.credit}
         />
 
         {/* Mode banner */}

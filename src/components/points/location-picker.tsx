@@ -9,7 +9,7 @@ import { MapMarker } from "@/components/map/map-marker"
 import { MapView, type InitialView } from "@/components/map/map-view"
 import { startView } from "@/components/map/start-view"
 import { PointsLayer, type PointLike } from "@/components/map/points-layer"
-import { flyToPlace, GEOCODER_CREDIT, placesGroup } from "@/components/search/place-items"
+import { flyToPlace, placesGroup } from "@/components/search/place-items"
 import { SearchCombobox } from "@/components/search/search-combobox"
 import { usePlaceSearch } from "@/components/search/use-place-search"
 import { Button } from "@/components/ui/button"
@@ -106,7 +106,7 @@ export function LocationPicker({
         ariaLabel="Search for a place"
         placeholder="Search for a place to jump there"
         groups={[placesGroup(placeSearch, pickPlace)]}
-        footer={GEOCODER_CREDIT}
+        footer={placeSearch.credit}
       />
       <MapView
         initialView={initial}

@@ -2,11 +2,12 @@
 
 import { useEffect, useRef, useState } from "react"
 import type { PlaceResult } from "@/lib/geocoding/types"
+import { GEOCODER_CREDIT } from "./place-items"
 
 const MIN_CHARS = 3
 const DEBOUNCE_MS = 250
 
-type State = { query: string; results: PlaceResult[]; loading: boolean; error: string | null }
+type State = { query: string; results: PlaceResult[]; loading: boolean; error: string | null; credit: string | null }
 
 /**
  * Debounced place search against /api/geocode. `getNear` (usually the map center) is read
@@ -15,7 +16,7 @@ type State = { query: string; results: PlaceResult[]; loading: boolean; error: s
 export function usePlaceSearch(query: string, getNear?: () => { lng: number; lat: number } | null) {
   const q = query.trim()
   const active = q.length >= MIN_CHARS
-  const [state, setState] = useState<State>({ query: "", results: [], loading: false, error: null })
+  const [state, setState] = useState<State>({ query: "", results: [], loading: false, error: null, credit: null })
   const nearRef = useRef(getNear)
   useEffect(() => {
     nearRef.current = getNear
@@ -34,11 +35,23 @@ export function usePlaceSearch(query: string, getNear?: () => { lng: number; lat
       }
       try {
         const res = await fetch(`/api/geocode?${params}`, { signal: ctrl.signal })
-        const body = (await res.json()) as { results: PlaceResult[]; error?: string }
-        setState({ query: q, results: body.results ?? [], loading: false, error: body.error ?? null })
+        const body = (await res.json()) as { results: PlaceResult[]; error?: string; credit?: string }
+        setState((s) => ({
+          query: q,
+          results: body.results ?? [],
+          loading: false,
+          error: body.error ?? null,
+          credit: body.credit ?? s.credit,
+        }))
       } catch (err) {
         if ((err as Error).name === "AbortError") return
-        setState({ query: q, results: [], loading: false, error: "Place search is unavailable right now." })
+        setState((s) => ({
+          ...s,
+          query: q,
+          results: [],
+          loading: false,
+          error: "Place search is unavailable right now.",
+        }))
       }
     }, DEBOUNCE_MS)
     return () => {
@@ -47,8 +60,16 @@ export function usePlaceSearch(query: string, getNear?: () => { lng: number; lat
     }
   }, [q, active])
 
-  if (!active) return { results: [], loading: false, error: null, active: false }
+  // The geocoder's required credit, as the server last reported it.
+  const credit = state.credit ?? GEOCODER_CREDIT
+  if (!active) return { results: [], loading: false, error: null, active: false, credit }
   // Until the debounced request for this exact query lands, we're loading.
   const fresh = state.query === q
-  return { results: state.results, loading: state.loading || !fresh, error: fresh ? state.error : null, active: true }
+  return {
+    results: state.results,
+    loading: state.loading || !fresh,
+    error: fresh ? state.error : null,
+    active: true,
+    credit,
+  }
 }

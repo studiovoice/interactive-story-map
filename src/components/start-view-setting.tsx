@@ -11,7 +11,7 @@ import {
   savedPlaceFromMap,
   savedPlaceFromResult,
 } from "@/components/map/start-view"
-import { flyToPlace, GEOCODER_CREDIT, placesGroup } from "@/components/search/place-items"
+import { flyToPlace, placesGroup } from "@/components/search/place-items"
 import { SearchCombobox } from "@/components/search/search-combobox"
 import { usePlaceSearch } from "@/components/search/use-place-search"
 import { Button } from "@/components/ui/button"
@@ -133,7 +133,7 @@ function PlacePicker({ place, defaultName }: { place: SavedPlace | null; default
             if (map) flyToPlace(map, result)
           }),
         ]}
-        footer={GEOCODER_CREDIT}
+        footer={search.credit}
       />
       <div className="flex flex-wrap gap-1.5">
         <Button

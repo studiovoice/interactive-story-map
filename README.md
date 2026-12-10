@@ -213,9 +213,13 @@ it to jump to a spot (dropping the pin and filling the place name if they're emp
 
 The browser calls `GET /api/geocode?q=…&lat=…&lng=…`, which calls [`src/lib/geocoding`](src/lib/geocoding). Results
 are biased toward the current map center and cached for a day with `"use cache"`. The default provider is the public
-[Photon](https://photon.komoot.io) instance (OpenStreetMap data, fair use, made for search-as-you-type). For real
-traffic, self-host Photon and set `PHOTON_URL`, or add another provider (Pelias, MapTiler, Mapbox) as a new
-`GEOCODER` case. The public Nominatim server isn't used because its policy forbids autocomplete.
+[Photon](https://photon.komoot.io) instance (OpenStreetMap data, fair use, made for search-as-you-type, no key), but it
+is often too slow to use (searches taking 30+ seconds and timing out). `GEOCODER=geoapify` with `GEOAPIFY_API_KEY`
+uses [Geoapify](https://www.geoapify.com) instead (also OpenStreetMap data; free plan 3,000 requests a day, commercial
+use allowed with attribution). The same provider fills in a point's neighbourhood and city. Each provider's required
+credit comes back with the results and shows under them. For heavy traffic, self-host Photon and set `PHOTON_URL`, or
+add another provider (Pelias, MapTiler, Mapbox) as a new `GEOCODER` case. The public Nominatim server isn't used
+because its policy forbids autocomplete.
 
 ## Notes
 

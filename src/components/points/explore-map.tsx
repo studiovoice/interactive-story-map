@@ -10,7 +10,7 @@ import { MapControl } from "@/components/map/map-control"
 import { MapView } from "@/components/map/map-view"
 import { PointsLayer } from "@/components/map/points-layer"
 import { flyToView, homeView, saveLastView, startView } from "@/components/map/start-view"
-import { flyToPlace, GEOCODER_CREDIT, placesGroup } from "@/components/search/place-items"
+import { flyToPlace, placesGroup } from "@/components/search/place-items"
 import { PlaceMarker } from "@/components/search/place-marker"
 import { SearchCombobox } from "@/components/search/search-combobox"
 import { usePlaceSearch } from "@/components/search/use-place-search"
@@ -242,7 +242,7 @@ export function ExploreMap({ points, initialPointId }: { points: MapPoint[]; ini
               if (map) flyToPlace(map, place)
             }),
           ]}
-          footer={placeSearch.active ? GEOCODER_CREDIT : "Typing filters the points on the map."}
+          footer={placeSearch.active ? placeSearch.credit : "Typing filters the points on the map."}
         />
         <span className="rounded-full border bg-popover/95 px-2.5 py-1 text-xs text-muted-foreground shadow-sm backdrop-blur">
           {pointSearch.ids ? `${pointSearch.total} of ${points.length} points` : `${points.length} points`}
