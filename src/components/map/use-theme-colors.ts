@@ -19,11 +19,11 @@ function resolve(name: string): string {
 }
 
 const FALLBACK = {
-  primary: "rgb(24,24,27)",
-  primaryForeground: "rgb(250,250,250)",
-  foreground: "rgb(9,9,11)",
-  background: "rgb(255,255,255)",
-  muted: "rgb(113,113,122)",
+  primary: "rgb(40,44,48)",
+  primaryForeground: "rgb(245,247,249)",
+  foreground: "rgb(33,36,40)",
+  background: "rgb(238,240,243)",
+  muted: "rgb(101,105,111)",
 }
 
 export function useThemeColors() {
