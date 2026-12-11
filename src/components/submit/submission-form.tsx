@@ -15,7 +15,6 @@ import {
 } from "lucide-react"
 import Link from "next/link"
 import { useRef, useState } from "react"
-import { IssuePicker } from "@/components/points/label-fields"
 import { LocationPicker } from "@/components/points/location-picker"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -34,20 +33,21 @@ import { Textarea } from "@/components/ui/textarea"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
   webUrlSchema,
-  type Issue,
   type LngLat,
   type LocationPrecision,
   type MediaKind,
   type SourcingType,
   type TextType,
 } from "@/lib/domain/schema"
+import { placeNameForPin } from "@/lib/geocoding/place-name"
+import type { PlaceResult } from "@/lib/geocoding/types"
 import { DEFAULT_APPROX_RADIUS, DEFAULT_OBSCURED_RADIUS } from "@/lib/location"
 import { uploadsEnabled } from "@/lib/storage/client"
 import { PUBLIC_ACCEPT_ATTRIBUTE, PUBLIC_MIME_TYPES } from "@/lib/storage/rules"
 import { startSubmission, submitPoint } from "@/lib/submissions/actions"
 import type { PublicSubmission } from "@/lib/submissions/schema"
 import { TERMS_SUMMARY } from "@/lib/submissions/terms"
-import { LANGUAGE_OPTIONS, SOURCING_OPTIONS, TEXT_TYPE_OPTIONS } from "@/lib/points/text-options"
+import { SOURCING_OPTIONS, TEXT_TYPE_OPTIONS } from "@/lib/points/text-options"
 import { Turnstile } from "./turnstile"
 
 const MAX_FILES = 20
@@ -83,19 +83,18 @@ type Stage = "idle" | "checking" | "uploading" | "saving" | "done"
  * visitor sends the form; then the server checks the captcha and rate limit, the files upload
  * straight to storage, and the submission is saved for screening.
  */
-export function SubmissionForm({ issues, siteKey }: { issues: Issue[]; siteKey: string }) {
+export function SubmissionForm({ siteKey }: { siteKey: string }) {
   const [title, setTitle] = useState("")
   const [description, setDescription] = useState("")
   const [textType, setTextType] = useState<TextType>("description")
-  const [language, setLanguage] = useState<string>("en")
   const [location, setLocation] = useState<LngLat | null>(null)
   const [precision, setPrecision] = useState<LocationPrecision>("exact")
-  const [placeName, setPlaceName] = useState("")
+  /** The last place picked from search; its name is kept only if the pin stays there. */
+  const [searchedPlace, setSearchedPlace] = useState<PlaceResult | null>(null)
   const [timeKnown, setTimeKnown] = useState(true)
   const [capturedAt, setCapturedAt] = useState("")
   const [timeFromPhoto, setTimeFromPhoto] = useState(false)
   const [approximate, setApproximate] = useState(false)
-  const [issueIds, setIssueIds] = useState<string[]>([])
   const [files, setFiles] = useState<Picked[]>([])
   const [sourcing, setSourcing] = useState<Sourcing>(null)
   const [sourceUrl, setSourceUrl] = useState("")
@@ -224,14 +223,15 @@ export function SubmissionForm({ issues, siteKey }: { issues: Issue[]; siteKey: 
       title,
       description,
       textType,
-      language: language || null,
+      // Curators set the language and topics when they review it.
+      language: null,
       location: location!,
       locationPrecision: precision,
       locationRadiusM: radius,
-      placeName,
+      placeName: placeNameForPin(searchedPlace, location, precision === "obscured" ? radius : null),
       capturedAt: timeKnown && capturedAt ? capturedAt : null,
       timePrecision: approximate ? "approximate" : "exact",
-      issueIds,
+      issueIds: [],
       textSourceUrl: textType === "quote" ? textSourceUrl.trim() || null : null,
       media: started.data.uploads.map(({ asset }, i) => ({
         id: asset.id,
@@ -258,11 +258,10 @@ export function SubmissionForm({ issues, siteKey }: { issues: Issue[]; siteKey: 
     setTitle("")
     setDescription("")
     setLocation(null)
-    setPlaceName("")
+    setSearchedPlace(null)
     setCapturedAt("")
     setTimeFromPhoto(false)
     setApproximate(false)
-    setIssueIds([])
     setFiles([])
     setSourcing(null)
     setSourceUrl("")
@@ -306,11 +305,11 @@ export function SubmissionForm({ issues, siteKey }: { issues: Issue[]; siteKey: 
               setLocation(v)
               setErrors((errs) => ({ ...errs, location: undefined }))
             }}
-            onPlacePicked={(pl) => {
-              if (!placeName.trim()) setPlaceName(pl.name)
-            }}
+            // No place name field: a searched place's name is kept for curators (see placeNameForPin).
+            onPlacePicked={setSearchedPlace}
             invalid={!!errors.location}
             radiusM={radius}
+            showCoordinates={false}
           />
           <FieldError errors={err("location")} />
         </Field>
@@ -341,16 +340,6 @@ export function SubmissionForm({ issues, siteKey }: { issues: Issue[]; siteKey: 
                 : "Shown exactly where the pin is."}
           </FieldDescription>
         </FieldSet>
-        <Field>
-          <FieldLabel htmlFor="place-name">Place name (optional)</FieldLabel>
-          <Input
-            id="place-name"
-            value={placeName}
-            onChange={(e) => setPlaceName(e.target.value)}
-            placeholder="Brooklyn Bridge"
-            maxLength={200}
-          />
-        </Field>
         <FieldSet>
           <FieldLegend variant="label">When was it?</FieldLegend>
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
@@ -444,21 +433,6 @@ export function SubmissionForm({ issues, siteKey }: { issues: Issue[]; siteKey: 
             <FieldError errors={err("textSourceUrl")} />
           </Field>
         )}
-        <Field>
-          <FieldLabel htmlFor="language">Language</FieldLabel>
-          <Select value={language} onValueChange={setLanguage}>
-            <SelectTrigger id="language" className="w-full sm:w-60">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {LANGUAGE_OPTIONS.map(({ code, name }) => (
-                <SelectItem key={code} value={code} lang={code}>
-                  {name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
 
         <FieldSet data-invalid={!!errors.media}>
           <FieldLegend variant="label">Photos, videos, recordings or text files (optional)</FieldLegend>
@@ -603,13 +577,6 @@ export function SubmissionForm({ issues, siteKey }: { issues: Issue[]; siteKey: 
               </ul>
             )}
           </FieldSet>
-        )}
-
-        {issues.length > 0 && (
-          <Field>
-            <FieldLabel htmlFor="issues">What is it about? (optional)</FieldLabel>
-            <IssuePicker id="issues" issues={issues} value={issueIds} onChange={setIssueIds} />
-          </Field>
         )}
 
         <Field data-invalid={!!errors.agreedToTerms}>

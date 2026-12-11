@@ -29,6 +29,7 @@ export function LocationPicker({
   invalid,
   radiusM = null,
   onPlacePicked,
+  showCoordinates = true,
 }: {
   value: LngLat | null
   onChange: (v: LngLat) => void
@@ -39,6 +40,8 @@ export function LocationPicker({
   radiusM?: number | null
   /** Called after a place search result is chosen (e.g. to fill in the place name). */
   onPlacePicked?: (place: PlaceResult) => void
+  /** Show latitude/longitude inputs (staff); the public form hides them. */
+  showCoordinates?: boolean
 }) {
   const [map, setMap] = useState<MlMap | null>(null)
   const [placeQuery, setPlaceQuery] = useState("")
@@ -141,34 +144,38 @@ export function LocationPicker({
         )}
       </MapView>
       <div className="flex flex-wrap items-end gap-2">
-        <div className="grid gap-1">
-          <Label htmlFor="lat" className="text-xs text-muted-foreground">
-            Latitude
-          </Label>
-          <Input
-            id="lat"
-            inputMode="decimal"
-            value={latText}
-            onChange={(e) => setLatText(e.target.value)}
-            onBlur={commitText}
-            className="w-36 font-mono text-xs"
-            placeholder="40.70520"
-          />
-        </div>
-        <div className="grid gap-1">
-          <Label htmlFor="lng" className="text-xs text-muted-foreground">
-            Longitude
-          </Label>
-          <Input
-            id="lng"
-            inputMode="decimal"
-            value={lngText}
-            onChange={(e) => setLngText(e.target.value)}
-            onBlur={commitText}
-            className="w-36 font-mono text-xs"
-            placeholder="-73.99850"
-          />
-        </div>
+        {showCoordinates && (
+          <>
+            <div className="grid gap-1">
+              <Label htmlFor="lat" className="text-xs text-muted-foreground">
+                Latitude
+              </Label>
+              <Input
+                id="lat"
+                inputMode="decimal"
+                value={latText}
+                onChange={(e) => setLatText(e.target.value)}
+                onBlur={commitText}
+                className="w-36 font-mono text-xs"
+                placeholder="40.70520"
+              />
+            </div>
+            <div className="grid gap-1">
+              <Label htmlFor="lng" className="text-xs text-muted-foreground">
+                Longitude
+              </Label>
+              <Input
+                id="lng"
+                inputMode="decimal"
+                value={lngText}
+                onChange={(e) => setLngText(e.target.value)}
+                onBlur={commitText}
+                className="w-36 font-mono text-xs"
+                placeholder="-73.99850"
+              />
+            </div>
+          </>
+        )}
         <Button type="button" variant="outline" onClick={locate}>
           <CrosshairIcon /> Use my location
         </Button>

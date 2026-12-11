@@ -8,7 +8,6 @@ import { SubmissionForm } from "@/components/submit/submission-form"
 import { Button } from "@/components/ui/button"
 import { can } from "@/lib/auth/permissions"
 import { getViewer } from "@/lib/auth/server"
-import { getVocab } from "@/lib/queries"
 import { turnstileSiteKey } from "@/lib/submissions/captcha"
 
 export const metadata: Metadata = {
@@ -32,11 +31,11 @@ export default function SubmitPage() {
 }
 
 async function Form() {
-  const [{ issues }, viewer] = await Promise.all([getVocab(), getViewer()])
+  const viewer = await getViewer()
   return (
     <>
       {viewer && <StaffNote canAdd={can(viewer.role, { point: ["create"] })} />}
-      <SubmissionForm issues={issues} siteKey={turnstileSiteKey()} />
+      <SubmissionForm siteKey={turnstileSiteKey()} />
     </>
   )
 }
