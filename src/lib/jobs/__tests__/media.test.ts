@@ -121,10 +121,10 @@ describe("media.process jobs (the worker routes' logic)", () => {
   })
 
   it("closes the job when the file left its point while the worker was busy", async () => {
-    const p = await submission("med_photo0000000", "med_other0000000")
+    const p = await submission("med_photo0000000")
     const claimed = (await claimMediaJob(deps))!
-    const kept = p.media.filter((m) => m.id !== claimed.file.mediaId)
-    await h.store.points.update(p.id, { media: kept })
+    // Replaced by another file (or removed) meanwhile.
+    await h.store.points.update(p.id, { media: [photo("med_other0000000")] })
     await expect(
       mediaJobUploads(deps, claimed.job.id, { token: claimed.job.token, file: { size: 1 } }),
     ).rejects.toBeInstanceOf(FileGoneError)

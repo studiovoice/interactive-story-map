@@ -3,7 +3,14 @@
  * the files from its upload ticket and the terms checkbox. Pure: the form and the server share it.
  */
 import { z } from "zod"
-import { idSchema, mediaKindSchema, pointInputSchema, sourcingTypeSchema, webUrlSchema } from "@/lib/domain/schema"
+import {
+  idSchema,
+  MAX_POINT_FILES,
+  mediaKindSchema,
+  pointInputSchema,
+  sourcingTypeSchema,
+  webUrlSchema,
+} from "@/lib/domain/schema"
 
 export const publicSubmissionSchema = pointInputSchema
   .pick({
@@ -21,7 +28,7 @@ export const publicSubmissionSchema = pointInputSchema
     textSourceUrl: true,
   })
   .extend({
-    /** Uploads from this submission's ticket, in order. Their type is read from the bucket. */
+    /** The upload from this submission's ticket, if any. Its type is read from the bucket. */
     media: z
       .array(
         z.object({
@@ -33,7 +40,7 @@ export const publicSubmissionSchema = pointInputSchema
           sourceUrl: webUrlSchema.optional(),
         }),
       )
-      .max(20, "Up to 20 files")
+      .max(MAX_POINT_FILES, "You can send one file")
       .default([]),
     agreedToTerms: z.literal(true, { error: "Agree to the terms to send your submission" }),
   })

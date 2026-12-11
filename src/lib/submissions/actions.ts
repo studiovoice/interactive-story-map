@@ -16,6 +16,7 @@ import { headers } from "next/headers"
 import { z } from "zod"
 import type { ActionResult } from "@/lib/actions"
 import { NotFoundError, store, WorkflowError } from "@/lib/data"
+import { MAX_POINT_FILES } from "@/lib/domain/schema"
 import { newId } from "@/lib/ids"
 import { afterSave, trueSpotPlace } from "@/lib/jobs/run"
 import { getStorage, mediaMaxBytes } from "@/lib/storage"
@@ -60,7 +61,7 @@ export async function startSubmission(input: {
     if (!(await verifyCaptcha(input.captchaToken, ip))) {
       throw new SubmissionError("The check that you're a person didn't go through. Please try it again.")
     }
-    const files = z.array(mediaUploadRequestSchema).max(20, "Up to 20 files").parse(input.files)
+    const files = z.array(mediaUploadRequestSchema).max(MAX_POINT_FILES, "You can send one file").parse(input.files)
     const storage = getStorage()
     if (files.length && !storage.canUpload) throw new MediaError("File uploads aren't available right now.")
     const uploads = await Promise.all(
