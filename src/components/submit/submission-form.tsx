@@ -9,6 +9,7 @@ import {
   MapPinIcon,
   MusicIcon,
   ShieldIcon,
+  RefreshCwIcon,
   UploadIcon,
   VideoIcon,
   XIcon,
@@ -28,7 +29,6 @@ import {
   FieldSet,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
@@ -50,8 +50,6 @@ import { TERMS_SUMMARY } from "@/lib/submissions/terms"
 import { SOURCING_OPTIONS, TEXT_TYPE_OPTIONS } from "@/lib/points/text-options"
 import { Turnstile } from "./turnstile"
 
-const MAX_FILES = 20
-
 const TEXT_TYPES = TEXT_TYPE_OPTIONS.map((t) =>
   // Said to the submitter: their testimony is their own.
   t.value === "testimony" ? { ...t, hint: "Your own experience, in your words" } : t,
@@ -64,17 +62,8 @@ const KIND_ICON: Record<MediaKind, typeof FileIcon> = {
   document: FileIcon,
 }
 
-/** A file picked in the browser, with where it came from when the files differ ("mixed"). */
-type Picked = {
-  key: string
-  file: File
-  kind: MediaKind
-  preview: string | null
-  sourcingType?: SourcingType
-  sourceUrl?: string
-}
-/** One answer for every file, or "mixed" to answer file by file. */
-type Sourcing = SourcingType | "mixed" | null
+/** The file picked in the browser. */
+type Picked = { file: File; kind: MediaKind; preview: string | null }
 type Errors = Record<string, string[] | undefined>
 type Stage = "idle" | "checking" | "uploading" | "saving" | "done"
 
@@ -95,8 +84,8 @@ export function SubmissionForm({ siteKey }: { siteKey: string }) {
   const [capturedAt, setCapturedAt] = useState("")
   const [timeFromPhoto, setTimeFromPhoto] = useState(false)
   const [approximate, setApproximate] = useState(false)
-  const [files, setFiles] = useState<Picked[]>([])
-  const [sourcing, setSourcing] = useState<Sourcing>(null)
+  const [picked, setPicked] = useState<Picked | null>(null)
+  const [sourcing, setSourcing] = useState<SourcingType | null>(null)
   const [sourceUrl, setSourceUrl] = useState("")
   const [textSourceUrl, setTextSourceUrl] = useState("")
   const [agreed, setAgreed] = useState(false)
@@ -105,73 +94,49 @@ export function SubmissionForm({ siteKey }: { siteKey: string }) {
   const [errors, setErrors] = useState<Errors>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [stage, setStage] = useState<Stage>("idle")
-  const [uploaded, setUploaded] = useState(0)
   const fileInput = useRef<HTMLInputElement>(null)
 
   const radius =
     precision === "exact" ? null : precision === "obscured" ? DEFAULT_OBSCURED_RADIUS : DEFAULT_APPROX_RADIUS
   const busy = stage !== "idle" && stage !== "done"
 
-  function addFiles(picked: File[]) {
-    const list = picked.filter((f) => PUBLIC_MIME_TYPES.includes(f.type))
-    const refused = picked.filter((f) => !list.includes(f))
-    if (refused.length) {
+  /** Picks the one file, replacing any picked before. */
+  function pickFile(file: File | undefined) {
+    if (!file) return
+    if (!PUBLIC_MIME_TYPES.includes(file.type)) {
       setErrors((e) => ({
         ...e,
-        media: [
-          `${refused.map((f) => f.name).join(", ")} can't be sent here. Add photos, videos, audio or plain text files.`,
-        ],
+        media: [`${file.name} can't be sent here. Add a photo, video, audio or plain text file.`],
       }))
+      return
     }
-    const room = MAX_FILES - files.length
-    const added = list.slice(0, room).map((file): Picked => {
-      const kind = kindOf(file.type)
-      return {
-        key: `${file.name}-${file.size}-${file.lastModified}-${Math.random()}`,
-        file,
-        kind,
-        preview: kind === "image" ? URL.createObjectURL(file) : null,
-      }
-    })
-    setFiles((f) => [...f, ...added])
-    if (list.length > room) setErrors((e) => ({ ...e, media: [`Up to ${MAX_FILES} files`] }))
-    // Fill in the time from the first photo that has one, for the visitor to check.
-    if (!capturedAt) void timeFromPhotos(added.filter((p) => p.kind === "image").map((p) => p.file))
+    setErrors((e) => ({ ...e, media: undefined }))
+    if (picked?.preview) URL.revokeObjectURL(picked.preview)
+    const kind = kindOf(file.type)
+    setPicked({ file, kind, preview: kind === "image" ? URL.createObjectURL(file) : null })
+    // Fill in the time from the photo, for the visitor to check.
+    if (kind === "image" && !capturedAt) void fillTimeFromPhoto(file)
   }
 
-  async function timeFromPhotos(images: File[]) {
-    for (const file of images) {
-      const when = await photoTime(file)
-      if (when) {
-        setCapturedAt((current) => current || when)
-        setTimeKnown(true)
-        setTimeFromPhoto(true)
-        return
-      }
-    }
+  async function fillTimeFromPhoto(file: File) {
+    const when = await photoTime(file)
+    if (!when) return
+    setCapturedAt((current) => current || when)
+    setTimeKnown(true)
+    setTimeFromPhoto(true)
   }
 
-  function updateFile(key: string, patch: Partial<Picked>) {
-    setFiles((list) => list.map((p) => (p.key === key ? { ...p, ...patch } : p)))
+  function removeFile() {
+    if (picked?.preview) URL.revokeObjectURL(picked.preview)
+    setPicked(null)
+    setSourcing(null)
+    setSourceUrl("")
   }
 
-  /** Where each file came from, and its link (only for files found online). */
-  function fileSource(p: Picked): { sourcingType?: SourcingType; sourceUrl?: string } {
-    const type = sourcing === "mixed" ? p.sourcingType : (sourcing ?? undefined)
-    const link = type === "online" ? (sourcing === "mixed" ? p.sourceUrl : sourceUrl)?.trim() : undefined
-    return { sourcingType: type, sourceUrl: link || undefined }
-  }
-
-  function removeFile(key: string) {
-    const gone = files.find((p) => p.key === key)
-    if (gone?.preview) URL.revokeObjectURL(gone.preview)
-    const left = files.filter((p) => p.key !== key)
-    setFiles(left)
-    // One file left: its own answer becomes the answer for all.
-    if (sourcing === "mixed" && left.length === 1) {
-      setSourcing(left[0].sourcingType ?? null)
-      setSourceUrl(left[0].sourceUrl ?? "")
-    }
+  /** Where the file came from, and its link (only for a file found online). */
+  function fileSource(): { sourcingType?: SourcingType; sourceUrl?: string } {
+    const link = sourcing === "online" ? sourceUrl.trim() : undefined
+    return { sourcingType: sourcing ?? undefined, sourceUrl: link || undefined }
   }
 
   async function submit(e: React.FormEvent) {
@@ -184,9 +149,7 @@ export function SubmissionForm({ siteKey }: { siteKey: string }) {
     const badLink = (link: string | undefined) => !!link && !webUrlSchema.safeParse(link).success
     const linkError = ["Enter a web address starting with http:// or https://"]
     if (textType === "quote" && badLink(textSourceUrl.trim())) missing.textSourceUrl = linkError
-    for (const p of files) {
-      if (badLink(fileSource(p).sourceUrl)) missing[sourcing === "mixed" ? `source-${p.key}` : "sourceUrl"] = linkError
-    }
+    if (picked && badLink(fileSource().sourceUrl)) missing.sourceUrl = linkError
     setErrors(missing)
     setFormError(null)
     if (Object.keys(missing).length) return
@@ -195,26 +158,27 @@ export function SubmissionForm({ siteKey }: { siteKey: string }) {
     setStage("checking")
     const started = await startSubmission({
       captchaToken: token!,
-      files: files.map((p) => ({ fileName: p.file.name, mimeType: p.file.type, size: p.file.size })),
+      files: picked ? [{ fileName: picked.file.name, mimeType: picked.file.type, size: picked.file.size }] : [],
     })
     // The token is used up either way.
     setCaptchaReset((n) => n + 1)
     if (!started.ok) return fail(started.error, started.fieldErrors)
 
     // 2. Upload straight to storage.
-    setStage("uploading")
-    setUploaded(0)
-    try {
-      await Promise.all(
-        started.data.uploads.map(async ({ upload }, i) => {
-          const res = await fetch(upload.url, { method: upload.method, headers: upload.headers, body: files[i].file })
-          if (!res.ok) throw new Error(`Upload failed with ${res.status}`)
-          setUploaded((n) => n + 1)
-        }),
-      )
-    } catch (err) {
-      console.error(err)
-      return fail("A file didn't upload. Check your connection and send the form again.")
+    const [upload] = started.data.uploads
+    if (upload && picked) {
+      setStage("uploading")
+      try {
+        const res = await fetch(upload.upload.url, {
+          method: upload.upload.method,
+          headers: upload.upload.headers,
+          body: picked.file,
+        })
+        if (!res.ok) throw new Error(`Upload failed with ${res.status}`)
+      } catch (err) {
+        console.error(err)
+        return fail("Your file didn't upload. Check your connection and send the form again.")
+      }
     }
 
     // 3. Save.
@@ -233,12 +197,9 @@ export function SubmissionForm({ siteKey }: { siteKey: string }) {
       timePrecision: approximate ? "approximate" : "exact",
       issueIds: [],
       textSourceUrl: textType === "quote" ? textSourceUrl.trim() || null : null,
-      media: started.data.uploads.map(({ asset }, i) => ({
-        id: asset.id,
-        kind: asset.kind,
-        storageKey: asset.storageKey,
-        ...fileSource(files[i]),
-      })),
+      media: upload
+        ? [{ id: upload.asset.id, kind: upload.asset.kind, storageKey: upload.asset.storageKey, ...fileSource() }]
+        : [],
       agreedToTerms: true,
     }
     const saved = await submitPoint(started.data.ticket, input)
@@ -254,7 +215,7 @@ export function SubmissionForm({ siteKey }: { siteKey: string }) {
   }
 
   function reset() {
-    for (const p of files) if (p.preview) URL.revokeObjectURL(p.preview)
+    if (picked?.preview) URL.revokeObjectURL(picked.preview)
     setTitle("")
     setDescription("")
     setLocation(null)
@@ -262,7 +223,7 @@ export function SubmissionForm({ siteKey }: { siteKey: string }) {
     setCapturedAt("")
     setTimeFromPhoto(false)
     setApproximate(false)
-    setFiles([])
+    setPicked(null)
     setSourcing(null)
     setSourceUrl("")
     setTextSourceUrl("")
@@ -435,63 +396,62 @@ export function SubmissionForm({ siteKey }: { siteKey: string }) {
         )}
 
         <FieldSet data-invalid={!!errors.media}>
-          <FieldLegend variant="label">Photos, videos, recordings or text files (optional)</FieldLegend>
+          <FieldLegend variant="label">A photo, video, recording or text file (optional)</FieldLegend>
           {uploadsEnabled ? (
             <>
               <input
                 ref={fileInput}
                 type="file"
-                multiple
                 accept={PUBLIC_ACCEPT_ATTRIBUTE}
                 className="hidden"
                 onChange={(e) => {
-                  addFiles([...(e.target.files ?? [])])
+                  pickFile(e.target.files?.[0])
                   e.target.value = ""
                 }}
               />
-              {files.length > 0 && (
-                <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-                  {files.map((p) => {
-                    const Icon = KIND_ICON[p.kind]
-                    return (
-                      <li key={p.key} className="relative aspect-square overflow-hidden rounded-md border bg-muted">
-                        {p.preview ? (
-                          // eslint-disable-next-line @next/next/no-img-element -- a local preview (blob: URL)
-                          <img src={p.preview} alt="" className="size-full object-cover" />
-                        ) : (
-                          <div className="flex size-full flex-col items-center justify-center gap-1 p-2 text-xs text-muted-foreground">
-                            <Icon className="size-6" />
-                            <span className="line-clamp-2 break-all">{p.file.name}</span>
-                          </div>
-                        )}
-                        <Button
-                          type="button"
-                          size="icon-xs"
-                          variant="secondary"
-                          className="absolute top-1 right-1"
-                          aria-label={`Remove ${p.file.name}`}
-                          disabled={busy}
-                          onClick={() => removeFile(p.key)}
-                        >
-                          <XIcon />
-                        </Button>
-                      </li>
-                    )
-                  })}
-                </ul>
+              {picked ? (
+                <div className="flex items-center gap-3 rounded-md border p-2">
+                  <div className="grid size-20 shrink-0 place-items-center overflow-hidden rounded-md bg-muted text-muted-foreground">
+                    {picked.preview ? (
+                      // eslint-disable-next-line @next/next/no-img-element -- a local preview (blob: URL)
+                      <img src={picked.preview} alt="" className="size-full object-cover" />
+                    ) : (
+                      <PickedIcon kind={picked.kind} />
+                    )}
+                  </div>
+                  <span className="min-w-0 flex-1 truncate text-sm" title={picked.file.name}>
+                    {picked.file.name}
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => fileInput.current?.click()}
+                  >
+                    <RefreshCwIcon /> Replace
+                  </Button>
+                  <Button
+                    type="button"
+                    size="icon-sm"
+                    variant="ghost"
+                    aria-label={`Remove ${picked.file.name}`}
+                    disabled={busy}
+                    onClick={removeFile}
+                  >
+                    <XIcon />
+                  </Button>
+                </div>
+              ) : (
+                <div>
+                  <Button type="button" variant="outline" disabled={busy} onClick={() => fileInput.current?.click()}>
+                    <UploadIcon /> Add a file
+                  </Button>
+                </div>
               )}
-              <div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={busy || files.length >= MAX_FILES}
-                  onClick={() => fileInput.current?.click()}
-                >
-                  <UploadIcon /> Add files
-                </Button>
-              </div>
               <FieldDescription>
-                Up to {MAX_FILES} files. We remove hidden information such as GPS coordinates before anyone sees them.
+                One file per submission: pick the one that shows it best. To share more, send another submission. We
+                remove hidden information such as GPS coordinates before anyone sees it.
               </FieldDescription>
               <FieldError errors={err("media")} />
             </>
@@ -500,14 +460,14 @@ export function SubmissionForm({ siteKey }: { siteKey: string }) {
           )}
         </FieldSet>
 
-        {files.length > 0 && (
+        {picked && (
           <FieldSet>
-            <FieldLegend variant="label">Where are the files from?</FieldLegend>
+            <FieldLegend variant="label">Where is the file from?</FieldLegend>
             <ToggleGroup
               type="single"
               variant="outline"
               value={sourcing ?? ""}
-              onValueChange={(v) => setSourcing((v || null) as Sourcing)}
+              onValueChange={(v) => setSourcing((v || null) as SourcingType | null)}
               className="w-full flex-wrap"
             >
               {SOURCING_OPTIONS.map((s) => (
@@ -515,15 +475,10 @@ export function SubmissionForm({ siteKey }: { siteKey: string }) {
                   {s.publicLabel}
                 </ToggleGroupItem>
               ))}
-              {files.length > 1 && (
-                <ToggleGroupItem value="mixed" className="flex-1">
-                  They&apos;re from different places
-                </ToggleGroupItem>
-              )}
             </ToggleGroup>
             {sourcing === "online" && (
               <Field data-invalid={!!errors.sourceUrl}>
-                <FieldLabel htmlFor="source-url">Where did you find them? (optional link)</FieldLabel>
+                <FieldLabel htmlFor="source-url">Where did you find it? (optional link)</FieldLabel>
                 <Input
                   id="source-url"
                   type="url"
@@ -534,47 +489,6 @@ export function SubmissionForm({ siteKey }: { siteKey: string }) {
                 />
                 <FieldError errors={err("sourceUrl")} />
               </Field>
-            )}
-            {sourcing === "mixed" && (
-              <ul className="flex flex-col gap-2">
-                {files.map((p, i) => (
-                  <li key={p.key} className="grid gap-2 rounded-md border p-2">
-                    <div className="flex items-center gap-2">
-                      <span className="min-w-0 flex-1 truncate text-sm" title={p.file.name}>
-                        {p.file.name}
-                      </span>
-                      <Select
-                        value={p.sourcingType ?? ""}
-                        onValueChange={(v) => updateFile(p.key, { sourcingType: v as SourcingType })}
-                      >
-                        <SelectTrigger className="w-52" aria-label={`Where file ${i + 1} is from`}>
-                          <SelectValue placeholder="Choose…" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {SOURCING_OPTIONS.map((s) => (
-                            <SelectItem key={s.value} value={s.value}>
-                              {s.publicFileLabel}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    {p.sourcingType === "online" && (
-                      <Field data-invalid={!!errors[`source-${p.key}`]}>
-                        <Input
-                          type="url"
-                          value={p.sourceUrl ?? ""}
-                          onChange={(e) => updateFile(p.key, { sourceUrl: e.target.value })}
-                          placeholder="Where did you find it? (optional link)"
-                          aria-label={`Where you found file ${i + 1}`}
-                          aria-invalid={!!errors[`source-${p.key}`]}
-                        />
-                        <FieldError errors={err(`source-${p.key}`)} />
-                      </Field>
-                    )}
-                  </li>
-                ))}
-              </ul>
             )}
           </FieldSet>
         )}
@@ -626,7 +540,7 @@ export function SubmissionForm({ siteKey }: { siteKey: string }) {
             {stage === "checking"
               ? "Checking…"
               : stage === "uploading"
-                ? `Uploading ${uploaded} of ${files.length}…`
+                ? "Uploading…"
                 : stage === "saving"
                   ? "Sending…"
                   : "Send submission"}
@@ -635,6 +549,11 @@ export function SubmissionForm({ siteKey }: { siteKey: string }) {
       </FieldGroup>
     </form>
   )
+}
+
+function PickedIcon({ kind }: { kind: MediaKind }) {
+  const Icon = KIND_ICON[kind]
+  return <Icon className="size-6" />
 }
 
 function kindOf(mime: string): MediaKind {
