@@ -10,7 +10,6 @@ import {
   Trash2Icon,
   UploadIcon,
 } from "lucide-react"
-import { nanoid } from "nanoid"
 import { useRouter } from "next/navigation"
 import { useRef, useState, useTransition } from "react"
 import { toast } from "sonner"
@@ -70,7 +69,7 @@ const placeOf = ({ neighbourhood, city, region, country, countryCode }: Point) =
 
 const MEDIA_LABEL: Record<MediaKind, string> = { image: "Image", video: "Video", audio: "Audio", document: "Document" }
 
-/** `localName`: the picked file's name, shown in the form so rows can be told apart. Never saved. */
+/** `localName`: the picked file's name, shown in the form. Never saved. */
 type MediaRow = MediaAsset & { durationText?: string; localName?: string }
 
 /** Length of a video/audio file in whole seconds, read from its metadata in the browser. */
@@ -124,38 +123,44 @@ export function PointForm({
   const [approximate, setApproximate] = useState(point?.timePrecision === "approximate")
   const [tags, setTags] = useState(point?.tags.join(", ") ?? "")
   const [issueIds, setIssueIds] = useState(point?.issueIds ?? [])
-  const [media, setMedia] = useState<MediaRow[]>(
-    point?.media.map((m) => ({ ...m, durationText: m.durationSec?.toString() })) ?? [],
-  )
+  // A point holds one file (see MAX_POINT_FILES).
+  const [media, setMedia] = useState<MediaRow | null>(() => {
+    const m = point?.media[0]
+    return m ? { ...m, durationText: m.durationSec?.toString() } : null
+  })
   const fileInput = useRef<HTMLInputElement>(null)
-  const [uploading, setUploading] = useState<{ id: string; name: string }[]>([])
+  /** The name of the file being uploaded, if any. */
+  const [uploading, setUploading] = useState<string | null>(null)
 
-  /** Upload straight to the bucket: ask the server for a presigned PUT, then send the file. */
-  async function uploadFiles(files: File[]) {
-    for (const file of files) {
-      const tempId = nanoid() // only keys the "Uploading…" row; never saved
-      setUploading((u) => [...u, { id: tempId, name: file.name }])
-      try {
-        const res = await createMediaUpload({ fileName: file.name, mimeType: file.type, size: file.size })
-        if (!res.ok) {
-          toast.error(res.error)
-          continue
-        }
-        const { asset, upload } = res.data
-        const put = await fetch(upload.url, { method: upload.method, headers: upload.headers, body: file })
-        if (!put.ok) throw new Error(`Upload failed with ${put.status}`)
-        const durationSec =
-          asset.kind === "video" || asset.kind === "audio" ? await readDuration(file, asset.kind) : undefined
-        setMedia((rows) => [
-          ...rows,
-          { ...asset, localName: file.name, durationSec, durationText: durationSec?.toString() },
-        ])
-      } catch (err) {
-        console.error(err)
-        toast.error(`Couldn't upload “${file.name}”. Please try again.`)
-      } finally {
-        setUploading((u) => u.filter((x) => x.id !== tempId))
+  /** Upload straight to the bucket: ask the server for a presigned PUT, then send the file. Replaces the current file. */
+  async function uploadFile(file: File) {
+    setUploading(file.name)
+    try {
+      const res = await createMediaUpload({ fileName: file.name, mimeType: file.type, size: file.size })
+      if (!res.ok) {
+        toast.error(res.error)
+        return
       }
+      const { asset, upload } = res.data
+      const put = await fetch(upload.url, { method: upload.method, headers: upload.headers, body: file })
+      if (!put.ok) throw new Error(`Upload failed with ${put.status}`)
+      const durationSec =
+        asset.kind === "video" || asset.kind === "audio" ? await readDuration(file, asset.kind) : undefined
+      // Keep what was already said about the file being replaced: where it came from, what it shows.
+      setMedia((prev) => ({
+        ...asset,
+        sourcingType: prev?.sourcingType,
+        sourceUrl: prev?.sourceUrl,
+        spaceTypeId: prev?.spaceTypeId,
+        localName: file.name,
+        durationSec,
+        durationText: durationSec?.toString(),
+      }))
+    } catch (err) {
+      console.error(err)
+      toast.error(`Couldn't upload “${file.name}”. Please try again.`)
+    } finally {
+      setUploading(null)
     }
   }
 
@@ -182,7 +187,7 @@ export function PointForm({
     tags: [],
     issueIds,
     contributor: point?.contributor ?? "",
-    media: media.filter((m) => m.url || m.storageKey),
+    media: media && (media.url || media.storageKey) ? [media] : [],
     ...kept,
     // Area names come from the server after saving; the preview keeps the current ones.
     ...NO_PLACE,
@@ -194,18 +199,8 @@ export function PointForm({
     updatedAt: "",
   }
 
-  // "Set for all files": fills every row's source; each row can still be changed after.
-  const [allSourcing, setAllSourcing] = useState<SourcingType | "none">("none")
-  const [allSourceUrl, setAllSourceUrl] = useState("")
-  function applySourceToAll() {
-    const sourceUrl = allSourceUrl.trim() || undefined
-    const sourcingType = allSourcing === "none" ? undefined : allSourcing
-    setMedia((rows) => rows.map((r) => ({ ...r, sourcingType, sourceUrl })))
-    toast.success(`Source set for ${media.length} files`)
-  }
-
-  function updateMedia(i: number, patch: Partial<MediaRow>) {
-    setMedia((rows) => rows.map((r, j) => (j === i ? { ...r, ...patch } : r)))
+  function updateMedia(patch: Partial<MediaRow>) {
+    setMedia((m) => (m ? { ...m, ...patch } : m))
   }
 
   function submit(e: React.FormEvent) {
@@ -239,8 +234,10 @@ export function PointForm({
       issueIds,
       // No longer asked for (uploads are anonymous); pass through what an older point has so a save keeps it.
       contributor: point?.contributor ?? "",
-      media: media
-        .filter((m) => (m.source === "storage" ? m.storageKey : m.url?.trim() || m.fileName?.trim()))
+      media: [media]
+        .filter(
+          (m): m is MediaRow => !!m && !!(m.source === "storage" ? m.storageKey : m.url?.trim() || m.fileName?.trim()),
+        )
         // eslint-disable-next-line @typescript-eslint/no-unused-vars -- localName is form-only, never sent
         .map(({ durationText, localName, ...m }) => ({
           ...m,
@@ -394,48 +391,21 @@ export function PointForm({
         </Field>
 
         <FieldSet>
-          <FieldLegend variant="label">Media</FieldLegend>
+          <FieldLegend variant="label">File</FieldLegend>
           <FieldDescription>
-            {uploadsEnabled ? "Upload files or link to them by URL." : "Link to files by URL."} Points without media
-            show a generated placeholder.
+            A point holds one file. {uploadsEnabled ? "Upload it or link to it by URL." : "Link to it by URL."} Points
+            without a file show a generated placeholder.
           </FieldDescription>
           <div className="flex flex-col gap-2">
-            {media.length > 1 && (
-              <div className="grid gap-2 rounded-lg border border-dashed p-2 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto]">
-                <Select value={allSourcing} onValueChange={(v) => setAllSourcing(v as SourcingType | "none")}>
-                  <SelectTrigger className="w-full" aria-label="Where all files came from">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">Source not recorded</SelectItem>
-                    {SOURCING_OPTIONS.map((o) => (
-                      <SelectItem key={o.value} value={o.value}>
-                        {o.staffLabel}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Input
-                  type="url"
-                  value={allSourceUrl}
-                  onChange={(e) => setAllSourceUrl(e.target.value)}
-                  placeholder="Source link (optional)"
-                  aria-label="Source link for all files"
-                />
-                <Button type="button" variant="outline" onClick={applySourceToAll}>
-                  Set for all files
-                </Button>
-              </div>
-            )}
-            {media.map((m, i) => (
-              <div key={m.id} className="grid grid-cols-[7.5rem_1fr_auto] gap-2 rounded-lg border p-2">
+            {media && (
+              <div className="grid grid-cols-[7.5rem_1fr_auto] gap-2 rounded-lg border p-2">
                 <Select
-                  value={m.kind}
-                  onValueChange={(v) => updateMedia(i, { kind: v as MediaKind })}
+                  value={media.kind}
+                  onValueChange={(v) => updateMedia({ kind: v as MediaKind })}
                   // An uploaded file's type is read from the file itself.
-                  disabled={m.source === "storage"}
+                  disabled={media.source === "storage"}
                 >
-                  <SelectTrigger className="w-full" aria-label="Media type">
+                  <SelectTrigger className="w-full" aria-label="File type">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -446,17 +416,19 @@ export function PointForm({
                     ))}
                   </SelectContent>
                 </Select>
-                {m.source === "storage" ? (
+                {media.source === "storage" ? (
                   <div className="flex min-w-0 items-center gap-2 rounded-md border bg-muted/40 px-3 text-sm text-muted-foreground">
                     <CloudIcon className="size-4 shrink-0" />
-                    <span className="truncate">{m.localName ? `Uploaded: ${m.localName}` : "Uploaded file"}</span>
+                    <span className="truncate">
+                      {media.localName ? `Uploaded: ${media.localName}` : "Uploaded file"}
+                    </span>
                   </div>
                 ) : (
                   <Input
-                    value={m.url ?? ""}
-                    onChange={(e) => updateMedia(i, { url: e.target.value, source: "external" })}
+                    value={media.url ?? ""}
+                    onChange={(e) => updateMedia({ url: e.target.value, source: "external" })}
                     placeholder="https://…"
-                    aria-label="Media URL"
+                    aria-label="File URL"
                     type="url"
                   />
                 )}
@@ -464,26 +436,26 @@ export function PointForm({
                   type="button"
                   variant="ghost"
                   size="icon"
-                  aria-label="Remove media"
-                  onClick={() => setMedia((rows) => rows.filter((_, j) => j !== i))}
+                  aria-label="Remove file"
+                  onClick={() => setMedia(null)}
                 >
                   <Trash2Icon />
                 </Button>
                 {/* Only documents show a label (as their link text); it's public, so it starts empty. */}
-                {m.kind === "document" && (
+                {media.kind === "document" && (
                   <Input
                     className="col-span-2 col-start-2"
-                    value={m.fileName ?? ""}
-                    onChange={(e) => updateMedia(i, { fileName: e.target.value })}
+                    value={media.fileName ?? ""}
+                    onChange={(e) => updateMedia({ fileName: e.target.value })}
                     placeholder="Label (optional)"
                     aria-label="Label"
                   />
                 )}
-                {(m.kind === "video" || m.kind === "audio") && (
+                {(media.kind === "video" || media.kind === "audio") && (
                   <Input
                     className="col-span-2 col-start-2"
-                    value={m.durationText ?? ""}
-                    onChange={(e) => updateMedia(i, { durationText: e.target.value })}
+                    value={media.durationText ?? ""}
+                    onChange={(e) => updateMedia({ durationText: e.target.value })}
                     placeholder="Duration in seconds (optional)"
                     aria-label="Duration in seconds"
                     inputMode="numeric"
@@ -492,18 +464,16 @@ export function PointForm({
                 <SpaceTypeSelect
                   className="col-span-2 col-start-2"
                   spaceTypes={vocab.spaceTypes}
-                  value={m.spaceTypeId}
-                  onChange={(spaceTypeId) => updateMedia(i, { spaceTypeId })}
-                  aria-label={`Space type of file ${i + 1}`}
+                  value={media.spaceTypeId}
+                  onChange={(spaceTypeId) => updateMedia({ spaceTypeId })}
+                  aria-label="Space type"
                 />
                 <div className="col-span-2 col-start-2 grid gap-2 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
                   <Select
-                    value={m.sourcingType ?? "none"}
-                    onValueChange={(v) =>
-                      updateMedia(i, { sourcingType: v === "none" ? undefined : (v as SourcingType) })
-                    }
+                    value={media.sourcingType ?? "none"}
+                    onValueChange={(v) => updateMedia({ sourcingType: v === "none" ? undefined : (v as SourcingType) })}
                   >
-                    <SelectTrigger className="w-full" aria-label={`Where file ${i + 1} came from`}>
+                    <SelectTrigger className="w-full" aria-label="Where the file came from">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -517,47 +487,45 @@ export function PointForm({
                   </Select>
                   <Input
                     type="url"
-                    value={m.sourceUrl ?? ""}
-                    onChange={(e) => updateMedia(i, { sourceUrl: e.target.value })}
+                    value={media.sourceUrl ?? ""}
+                    onChange={(e) => updateMedia({ sourceUrl: e.target.value })}
                     placeholder="Source link (optional)"
-                    aria-label={`Source link of file ${i + 1}`}
+                    aria-label="Source link"
                   />
                 </div>
               </div>
-            ))}
+            )}
             <div className="flex flex-wrap gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() =>
-                  setMedia((rows) => [
-                    ...rows,
-                    {
-                      id: newId("med"),
-                      kind: "image",
-                      source: "external",
-                    },
-                  ])
-                }
-              >
-                <PlusIcon /> Add media by URL
-              </Button>
+              {!media && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setMedia({ id: newId("med"), kind: "image", source: "external" })}
+                >
+                  <PlusIcon /> Add a file by URL
+                </Button>
+              )}
               {uploadsEnabled ? (
                 <>
-                  <Button type="button" variant="outline" size="sm" onClick={() => fileInput.current?.click()}>
-                    <UploadIcon /> Upload files
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={!!uploading}
+                    onClick={() => fileInput.current?.click()}
+                  >
+                    <UploadIcon /> {media ? "Replace with an upload" : "Upload a file"}
                   </Button>
                   <input
                     ref={fileInput}
                     type="file"
-                    multiple
                     accept={ACCEPT_ATTRIBUTE}
                     className="hidden"
                     onChange={(e) => {
-                      const files = Array.from(e.target.files ?? [])
+                      const file = e.target.files?.[0]
                       e.target.value = "" // so picking the same file again still fires
-                      void uploadFiles(files)
+                      if (file) void uploadFile(file)
                     }}
                   />
                 </>
@@ -567,7 +535,7 @@ export function PointForm({
                     {/* span: disabled buttons don't fire pointer events for the tooltip */}
                     <span tabIndex={0}>
                       <Button type="button" variant="outline" size="sm" disabled>
-                        <UploadIcon /> Upload files
+                        <UploadIcon /> Upload a file
                       </Button>
                     </span>
                   </TooltipTrigger>
@@ -575,14 +543,14 @@ export function PointForm({
                 </Tooltip>
               )}
             </div>
-            {uploading.map((u) => (
-              <div key={u.id} className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
+            {uploading && (
+              <div className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
                 <LoaderIcon className="size-4 animate-spin" />
-                <span className="truncate">Uploading {u.name}…</span>
+                <span className="truncate">Uploading {uploading}…</span>
               </div>
-            ))}
+            )}
           </div>
-          <FieldDescription>Each file can record where it came from and a link to credit the source.</FieldDescription>
+          <FieldDescription>The file can record where it came from and a link to credit the source.</FieldDescription>
           <FieldError errors={err("media")} />
         </FieldSet>
       </FieldGroup>
@@ -700,8 +668,8 @@ export function PointForm({
           <Button type="button" variant="ghost" onClick={() => router.back()} disabled={pending}>
             Cancel
           </Button>
-          <Button type="submit" disabled={pending || uploading.length > 0}>
-            {pending ? "Saving…" : uploading.length ? "Uploading…" : point ? "Save changes" : "Create point"}
+          <Button type="submit" disabled={pending || !!uploading}>
+            {pending ? "Saving…" : uploading ? "Uploading…" : point ? "Save changes" : "Create point"}
           </Button>
         </div>
       </div>
