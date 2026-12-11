@@ -63,7 +63,10 @@ export function IssuePicker({
 
 const NONE = "__none"
 
-/** One file's space type, grouped as in the list ("Streets and transportation", …). */
+/**
+ * One file's space type, grouped as in the list ("Streets and transportation", …). Each option
+ * shows its help text; the curators' use notes are reference only and stay out of the picker.
+ */
 export function SpaceTypeSelect({
   spaceTypes,
   value,
@@ -82,10 +85,10 @@ export function SpaceTypeSelect({
   const current = spaceTypes.find((t) => t.id === value)
   return (
     <Select value={value ?? NONE} onValueChange={(v) => onChange(v === NONE ? undefined : v)}>
-      <SelectTrigger className={cn("w-full", className)} aria-label={ariaLabel} title={current?.useNote || undefined}>
+      <SelectTrigger className={cn("w-full", className)} aria-label={ariaLabel} title={current?.helpText || undefined}>
         <SelectValue placeholder="Space type" />
       </SelectTrigger>
-      <SelectContent>
+      <SelectContent className="max-w-[min(32rem,calc(100vw-2rem))]">
         <SelectItem value={NONE}>
           <span className="text-muted-foreground">No space type yet</span>
         </SelectItem>
@@ -94,7 +97,7 @@ export function SpaceTypeSelect({
             <SelectSeparator />
             <SelectLabel>{group}</SelectLabel>
             {types.map((t) => (
-              <SelectItem key={t.id} value={t.id} title={t.useNote || t.definition || undefined}>
+              <SelectItem key={t.id} value={t.id} description={t.helpText || undefined}>
                 {t.label}
               </SelectItem>
             ))}

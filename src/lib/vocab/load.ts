@@ -54,7 +54,8 @@ export function loadIssues(csv: string): Issue[] {
 
 /**
  * Columns: term, source, getty_aat_id, uri, space_group, public_or_private,
- * definition_condensed_from_getty, voice_use_note.
+ * definition_condensed_from_getty, voice_use_note, display_label, help_text.
+ * `display_label` falls back to the term without its qualifier ("bridges (built works)" → "Bridges").
  */
 export function loadSpaceTypes(csv: string): SpaceType[] {
   const rows = parseCsv(csv).map((r, i): SpaceType => {
@@ -62,11 +63,12 @@ export function loadSpaceTypes(csv: string): SpaceType[] {
     return {
       id: slugify(term),
       term,
-      label: capitalize(term.replace(/\s*\(.*?\)\s*/g, " ").trim()),
+      label: r.display_label || capitalize(term.replace(/\s*\(.*?\)\s*/g, " ").trim()),
       group: r.space_group || "Other",
       access: r.public_or_private ?? "",
       definition: r.definition_condensed_from_getty ?? "",
       useNote: r.voice_use_note ?? "",
+      helpText: r.help_text ?? "",
       source: required(r, "source", i + 2),
       sourceId: r.getty_aat_id || null,
       uri: r.uri || null,

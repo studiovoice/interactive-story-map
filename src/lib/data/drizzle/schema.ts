@@ -160,6 +160,7 @@ export const spaceTypes = pgTable("space_types", {
   access: text("access").notNull().default(""),
   definition: text("definition").notNull().default(""),
   useNote: text("use_note").notNull().default(""),
+  helpText: text("help_text").notNull().default(""),
   source: text("source").notNull(),
   sourceId: text("source_id"),
   uri: text("uri"),

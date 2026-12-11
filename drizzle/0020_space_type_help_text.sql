@@ -1,0 +1,1 @@
+ALTER TABLE "space_types" ADD COLUMN "help_text" text DEFAULT '' NOT NULL;

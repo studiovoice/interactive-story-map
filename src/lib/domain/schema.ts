@@ -729,8 +729,10 @@ export type SpaceType = {
   /** e.g. "public", "private, open to public". */
   access: string
   definition: string
-  /** When to use it, in VOICE's words; may be empty. */
+  /** Curators' notes: why the term was chosen, how to apply it. Reference only, not shown when labelling. */
   useNote: string
+  /** Shown in the picker: what the type covers and which neighbouring type to use instead. */
+  helpText: string
   /** "Getty AAT", or "VOICE" for our own terms. */
   source: string
   sourceId: string | null

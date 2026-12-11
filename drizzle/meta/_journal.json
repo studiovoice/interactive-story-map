@@ -141,6 +141,13 @@
       "when": 1796811379909,
       "tag": "0019_sign_in_links",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796969677375,
+      "tag": "0020_space_type_help_text",
+      "breakpoints": true
     }
   ]
 }

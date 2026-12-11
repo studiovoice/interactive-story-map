@@ -53,13 +53,26 @@ describe("the vocabulary files", () => {
       group: "Streets and transportation",
       sourceId: "300007836",
       useNote: "Use when the photo shows people on the bridge.",
+      helpText: "Bridges for vehicles or pedestrians, crossing water, roads or valleys.",
     })
+    expect(types.find((t) => t.id === "railroad-stations")?.label).toBe("Train stations")
     expect(types.find((t) => t.id === "other")).toMatchObject({
       source: "VOICE",
       group: "Other",
       sourceId: null,
       uri: null,
     })
+  })
+
+  it("derives the label from the term when display_label is missing or empty", () => {
+    const head = "term,source,space_group"
+    expect(loadSpaceTypes(`${head}\nbridges (built works),Getty AAT,Streets\n`)[0]).toMatchObject({
+      label: "Bridges",
+      helpText: "",
+    })
+    expect(loadSpaceTypes(`${head},display_label\nservice stations,Getty AAT,Commercial,\n`)[0].label).toBe(
+      "Service stations",
+    )
   })
 
   it("refuses two rows with the same id", () => {
