@@ -7,7 +7,6 @@ import { store } from "@/lib/data"
 import { mediaProcessingEnabled } from "@/lib/jobs/config"
 import type { PointPageOptions } from "@/lib/data/repository"
 import type { ModerationItem } from "@/lib/domain/schema"
-import { fileLabels } from "@/lib/points/media"
 
 /*
  * Read helpers for Server Components. `connection()` marks the read as request-time
@@ -134,20 +133,10 @@ export const getSubmissionProcessing = cache(async () => {
 })
 
 /** A story's audit log (submissions, reviews, withdrawals), newest first. */
-/** A reported or held item, with names for the files its reports are about ("Photo 2"). */
-export type ModerationEntry = ModerationItem & { fileNames: Record<string, string> }
-
 /** The moderation queue (severe first, then oldest). Check `report: ["moderate"]` before calling. */
-export const getModerationQueue = cache(async (): Promise<ModerationEntry[]> => {
+export const getModerationQueue = cache(async (): Promise<ModerationItem[]> => {
   await connection()
-  const items = await store.moderation.queue()
-  return Promise.all(
-    items.map(async (item) => {
-      if (item.target.type !== "point" || !item.reports.some((r) => r.mediaId)) return { ...item, fileNames: {} }
-      const point = await store.points.get(item.target.id)
-      return { ...item, fileNames: Object.fromEntries(fileLabels(point?.media ?? []).map((f) => [f.id, f.label])) }
-    }),
-  )
+  return store.moderation.queue()
 })
 
 /** Items with open reports or holds, for the Review badge. Moderators only. */

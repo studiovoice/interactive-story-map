@@ -1,6 +1,6 @@
 import { FileTextIcon, MicIcon, PlayIcon } from "lucide-react"
 import type { MediaAsset, Point } from "@/lib/domain/schema"
-import { coverMedia, isVisual } from "@/lib/points/media"
+import { pointFile } from "@/lib/points/media"
 import { mediaThumbnailUrl, mediaUrl } from "@/lib/storage/client"
 import { parseLocal, timeOfDay } from "@/lib/time"
 import { cn } from "@/lib/utils"
@@ -85,9 +85,9 @@ export function formatDurationSec(sec?: number) {
 }
 
 /**
- * The point's cover (see `coverMedia`), for thumbnails and previews: the real image or video
- * frame when it has a URL, an icon for audio or documents, and the generated placeholder scene
- * for a point with no files. To show every file, use `PointMediaViewer`.
+ * The point's file as a cover, for thumbnails and previews: the real image or video frame when it
+ * has a URL, an icon for audio or documents, and the generated placeholder scene for a point with
+ * no file. To show (and play) the file itself, use `PointMediaViewer`.
  */
 export function PointMedia({
   point,
@@ -99,12 +99,11 @@ export function PointMedia({
   /** The "Photo"/"Video" label and play icon. Off for small thumbnails. */
   badge?: boolean
 }) {
-  const media = coverMedia(point.media)
+  const media = pointFile(point.media)
   const url = media ? mediaUrl(media) : null
   // Covers are small: the thumbnail when processing made one (for a video, a frame instead of the video).
   const thumbnail = media ? mediaThumbnailUrl(media) : null
   const duration = formatDurationSec(media?.durationSec)
-  const more = point.media.filter(isVisual).length - 1
 
   let content: React.ReactNode
   if ((media?.kind === "image" || media?.kind === "video") && thumbnail) {
@@ -123,8 +122,7 @@ export function PointMedia({
         <MicIcon className="size-6" />
       </span>
     )
-  } else if (!media && point.media.length) {
-    // Only documents.
+  } else if (media?.kind === "document") {
     content = (
       <span className="grid size-full place-items-center bg-muted text-muted-foreground">
         <FileTextIcon className="size-6" />
@@ -148,54 +146,37 @@ export function PointMedia({
           {isVideo ? `Video${duration ? ` · ${duration}` : ""}` : "Photo"}
         </span>
       )}
-      {more > 0 && (
-        <span
-          className={cn(
-            "absolute rounded-full bg-black/65 font-medium text-white tabular-nums",
-            badge
-              ? "right-1.5 bottom-1.5 px-1.5 py-px text-[10.5px]"
-              : "right-0.5 bottom-0.5 px-1 text-[9px] leading-3.5",
-          )}
-          aria-label={`${more} more`}
-        >
-          +{more}
-        </span>
-      )}
     </span>
   )
 }
 
-/** Link text for a document without a label: its type, numbered when there are several. */
-function documentFallbackLabel(doc: MediaAsset, index: number, count: number): string {
-  const type =
-    doc.mimeType === "application/pdf" ? "PDF document" : doc.mimeType === "text/plain" ? "Text document" : "Document"
-  return count > 1 ? `${type} ${index + 1}` : type
+/** Link text for a document without a label: its type. */
+function documentFallbackLabel(doc: MediaAsset): string {
+  return doc.mimeType === "application/pdf"
+    ? "PDF document"
+    : doc.mimeType === "text/plain"
+      ? "Text document"
+      : "Document"
 }
 
+/** A link to the point's file when it's a document (the viewer shows the other kinds). */
 export function AttachmentList({ point }: { point: Point }) {
-  const docs = point.media.filter((m) => m.kind === "document")
-  if (!docs.length) return null
+  const doc = pointFile(point.media)
+  if (doc?.kind !== "document") return null
+  const url = mediaUrl(doc)
+  const label = doc.fileName || (doc.source === "external" && url) || documentFallbackLabel(doc)
   return (
-    <div className="flex flex-col gap-1.5">
-      {docs.map((d, i) => {
-        const url = mediaUrl(d)
-        const label = d.fileName || (d.source === "external" && url) || documentFallbackLabel(d, i, docs.length)
-        return (
-          <a
-            key={d.id}
-            href={url ?? undefined}
-            target="_blank"
-            rel="noreferrer"
-            className={cn(
-              "flex items-center gap-1.5 rounded-md border px-2 py-1.5 text-xs",
-              url ? "hover:bg-muted" : "pointer-events-none",
-            )}
-          >
-            <FileTextIcon className="size-3.5 shrink-0 text-muted-foreground" />
-            <span className="truncate">{label}</span>
-          </a>
-        )
-      })}
-    </div>
+    <a
+      href={url ?? undefined}
+      target="_blank"
+      rel="noreferrer"
+      className={cn(
+        "flex items-center gap-1.5 rounded-md border px-2 py-1.5 text-xs",
+        url ? "hover:bg-muted" : "pointer-events-none",
+      )}
+    >
+      <FileTextIcon className="size-3.5 shrink-0 text-muted-foreground" />
+      <span className="truncate">{label}</span>
+    </a>
   )
 }

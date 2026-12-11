@@ -27,8 +27,7 @@ import {
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { decideModeration, holdContent, type ModerationInput } from "@/lib/actions"
-import { REPORT_REASONS, type ReportTarget } from "@/lib/domain/schema"
-import type { ModerationEntry } from "@/lib/queries"
+import { REPORT_REASONS, type ModerationItem, type ReportTarget } from "@/lib/domain/schema"
 import { cn } from "@/lib/utils"
 
 const when = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" })
@@ -43,7 +42,7 @@ const STATUS: Record<string, string> = {
 }
 
 /** Reported and held items, each with its open reports and the decisions. */
-export function ModerationQueue({ items }: { items: ModerationEntry[] }) {
+export function ModerationQueue({ items }: { items: ModerationItem[] }) {
   return (
     <ol className="flex flex-col gap-3">
       {items.map((item) => (
@@ -57,7 +56,7 @@ export function ModerationQueue({ items }: { items: ModerationEntry[] }) {
 
 type Decision = ModerationInput["action"] | "hold"
 
-function ModerationCard({ item }: { item: ModerationEntry }) {
+function ModerationCard({ item }: { item: ModerationItem }) {
   const [deciding, setDeciding] = useState<Decision | null>(null)
   const { target } = item
   const isPoint = target.type === "point"
@@ -110,7 +109,6 @@ function ModerationCard({ item }: { item: ModerationEntry }) {
                   <span className={cn("font-medium", r.severe && "text-destructive")}>
                     {REPORT_REASONS[r.reason].label}
                   </span>
-                  {r.mediaId && <Badge variant="outline">{item.fileNames[r.mediaId] ?? "A file since removed"}</Badge>}
                   {r.spam && <Badge variant="outline">Looks like spam</Badge>}
                   <span className="ml-auto text-xs text-muted-foreground">{when.format(new Date(r.createdAt))}</span>
                 </div>

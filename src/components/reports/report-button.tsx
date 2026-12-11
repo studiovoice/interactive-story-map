@@ -14,7 +14,6 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 import { Field, FieldDescription, FieldError, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { useViewerRole } from "@/lib/auth/client"
 import { REPORT_REASONS, reportReasons, type ReportReason, type ReportTarget } from "@/lib/domain/schema"
@@ -23,20 +22,13 @@ import { REPORT_MAX_LENGTH, REPORT_MIN_LENGTH } from "@/lib/reports/schema"
 import { turnstileSiteKey } from "@/lib/submissions/site-key"
 import { cn } from "@/lib/utils"
 
-const WHOLE = "whole"
-
-/**
- * "Report" and its dialog, for a point or a story anyone can see. `files`: the point's files, to
- * say which one the report is about (offered when there are several).
- */
+/** "Report" and its dialog, for a point or a story anyone can see. */
 export function ReportButton({
   target,
-  files = [],
   className,
   iconOnly = false,
 }: {
   target: ReportTarget
-  files?: { id: string; label: string }[]
   className?: string
   iconOnly?: boolean
 }) {
@@ -58,26 +50,17 @@ export function ReportButton({
       </DialogTrigger>
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
         {/* Remounted each time it opens: a fresh form and captcha. */}
-        {open && <ReportForm target={target} files={files} onClose={() => setOpen(false)} />}
+        {open && <ReportForm target={target} onClose={() => setOpen(false)} />}
       </DialogContent>
     </Dialog>
   )
 }
 
-function ReportForm({
-  target,
-  files,
-  onClose,
-}: {
-  target: ReportTarget
-  files: { id: string; label: string }[]
-  onClose: () => void
-}) {
+function ReportForm({ target, onClose }: { target: ReportTarget; onClose: () => void }) {
   const id = useId()
   const staff = useViewerRole() !== null
   const what = target.type === "point" ? "point" : "story"
   const [reason, setReason] = useState<ReportReason | null>(null)
-  const [mediaId, setMediaId] = useState(WHOLE)
   const [justification, setJustification] = useState("")
   const [token, setToken] = useState<string | null>(null)
   const [captchaReset, setCaptchaReset] = useState(0)
@@ -119,7 +102,7 @@ function ReportForm({
     startTransition(async () => {
       const res = await sendReport({
         target,
-        mediaId: mediaId === WHOLE ? null : mediaId,
+        mediaId: null,
         reason: reason!,
         justification: text,
         captchaToken: token ?? undefined,
@@ -169,25 +152,6 @@ function ReportForm({
         </div>
         <FieldError>{errors.reason}</FieldError>
       </FieldSet>
-
-      {files.length > 1 && (
-        <Field>
-          <FieldLabel htmlFor={`${id}-file`}>Which file?</FieldLabel>
-          <Select value={mediaId} onValueChange={setMediaId}>
-            <SelectTrigger id={`${id}-file`} className="w-full sm:w-60">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={WHOLE}>The whole point</SelectItem>
-              {files.map((f) => (
-                <SelectItem key={f.id} value={f.id}>
-                  {f.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
-      )}
 
       <Field data-invalid={!!errors.justification}>
         <FieldLabel htmlFor={`${id}-why`}>Tell us more</FieldLabel>

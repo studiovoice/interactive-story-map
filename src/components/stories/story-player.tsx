@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { ReportButton } from "@/components/reports/report-button"
 import { HoldButton } from "@/components/moderation/moderation-queue"
-import { fileLabels, hasVideo } from "@/lib/points/media"
+import { hasVideo } from "@/lib/points/media"
 import type { StoryDetail } from "@/lib/domain/schema"
 import { boundsOf, lineFeature } from "@/lib/geo"
 import {
@@ -555,12 +555,7 @@ function StoryCard({
         <>
           <PointMediaViewer point={it.point} className="shrink-0" />
           <div className="relative pr-7">
-            <ReportButton
-              target={{ type: "point", id: it.point.id }}
-              files={fileLabels(it.point.media)}
-              iconOnly
-              className="absolute -top-1 right-0"
-            />
+            <ReportButton target={{ type: "point", id: it.point.id }} iconOnly className="absolute -top-1 right-0" />
             <div className="text-[12.5px] leading-snug font-medium">{it.point.title}</div>
             <div className="mt-0.5 text-[11px] text-muted-foreground">
               {[
