@@ -161,7 +161,6 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
             tags: ["a", "b c"],
             contributor: "M. R.",
             media: [
-              { id: "med_aaaaaaaaaaaa", kind: "video", source: "external", url: "https://x.test/v.mp4", durationSec: 18 },
               {
                 id: "med_bbbbbbbbbbbb",
                 kind: "image",
@@ -177,7 +176,7 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         expect(got).toEqual(p)
         expect(got!.capturedAt).toBe("2026-03-14T10:05")
         expect(got!.location).toEqual([2.352222, 48.856613])
-        expect(got!.media).toHaveLength(2)
+        expect(got!.media).toHaveLength(1)
 
         const withSeconds = await store.points.create(pointInput({ capturedAt: "2026-03-14T10:05:30" }))
         expect((await store.points.get(withSeconds.id))!.capturedAt).toBe("2026-03-14T10:05:30")
@@ -255,11 +254,7 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
             title: "Loose",
             locationPrecision: "approximate",
             locationRadiusM: 250,
-            media: [
-              { id: "med_cccccccccccc", kind: "video", source: "external", url: "https://x.test/v.mp4" },
-              { id: "med_dddddddddddd", kind: "image", source: "external", url: "https://x.test/a.jpg" },
-              { id: "med_eeeeeeeeeeee", kind: "video", source: "external", url: "https://x.test/w.mp4" },
-            ],
+            media: [{ id: "med_cccccccccccc", kind: "video", source: "external", url: "https://x.test/v.mp4" }],
           }),
         )
         const rows = await store.points.mapList(STAFF)
@@ -278,7 +273,7 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
           inStory: false,
           locationPrecision: "approximate",
           locationRadiusM: 250,
-          mediaKinds: ["video", "image", "video"],
+          mediaKinds: ["video"],
         })
       })
 
@@ -442,7 +437,7 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
       it("only find a file's point when the audience may see it", async () => {
         const file = (id: string) => ({ id, kind: "image" as const, source: "storage" as const, storageKey: `points/${id}/image.jpg` })
         const { story } = await storyWithPoints(0)
-        const inStory = await store.points.create(pointInput({ media: [file("med_aaaaaaaaaaaa"), file("med_bbbbbbbbbbbb")] }))
+        const inStory = await store.points.create(pointInput({ media: [file("med_aaaaaaaaaaaa")] }))
         const loose = await store.points.create(pointInput({ media: [file("med_cccccccccccc")] }))
         await store.stories.saveChapters(story.id, [
           { id: "ch_one000000000", title: "One", points: [{ pointId: inStory.id }] },
@@ -454,10 +449,11 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         await publish(story.id)
         // Published, but the public only gets files once their hidden data is removed.
         expect(await store.points.mediaOwner("med_aaaaaaaaaaaa", PUBLIC)).toBeNull()
-        for (const id of ["med_aaaaaaaaaaaa", "med_bbbbbbbbbbbb"])
-          await store.points.mediaProcessed(inStory.id, id, { storageKey: `points/${id}/image.jpg`, thumbnailKey: null })
+        await store.points.mediaProcessed(inStory.id, "med_aaaaaaaaaaaa", {
+          storageKey: "points/med_aaaaaaaaaaaa/image.jpg",
+          thumbnailKey: null,
+        })
         expect(await store.points.mediaOwner("med_aaaaaaaaaaaa", PUBLIC)).toBe(inStory.id)
-        expect(await store.points.mediaOwner("med_bbbbbbbbbbbb", PUBLIC)).toBe(inStory.id)
         expect(await store.points.mediaOwner("med_cccccccccccc", PUBLIC)).toBeNull()
         expect(await store.points.mediaOwner("med_cccccccccccc", STAFF)).toBe(loose.id)
         expect(await store.points.mediaOwner("med_dddddddddddd", STAFF)).toBeNull()
@@ -564,7 +560,7 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
             title: "Half",
             issueIds: ["racism", "housing"],
             capturedAt: "2026-03-14T10:00",
-            media: [file("c", "bridges"), file("d")],
+            media: [file("d")],
           }),
         )
         const rejected = await store.points.create(pointInput({ title: "Rejected" }))
@@ -581,7 +577,7 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         expect(await titles({ status: "rejected" })).toEqual([]) // curators never see rejected points
         expect(await titles({ ...SCREENER, status: "rejected" })).toEqual(["Rejected"])
         expect(await titles({ issueId: "racism" })).toEqual(["Done", "Half"])
-        expect(await titles({ spaceTypeId: "bridges" })).toEqual(["Done", "Half"])
+        expect(await titles({ spaceTypeId: "bridges" })).toEqual(["Done"])
         expect(await titles({ usage: "unused" })).toEqual(["Half", "No time"])
         expect(await titles({ usage: "in-draft" })).toEqual(["Done"])
         expect(await titles({ missing: "issues" })).toEqual(["No issue"])
@@ -666,7 +662,7 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         await expect(store.points.page({ ...STAFF, capturedFrom: "14/03/2026" })).rejects.toThrow(/YYYY-MM-DD/)
       })
 
-      it("filters by type: has a file of that kind, or no files for notes", async () => {
+      it("filters by type: the kind of its file, or no file for notes", async () => {
         const file = (kind: "image" | "video" | "audio" | "document", n: number) => ({
           id: `med_${kind.slice(0, 3)}${n}00000000`.slice(0, 16),
           kind,
@@ -674,14 +670,15 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
           url: `https://x.test/${kind}${n}`,
         })
         const photo = await store.points.create(pointInput({ media: [file("image", 1)] }))
-        const mixed = await store.points.create(pointInput({ media: [file("audio", 1), file("video", 1)] }))
+        const clip = await store.points.create(pointInput({ media: [file("audio", 1)] }))
+        const video = await store.points.create(pointInput({ media: [file("video", 1)] }))
         const doc = await store.points.create(pointInput({ media: [file("document", 1)] }))
         const note = await store.points.create(pointInput())
         const ids = async (type: "image" | "video" | "audio" | "document" | "note") =>
           (await store.points.page({ ...STAFF, type })).rows.map((r) => r.id).sort()
         expect(await ids("image")).toEqual([photo.id])
-        expect(await ids("video")).toEqual([mixed.id])
-        expect(await ids("audio")).toEqual([mixed.id])
+        expect(await ids("video")).toEqual([video.id])
+        expect(await ids("audio")).toEqual([clip.id])
         expect(await ids("document")).toEqual([doc.id])
         expect(await ids("note")).toEqual([note.id])
       })
@@ -1260,17 +1257,12 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
 
       it("records where each file came from", async () => {
         const video = { id: "med_video0000000", kind: "video" as const, url: "https://example.org/b.mp4" }
-        const p = await store.points.create(
-          pointInput({
-            media: [
-              { ...photo, sourcingType: "own" },
-              { ...video, sourcingType: "online", sourceUrl: "https://news.example/clip" },
-            ],
-          }),
+        const own = await store.points.create(pointInput({ media: [{ ...photo, sourcingType: "own" }] }))
+        const found = await store.points.create(
+          pointInput({ media: [{ ...video, sourcingType: "online", sourceUrl: "https://news.example/clip" }] }),
         )
-        const read = await store.points.get(p.id)
-        expect(read?.media).toMatchObject([
-          { ...photo, sourcingType: "own" },
+        expect((await store.points.get(own.id))?.media).toMatchObject([{ ...photo, sourcingType: "own" }])
+        expect((await store.points.get(found.id))?.media).toMatchObject([
           { ...video, sourcingType: "online", sourceUrl: "https://news.example/clip" },
         ])
       })
@@ -1305,27 +1297,24 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
           .map((j) => [mediaIdOf(j), j.status])
           .sort()
 
-      it("queues a job for each saved file, in the same save", async () => {
+      it("queues a job for a saved file, in the same save", async () => {
         const external = { id: "med_ext00000000", kind: "image" as const, url: "https://example.org/a.jpg" }
         const tmp = { ...stored("med_tmp00000000"), storageKey: "tmp/med_tmp00000000/image.jpg" }
-        const staff = await store.points.create(
-          pointInput({ media: [stored("med_one00000000"), external, tmp, stored("med_two00000000", "video")] }),
-        )
-        // Only saved files (under points/): not links, not unsaved uploads.
-        expect(await jobsFor(staff.id)).toEqual([
-          ["med_one00000000", "queued"],
-          ["med_two00000000", "queued"],
-        ])
+        const staff = await store.points.create(pointInput({ media: [stored("med_one00000000")] }))
+        expect(await jobsFor(staff.id)).toEqual([["med_one00000000", "queued"]])
         // Staff points stay usable meanwhile.
         expect(staff.processingStatus).toBe("ready")
+        // Only saved files (under points/): not links, not unsaved uploads.
+        for (const file of [external, tmp]) {
+          const p = await store.points.create(pointInput({ media: [file] }))
+          expect(await jobsFor(p.id)).toEqual([])
+        }
 
-        // Editing queues only files the point didn't have.
-        await store.points.update(staff.id, { media: [...staff.media, stored("med_three0000000")] })
-        expect((await jobsFor(staff.id)).map(([id]) => id)).toEqual([
-          "med_one00000000",
-          "med_three0000000",
-          "med_two00000000",
-        ])
+        // Editing queues only a file the point didn't have: the same file again queues nothing.
+        await store.points.update(staff.id, { title: "Edited", media: staff.media })
+        expect(await jobsFor(staff.id)).toEqual([["med_one00000000", "queued"]])
+        await store.points.update(staff.id, { media: [stored("med_two00000000", "video")] })
+        expect((await jobsFor(staff.id)).map(([id]) => id)).toEqual(["med_one00000000", "med_two00000000"])
       })
 
       it("never takes processing results from a form", async () => {
@@ -1342,47 +1331,37 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         expect(edited.media[0]).toMatchObject({ processedAt: done.processedAt, thumbnailKey: "points/med_forged000000/thumb.jpg" })
       })
 
-      it("makes a submission ready once every file is processed", async () => {
-        const p = await store.points.create(
-          pointInput({ media: [stored("med_a0000000000"), stored("med_b0000000000", "video")] }),
-          PUBLIC_ORIGIN,
-        )
+      it("makes a submission ready once its file is processed", async () => {
+        const p = await store.points.create(pointInput({ media: [stored("med_b0000000000", "video")] }), PUBLIC_ORIGIN)
         expect(p.processingStatus).toBe("processing")
         expect(await store.points.processingCounts()).toEqual({ processing: 1, failed: 0 })
 
-        const result = (id: string, kind = "image.jpg") => ({ storageKey: `points/${id}/${kind}`, thumbnailKey: `points/${id}/thumb.jpg` })
-        expect(await store.points.mediaProcessed(p.id, "med_a0000000000", result("med_a0000000000"))).toBe("saved")
-        expect((await store.points.get(p.id))!.processingStatus).toBe("processing")
+        const result = (id: string, kind: string) => ({ storageKey: `points/${id}/${kind}`, thumbnailKey: `points/${id}/thumb.jpg` })
         // A key that isn't the file's (replaced meanwhile) or a missing file saves nothing.
         expect(await store.points.mediaProcessed(p.id, "med_b0000000000", result("med_b0000000000", "other.mp4"))).toBe("gone")
-        expect(await store.points.mediaProcessed("pt_missing", "med_b0000000000", result("med_b0000000000"))).toBe("gone")
+        expect(await store.points.mediaProcessed("pt_missing", "med_b0000000000", result("med_b0000000000", "video.mp4"))).toBe("gone")
 
         expect(await store.points.mediaProcessed(p.id, "med_b0000000000", result("med_b0000000000", "video.mp4"))).toBe("saved")
         const ready = (await store.points.get(p.id))!
         expect(ready.processingStatus).toBe("ready")
-        expect(ready.media.map((m) => m.thumbnailKey)).toEqual(["points/med_a0000000000/thumb.jpg", "points/med_b0000000000/thumb.jpg"])
+        expect(ready.media.map((m) => m.thumbnailKey)).toEqual(["points/med_b0000000000/thumb.jpg"])
         expect(ready.updatedAt).toBe(p.updatedAt) // not an edit
         expect(await store.points.countSubmitted()).toBe(1)
       })
 
       it("fails a submission whose file can't be processed, and retries it", async () => {
-        const p = await store.points.create(pointInput({ media: [stored("med_bad00000000"), stored("med_ok000000000")] }), PUBLIC_ORIGIN)
-        await store.points.mediaProcessed(p.id, "med_ok000000000", { storageKey: "points/med_ok000000000/image.jpg", thumbnailKey: null })
+        const p = await store.points.create(pointInput({ media: [stored("med_bad00000000")] }), PUBLIC_ORIGIN)
         await store.points.mediaFailed(p.id, "med_bad00000000")
         expect((await store.points.get(p.id))!.processingStatus).toBe("failed")
         expect(await store.points.processingCounts()).toEqual({ processing: 0, failed: 1 })
         // Not in the queue, can't be screened.
         expect(await store.points.countSubmitted()).toBe(0)
 
-        // Both files still have a job waiting, so retrying queues nothing.
+        // The file still has a job waiting, so retrying queues nothing.
         expect(await store.points.retryProcessing(p.id)).toBe(0)
-        for (let i = 0; i < 2; i++) {
-          const job = (await store.jobs.claim(["media.process"], 60)).job!
-          if (mediaIdOf(job) === "med_bad00000000")
-            expect(await store.jobs.fail(job.id, job.leaseToken!, "unreadable", { retry: false })).toMatchObject({ status: "failed" })
-          else expect(await store.jobs.complete(job.id, job.leaseToken!)).toBe(true)
-        }
-        // Only the unprocessed file is queued again, and the submission waits again.
+        const job = (await store.jobs.claim(["media.process"], 60)).job!
+        expect(await store.jobs.fail(job.id, job.leaseToken!, "unreadable", { retry: false })).toMatchObject({ status: "failed" })
+        // Once its job has given up, the file is queued again, and the submission waits again.
         expect(await store.points.retryProcessing(p.id)).toBe(1)
         expect((await store.points.get(p.id))!.processingStatus).toBe("processing")
         expect(
@@ -1404,11 +1383,14 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
     })
 
     describe("jobs", () => {
+      /** `n` points with a stored file each: one queued job per point. */
       const queue = async (n: number) => {
-        const p = await store.points.create(
-          pointInput({ media: Array.from({ length: n }, (_, i) => stored(`med_job${i}00000000`)) }),
-        )
-        return (await store.jobs.forPoint(p.id)).filter((j) => j.kind === "media.process")
+        const jobs: Job[] = []
+        for (let i = 0; i < n; i++) {
+          const p = await store.points.create(pointInput({ media: [stored(`med_job${i}00000000`)] }))
+          jobs.push(...(await store.jobs.forPoint(p.id)).filter((j) => j.kind === "media.process"))
+        }
+        return jobs
       }
 
       it("hands out due jobs oldest first, one worker each", async () => {

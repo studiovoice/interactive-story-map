@@ -35,8 +35,14 @@ export const mediaKindSchema = z.enum(mediaKinds)
 export type MediaKind = z.infer<typeof mediaKindSchema>
 
 /**
- * What a point is, for filtering: it has a file of that kind (a point with photos and a video is
- * both), or `note` for a point without files. Points have no type of their own (see lib/points/media.ts).
+ * A point holds at most this many files: one file per point keeps each contribution focused, and
+ * makes it clear which file a point (and a story chapter using it) is about.
+ */
+export const MAX_POINT_FILES = 1
+
+/**
+ * What a point is, for filtering: the kind of its file, or `note` for a point without one. Points
+ * have no type of their own (see lib/points/media.ts).
  */
 export const pointTypes = [...mediaKinds, "note"] as const
 export type PointType = (typeof pointTypes)[number]
@@ -71,7 +77,7 @@ export const mediaAssetSchema = z.object({
   mimeType: z.string().optional(),
   /** For video/audio. */
   durationSec: z.number().nonnegative().optional(),
-  /** What kind of place the file shows (a `SpaceType` id), set when labelling. Per file: one point can show several. */
+  /** What kind of place the file shows (a `SpaceType` id), set when labelling. */
   spaceTypeId: idSchema.optional(),
   /** Where this file came from (see `sourcingTypes`); unset when not recorded. */
   sourcingType: sourcingTypeSchema.optional(),
@@ -124,8 +130,11 @@ export const pointInputSchema = z.object({
   /** The issues it's about (`Issue` ids), set when labelling. Free `tags` stay alongside. */
   issueIds: z.array(idSchema).max(10).default([]),
   contributor: z.string().trim().max(120).default(""),
-  /** In display order: the first image or video is the cover (see lib/points/media.ts). */
-  media: z.array(mediaAssetSchema).max(20).default([]),
+  /**
+   * The point's file, if any: a list of at most `MAX_POINT_FILES` (one), kept as a list so the
+   * stored shape (a jsonb array) and file-by-file code (processing, storage) stay as they are.
+   */
+  media: z.array(mediaAssetSchema).max(MAX_POINT_FILES, "A point can hold one file").default([]),
   textType: textTypeSchema.default("description"),
   /** The language of the title and description, as a BCP 47 tag ("en", "es", "pt-BR"); null if not given. */
   language: z

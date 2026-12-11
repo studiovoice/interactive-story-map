@@ -47,12 +47,6 @@
           "kind": "video",
           "source": "external",
           "durationSec": 18
-        },
-        {
-          "id": "med_seed1d",
-          "kind": "document",
-          "source": "external",
-          "fileName": "volunteer-flyer.pdf"
         }
       ],
       "createdAt": "2026-03-15T09:00:00.000Z",
@@ -444,12 +438,6 @@
           "kind": "video",
           "source": "external",
           "durationSec": 21
-        },
-        {
-          "id": "med_seed102d",
-          "kind": "document",
-          "source": "external",
-          "fileName": "set-list.jpg"
         }
       ],
       "createdAt": "2026-03-15T09:00:00.000Z",
@@ -634,12 +622,6 @@
           "kind": "video",
           "source": "external",
           "durationSec": 21
-        },
-        {
-          "id": "med_seed110d",
-          "kind": "document",
-          "source": "external",
-          "fileName": "set-list.jpg"
         }
       ],
       "createdAt": "2026-03-15T09:00:00.000Z",
@@ -824,12 +806,6 @@
           "kind": "video",
           "source": "external",
           "durationSec": 21
-        },
-        {
-          "id": "med_seed118d",
-          "kind": "document",
-          "source": "external",
-          "fileName": "set-list.jpg"
         }
       ],
       "createdAt": "2026-03-15T09:00:00.000Z",
