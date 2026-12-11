@@ -39,7 +39,7 @@ const TYPE_LABELS: Record<PointType, string> = {
   video: "Videos",
   audio: "Audio",
   document: "Documents",
-  note: "Notes (no files)",
+  note: "Notes (no file)",
 }
 
 /**

@@ -19,7 +19,7 @@ import { Input } from "@/components/ui/input"
 import { updatePointMetadata } from "@/lib/actions"
 import type { Point } from "@/lib/domain/schema"
 import { formatMeters } from "@/lib/location"
-import { mediaSummary } from "@/lib/points/media"
+import { mediaSummary, pointFile } from "@/lib/points/media"
 import { IssuePicker, SpaceTypeSelect, type Vocab } from "./label-fields"
 import { PointMedia } from "./point-media"
 import { placeLine } from "@/lib/points/place-label"
@@ -37,8 +37,9 @@ export function PointMetadataForm({ point, vocab }: { point: Point; vocab: Vocab
   const [approximate, setApproximate] = useState(point.timePrecision === "approximate")
   const [tags, setTags] = useState(point.tags.join(", "))
   const [issueIds, setIssueIds] = useState(point.issueIds)
+  const file = pointFile(point.media)
   const [spaceTypes, setSpaceTypes] = useState<Record<string, string | null>>(() =>
-    Object.fromEntries(point.media.map((m) => [m.id, m.spaceTypeId ?? null])),
+    file ? { [file.id]: file.spaceTypeId ?? null } : {},
   )
   const [errors, setErrors] = useState<Record<string, string[]>>({})
 
@@ -117,28 +118,17 @@ export function PointMetadataForm({ point, vocab }: { point: Point; vocab: Vocab
           <FieldError errors={err("issueIds")} />
         </Field>
 
-        {point.media.length > 0 && (
-          <FieldSet>
-            <FieldLegend variant="label">Space type of each file</FieldLegend>
-            <FieldDescription>What kind of place the photo, video or recording shows.</FieldDescription>
-            <ul className="flex flex-col gap-2">
-              {point.media.map((m, i) => (
-                <li key={m.id} className="flex items-center gap-3">
-                  <PointMedia
-                    point={{ ...point, media: [m] }}
-                    badge={false}
-                    className="aspect-video w-20 shrink-0 rounded-md"
-                  />
-                  <SpaceTypeSelect
-                    spaceTypes={vocab.spaceTypes}
-                    value={spaceTypes[m.id] ?? undefined}
-                    onChange={(id) => setSpaceTypes((s) => ({ ...s, [m.id]: id ?? null }))}
-                    aria-label={`Space type of file ${i + 1}`}
-                  />
-                </li>
-              ))}
-            </ul>
-          </FieldSet>
+        {file && (
+          <Field>
+            <FieldLabel htmlFor="space-type">Space type</FieldLabel>
+            <SpaceTypeSelect
+              id="space-type"
+              spaceTypes={vocab.spaceTypes}
+              value={spaceTypes[file.id] ?? undefined}
+              onChange={(id) => setSpaceTypes({ [file.id]: id ?? null })}
+            />
+            <FieldDescription>What kind of place the file shows.</FieldDescription>
+          </Field>
         )}
 
         <Field data-invalid={!!errors.tags}>

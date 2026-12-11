@@ -133,7 +133,7 @@ export function SubmissionQueue({
             <EmptyTitle>{tab === "waiting" ? "Nothing to screen" : "No rejected submissions"}</EmptyTitle>
             <EmptyDescription>
               {tab === "waiting"
-                ? "Public submissions show up here once their files are processed."
+                ? "Public submissions show up here once their file is processed."
                 : "Rejected submissions stay here for 30 days, in case one should be restored."}
             </EmptyDescription>
           </EmptyHeader>
@@ -193,7 +193,7 @@ export function SubmissionQueue({
                     {[
                       placeLine(p) || "No place name",
                       formatCaptured(p.capturedAt, p.timePrecision === "approximate"),
-                      p.media.length ? mediaSummary(p.media) : "No files",
+                      p.media.length ? mediaSummary(p.media) : "No file",
                       `Submitted ${formatInstant(p.createdAt)}`,
                     ].join(" · ")}
                   </p>
@@ -246,8 +246,8 @@ export function SubmissionQueue({
         title={deleting && deleting.length > 1 ? `Delete ${deleting.length} submissions?` : "Delete this submission?"}
         description={
           tab === "waiting"
-            ? "For spam: deleted now with its files, without the 30 days a rejection waits. This can't be undone."
-            : "Deleted now with its files, instead of after 30 days. This can't be undone."
+            ? "For spam: deleted now with its file, without the 30 days a rejection waits. This can't be undone."
+            : "Deleted now with its file, instead of after 30 days. This can't be undone."
         }
         successMessage="Deleted"
         action={async () => {

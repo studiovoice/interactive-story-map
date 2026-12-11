@@ -68,12 +68,14 @@ const NONE = "__none"
  * shows its help text; the curators' use notes are reference only and stay out of the picker.
  */
 export function SpaceTypeSelect({
+  id,
   spaceTypes,
   value,
   onChange,
   className,
   "aria-label": ariaLabel = "Space type",
 }: {
+  id?: string
   spaceTypes: SpaceType[]
   value: string | undefined
   onChange: (id: string | undefined) => void
@@ -85,7 +87,12 @@ export function SpaceTypeSelect({
   const current = spaceTypes.find((t) => t.id === value)
   return (
     <Select value={value ?? NONE} onValueChange={(v) => onChange(v === NONE ? undefined : v)}>
-      <SelectTrigger className={cn("w-full", className)} aria-label={ariaLabel} title={current?.helpText || undefined}>
+      <SelectTrigger
+        id={id}
+        className={cn("w-full", className)}
+        aria-label={ariaLabel}
+        title={current?.helpText || undefined}
+      >
         <SelectValue placeholder="Space type" />
       </SelectTrigger>
       <SelectContent className="max-w-[min(32rem,calc(100vw-2rem))]">

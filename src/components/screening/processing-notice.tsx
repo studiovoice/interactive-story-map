@@ -49,7 +49,7 @@ export function ProcessingNotice({
     start(async () => {
       const res = await retrySubmissionProcessing(id)
       if (!res.ok) return void toast.error(res.error)
-      toast.success("Processing its files again")
+      toast.success("Processing its file again")
     })
   }
 
@@ -86,7 +86,7 @@ export function ProcessingNotice({
           <h2 className="flex items-center gap-2 text-sm font-medium">
             <LoaderIcon className="size-4 text-muted-foreground" aria-hidden />
             {processing === 1
-              ? "1 submission is having hidden data removed from its files"
+              ? "1 submission is having hidden data removed from its file"
               : `${processing} submissions are having hidden data removed from their files`}
           </h2>
           <p className="text-sm text-muted-foreground">
@@ -102,7 +102,7 @@ export function ProcessingNotice({
         <section className="flex flex-col gap-2 rounded-lg border border-destructive/40 p-3">
           <h2 className="flex items-center gap-2 text-sm font-medium">
             <TriangleAlertIcon className="size-4 text-destructive" aria-hidden />
-            {failed === 1 ? "1 submission's files" : `${failed} submissions' files`} couldn&apos;t be processed
+            {failed === 1 ? "1 submission's file" : `${failed} submissions' files`} couldn&apos;t be processed
           </h2>
           <p className="text-sm text-muted-foreground">
             They can&apos;t be screened until their hidden data is removed. Try again, or delete them if the files are
@@ -125,7 +125,7 @@ export function ProcessingNotice({
         open={deleting !== null}
         onOpenChange={(open) => !open && setDeleting(null)}
         title="Delete this submission?"
-        description="Deleted now with its files. This can't be undone."
+        description="Deleted now with its file. This can't be undone."
         successMessage="Deleted"
         action={() => deleteSubmissions(deleting ? [deleting] : [])}
       />

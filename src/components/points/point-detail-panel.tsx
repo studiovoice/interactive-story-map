@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import type { MapPoint, Point, PointDetail } from "@/lib/domain/schema"
 import { isFuzzy, locationPrecisionLabel } from "@/lib/location"
-import { fileLabels, mediaSummary } from "@/lib/points/media"
+import { mediaSummary } from "@/lib/points/media"
 import { formatCaptured } from "@/lib/time"
 import { cn } from "@/lib/utils"
 import { useCan } from "@/lib/auth/client"
@@ -67,7 +67,7 @@ export function PointDetailPanel({
         <span className="flex-1" />
         {point?.heldAt && <Badge variant="destructive">Taken down</Badge>}
         {point && !point.heldAt && canModerate && <HoldButton target={{ type: "point", id: point.id }} iconOnly />}
-        {point && <ReportButton target={{ type: "point", id: point.id }} files={fileLabels(point.media)} iconOnly />}
+        {point && <ReportButton target={{ type: "point", id: point.id }} iconOnly />}
         {canEdit && (
           <Button asChild variant="ghost" size="icon-sm" aria-label="Edit point">
             <Link href={`/points/${summary.id}/edit`}>

@@ -55,7 +55,7 @@ const typeText: Record<PointType, string> = {
   video: "Videos",
   audio: "Audio",
   document: "Documents",
-  note: "Notes (no files)",
+  note: "Notes (no file)",
 }
 const gapText = { issues: "issue", time: "time", "space-type": "space type" } as const
 
