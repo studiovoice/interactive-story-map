@@ -104,3 +104,39 @@ export function lngLatFromParams(sp: URLSearchParams): LngLat | undefined {
   const ok = Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180
   return ok ? [lng, lat] : undefined
 }
+
+/** Points closer than this (metres) are drawn as one stack: even fully zoomed in, their dots overlap. */
+export const STACK_RADIUS_M = 8
+
+/**
+ * Groups points that sit on (nearly) the same spot, so a map can draw them as one marker and list
+ * them, instead of dots hidden under each other. Each point joins the first stack whose first point
+ * is within `radiusM`; others start a new stack. Stacks and their points keep the input order, and
+ * each stack is drawn at its first point's location.
+ */
+export function stackByLocation<P extends { location: LngLat }>(points: readonly P[], radiusM = STACK_RADIUS_M): P[][] {
+  // A grid of `radiusM` cells: a stack's first point can only be in the same cell or a neighbouring one.
+  const cellLat = radiusM / 110_540
+  const cellOf = ([lng, lat]: LngLat) => {
+    const cellLng = radiusM / (111_320 * Math.max(Math.cos((lat * Math.PI) / 180), 0.01))
+    return [Math.floor(lng / cellLng), Math.floor(lat / cellLat)] as const
+  }
+  const grid = new Map<string, P[][]>()
+  const stacks: P[][] = []
+  for (const p of points) {
+    const [cx, cy] = cellOf(p.location)
+    let found: P[] | undefined
+    for (let dx = -1; dx <= 1 && !found; dx++)
+      for (let dy = -1; dy <= 1 && !found; dy++)
+        found = grid.get(`${cx + dx}:${cy + dy}`)?.find((s) => distance(s[0].location, p.location) <= radiusM)
+    if (found) {
+      found.push(p)
+      continue
+    }
+    const stack = [p]
+    stacks.push(stack)
+    const key = `${cx}:${cy}`
+    grid.set(key, [...(grid.get(key) ?? []), stack])
+  }
+  return stacks
+}
