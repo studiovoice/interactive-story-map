@@ -1,7 +1,16 @@
 "use client"
 
 import type { Map as MlMap, MapMouseEvent } from "maplibre-gl"
-import { HouseIcon, LayoutGridIcon, MapPinPlusIcon } from "lucide-react"
+import {
+  FileTextIcon,
+  HouseIcon,
+  ImageIcon,
+  LayoutGridIcon,
+  MapPinPlusIcon,
+  MicIcon,
+  StickyNoteIcon,
+  VideoIcon,
+} from "lucide-react"
 import { useRouter } from "next/navigation"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { AreaLayer } from "@/components/map/area-layer"
@@ -16,13 +25,14 @@ import { SearchCombobox } from "@/components/search/search-combobox"
 import { usePlaceSearch } from "@/components/search/use-place-search"
 import { usePointSearch } from "@/components/search/use-point-search"
 import { Button } from "@/components/ui/button"
-import type { MapPoint } from "@/lib/domain/schema"
+import type { MapPoint, MediaKind } from "@/lib/domain/schema"
 import type { PlaceResult } from "@/lib/geocoding/types"
 import { getSettings, useSettings } from "@/lib/settings"
 import { formatCaptured } from "@/lib/time"
 import { cn } from "@/lib/utils"
 import { useCan, useViewerRole } from "@/lib/auth/client"
 import { browseHref, type BBox } from "@/lib/points/browse-filters"
+import { mediaSummary } from "@/lib/points/media"
 import { PointDetailPanel } from "./point-detail-panel"
 import { PointMedia } from "./point-media"
 import { usePointDetail } from "./use-point-detail"
@@ -201,6 +211,7 @@ export function ExploreMap({ points, initialPointId }: { points: MapPoint[]; ini
           litIds={[selectedId]}
           cluster
           onPointClick={(id) => select(id)}
+          stackItem={stackItem}
         />
         {place && <PlaceMarker place={place} onClear={() => setPlace(null)} />}
       </MapView>
@@ -312,4 +323,20 @@ export function ExploreMap({ points, initialPointId }: { points: MapPoint[]; ini
       )}
     </div>
   )
+}
+
+const KIND_ICON: Record<MediaKind, typeof ImageIcon> = {
+  image: ImageIcon,
+  video: VideoIcon,
+  audio: MicIcon,
+  document: FileTextIcon,
+}
+
+/** A point's row in the list of points sharing a spot: what it holds. */
+function stackItem(p: MapPoint) {
+  const Icon = p.mediaKinds[0] ? KIND_ICON[p.mediaKinds[0]] : StickyNoteIcon
+  return {
+    icon: <Icon className="size-4" />,
+    subtitle: mediaSummary(p.mediaKinds),
+  }
 }
