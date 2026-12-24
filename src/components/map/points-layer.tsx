@@ -4,6 +4,7 @@ import type { ExpressionSpecification, GeoJSONSource, MapGeoJSONFeature, PointLi
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import type { LngLat, MapPoint } from "@/lib/domain/schema"
 import { stackByLocation } from "@/lib/geo"
+import { fuzzyNote } from "@/lib/location"
 import { cn } from "@/lib/utils"
 import { MapLayer, type SourceOptions } from "./map-layer"
 import { MapMarker } from "./map-marker"
@@ -15,7 +16,7 @@ export type PointLike = Pick<MapPoint, "id" | "title" | "location" | "locationPr
 
 /** How one point is drawn. */
 export type PointLook = {
-  /** Solid dot (e.g. "in a story"); otherwise a hollow ring. */
+  /** Solid dot (e.g. "in a story"); otherwise a hollow one. */
   filled?: boolean
   /** Drawn at reduced opacity (context points). */
   faint?: boolean
@@ -25,8 +26,11 @@ export type PointLook = {
   label?: string
 }
 
-/** A row in a stack's list: a small picture and a second line, both optional. */
-export type StackItem = { icon?: ReactNode; subtitle?: string }
+/**
+ * A row in a stack's list, all optional: a small picture, a second line, and a solid or hollow dot
+ * matching the map's (`label` says what it means).
+ */
+export type StackItem = { icon?: ReactNode; subtitle?: string; dot?: { filled: boolean; label: string } }
 
 const HIT_RADIUS = 7
 /** Half the stack list's width (w-64), to keep it inside the map. */
@@ -45,8 +49,10 @@ type Hit =
  *
  * Points on (nearly) the same spot (`stackByLocation`) would hide under each other at any zoom, so
  * they're drawn as one stack: a pill with a layers icon and the count, so it can't be mistaken for a
- * point or a cluster. Clicking it lists them to pick one (`stackItem` adds a picture and a
- * second line to each row).
+ * point or a cluster. Clicking it lists them to pick one (`stackItem` adds details to each row).
+ *
+ * Dots don't show whether a location is approximate: that's in the hover text and the stack's list,
+ * and `AreaLayer` draws the selected point's area.
  *
  * `look` decides how each point is drawn. Pass a stable function (the React Compiler memoizes
  * inline ones) since a new one rebuilds the layer's data.
@@ -57,6 +63,7 @@ export function PointsLayer<P extends PointLike>({
   look,
   litIds = [],
   cluster = false,
+  solidWhen = "any",
   onPointClick,
   stackItem,
 }: {
@@ -65,6 +72,8 @@ export function PointsLayer<P extends PointLike>({
   look?: (p: P) => PointLook
   litIds?: (string | null | undefined)[]
   cluster?: boolean
+  /** Whether a stack or cluster is solid when any of its points is `filled`, or only when all are. */
+  solidWhen?: "any" | "all"
   /** Without it, points are display-only and clicks fall through to the map. */
   onPointClick?: (id: string) => void
   /** Extra details for a point's row in a stack's list. */
@@ -95,9 +104,8 @@ export function PointsLayer<P extends PointLike>({
           id: key,
           count: stack.length,
           label: stack.length === 1 ? (looks[0].label ?? first.title) : `${stack.length} points here`,
-          filled: looks.some((l) => !!l.filled),
+          filled: solidWhen === "all" ? looks.every((l) => !!l.filled) : looks.some((l) => !!l.filled),
           faint: looks.every((l) => !!l.faint),
-          fuzzy: stack.some((p) => p.locationPrecision !== "exact"),
           // A stack shows how many points it holds; their order in a chapter is in its list.
           num: stack.length > 1 ? String(stack.length) : looks[0].num ? String(looks[0].num) : "",
           // Higher draws on top.
@@ -111,7 +119,7 @@ export function PointsLayer<P extends PointLike>({
       features: features.filter((f) => f.lit === wantLit).map((f) => f.feature),
     })
     return { data: collection(false), litData: collection(true), members }
-  }, [stacks, look, litKey])
+  }, [stacks, look, litKey, solidWhen])
 
   const [source] = useState<SourceOptions | undefined>(() =>
     cluster
@@ -123,7 +131,7 @@ export function PointsLayer<P extends PointLike>({
           // Two overlapping points stay as two dots; it takes three to make a bubble.
           clusterMinPoints: 3,
           clusterProperties: {
-            // How many markers in the cluster are "filled" (in a story), to colour the bubble.
+            // How many markers in the cluster are "filled" (see `solidWhen`), to colour the bubble.
             filled: ["+", ["case", ["get", "filled"], 1, 0]],
             // Points, not markers: a stack counts each of its points.
             points: ["+", ["get", "count"]],
@@ -135,7 +143,6 @@ export function PointsLayer<P extends PointLike>({
   const L = {
     cluster: `${id}-cluster`,
     count: `${id}-cluster-count`,
-    ring: `${id}-fuzzy-ring`,
     dot: `${id}-dot`,
     num: `${id}-num`,
     stack: `${id}-stack`,
@@ -243,31 +250,24 @@ export function PointsLayer<P extends PointLike>({
   const hasNum: ExpressionSpecification = ["!=", ["get", "num"], ""]
   const isStack: ExpressionSpecification = [">", ["get", "count"], 1]
   const tooltip = hover && map.project(hover.at)
+  // Only for a single point; a stack's list says it per point.
+  const hovered = hover?.kind === "point" ? members.get(hover.id) : undefined
+  const hoverNote = hovered?.length === 1 ? fuzzyNote(hovered[0]) : null
   const listed = openStack && members.get(openStack.key)
   const lit = new Set(litKey.split(","))
 
-  const dotColor: ExpressionSpecification = [
-    "case",
-    ["all", ["get", "filled"], ["!", ["get", "fuzzy"]]],
-    colors.primary,
-    colors.background,
-  ]
-  const dotStroke: ExpressionSpecification = [
-    "case",
-    ["get", "filled"],
-    ["case", ["get", "fuzzy"], colors.primary, colors.background],
-    colors.foreground,
-  ]
-  const litColor: ExpressionSpecification = ["case", ["get", "fuzzy"], colors.background, colors.primary]
-  const litStroke: ExpressionSpecification = ["case", ["get", "fuzzy"], colors.primary, colors.background]
+  const dotColor: ExpressionSpecification = ["case", ["get", "filled"], colors.primary, colors.background]
+  const dotStroke: ExpressionSpecification = ["case", ["get", "filled"], colors.background, colors.foreground]
+  const dotText: ExpressionSpecification = ["case", ["get", "filled"], colors.primaryForeground, colors.foreground]
+  const clusterSolid: ExpressionSpecification =
+    solidWhen === "all" ? ["==", ["get", "filled"], ["get", "point_count"]] : [">", ["get", "filled"], 0]
   const pill = {
     plain: `${id}-pill-plain`,
     filled: `${id}-pill-filled`,
-    outlined: `${id}-pill-outlined`,
   }
-  /** A stack's pill, drawn like its points would be: a filled pill only when it's a solid dot too. */
-  const stackLayout = (image: ExpressionSpecification) => ({
-    "icon-image": image,
+  /** A stack's pill: solid or hollow, like a dot. */
+  const stackLayout = {
+    "icon-image": ["case", ["get", "filled"], pill.filled, pill.plain] as ExpressionSpecification,
     "icon-text-fit": "width" as const,
     "icon-text-fit-padding": [0, 2, 0, 1] as [number, number, number, number],
     "icon-allow-overlap": true,
@@ -280,7 +280,7 @@ export function PointsLayer<P extends PointLike>({
     "text-allow-overlap": true,
     "text-ignore-placement": true,
     "symbol-sort-key": ["get", "sort"] as ExpressionSpecification,
-  })
+  }
 
   // The pill images, redrawn on theme change and re-added when the basemap style is swapped.
   useEffect(() => {
@@ -289,7 +289,6 @@ export function PointsLayer<P extends PointLike>({
     const looks: [string, string, string, string][] = [
       [pill.plain, colors.background, colors.foreground, colors.foreground],
       [pill.filled, colors.primary, colors.background, colors.primaryForeground],
-      [pill.outlined, colors.background, colors.primary, colors.foreground],
     ]
     for (const [name, fill, stroke, ink] of looks) {
       const img = pillImage(fill, stroke, ink, ratio)
@@ -315,9 +314,9 @@ export function PointsLayer<P extends PointLike>({
             filter: ["has", "point_count"],
             paint: {
               "circle-radius": ["step", ["get", "points"], 13, 10, 16, 50, 19, 200, 23],
-              "circle-color": ["case", [">", ["get", "filled"], 0], colors.primary, colors.background],
+              "circle-color": ["case", clusterSolid, colors.primary, colors.background],
               "circle-opacity": 0.92,
-              "circle-stroke-color": ["case", [">", ["get", "filled"], 0], colors.background, colors.foreground],
+              "circle-stroke-color": ["case", clusterSolid, colors.background, colors.foreground],
               "circle-stroke-width": 2,
             },
           },
@@ -333,21 +332,7 @@ export function PointsLayer<P extends PointLike>({
               "text-ignore-placement": true,
             },
             paint: {
-              "text-color": ["case", [">", ["get", "filled"], 0], colors.primaryForeground, colors.foreground],
-            },
-          },
-          {
-            // Approximate / hidden locations get a soft outer ring. Not stacks: the ring would cut through the pill.
-            id: L.ring,
-            type: "circle",
-            filter: ["all", notCluster, ["get", "fuzzy"], ["!", isStack]],
-            layout: { "circle-sort-key": ["get", "sort"] },
-            paint: {
-              "circle-radius": 10.5,
-              "circle-opacity": 0,
-              "circle-stroke-width": 1.25,
-              "circle-stroke-color": ["case", ["get", "filled"], colors.primary, colors.foreground],
-              "circle-stroke-opacity": ["case", ["get", "faint"], 0.25, 0.55],
+              "text-color": ["case", clusterSolid, colors.primaryForeground, colors.foreground],
             },
           },
           {
@@ -382,12 +367,7 @@ export function PointsLayer<P extends PointLike>({
             },
             paint: {
               // Light text on a filled dot.
-              "text-color": [
-                "case",
-                ["all", ["get", "filled"], ["!", ["get", "fuzzy"]]],
-                colors.primaryForeground,
-                colors.foreground,
-              ],
+              "text-color": dotText,
               "text-opacity": ["case", ["get", "faint"], 0.6, 1],
             },
           },
@@ -395,22 +375,10 @@ export function PointsLayer<P extends PointLike>({
             id: L.stack,
             type: "symbol",
             filter: ["all", notCluster, isStack],
-            layout: stackLayout([
-              "case",
-              ["all", ["get", "filled"], ["!", ["get", "fuzzy"]]],
-              pill.filled,
-              ["get", "filled"],
-              pill.outlined,
-              pill.plain,
-            ]),
+            layout: stackLayout,
             paint: {
               "icon-opacity": ["case", ["get", "faint"], 0.45, 1],
-              "text-color": [
-                "case",
-                ["all", ["get", "filled"], ["!", ["get", "fuzzy"]]],
-                colors.primaryForeground,
-                colors.foreground,
-              ],
+              "text-color": dotText,
               "text-opacity": ["case", ["get", "faint"], 0.6, 1],
             },
           },
@@ -425,9 +393,9 @@ export function PointsLayer<P extends PointLike>({
             type: "circle",
             paint: {
               "circle-radius": ["case", isStack, 12, hasNum, 9.5, 8.5],
-              "circle-color": litColor,
+              "circle-color": dotColor,
               "circle-opacity": ["case", isStack, 0, 1],
-              "circle-stroke-color": litStroke,
+              "circle-stroke-color": dotStroke,
               "circle-stroke-width": 2.5,
               "circle-stroke-opacity": ["case", isStack, 0, 1],
             },
@@ -443,14 +411,14 @@ export function PointsLayer<P extends PointLike>({
               "text-allow-overlap": true,
               "text-ignore-placement": true,
             },
-            paint: { "text-color": ["case", ["get", "fuzzy"], colors.foreground, colors.primaryForeground] },
+            paint: { "text-color": dotText },
           },
           {
             id: L.litStack,
             type: "symbol",
             filter: isStack,
-            layout: stackLayout(["case", ["get", "fuzzy"], pill.outlined, pill.filled]),
-            paint: { "text-color": ["case", ["get", "fuzzy"], colors.foreground, colors.primaryForeground] },
+            layout: stackLayout,
+            paint: { "text-color": dotText },
           },
         ]}
       />
@@ -464,14 +432,18 @@ export function PointsLayer<P extends PointLike>({
       {hover && tooltip && !(hover.kind === "point" && hover.id === openStack?.key) && (
         <div
           role="tooltip"
-          className="pointer-events-none absolute z-[5] max-w-56 -translate-x-1/2 -translate-y-full truncate rounded-md border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-sm"
+          className="pointer-events-none absolute z-[5] flex max-w-72 -translate-x-1/2 -translate-y-full rounded-md border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-sm"
           style={{ left: tooltip.x, top: tooltip.y - 14 }}
         >
-          {hover.kind === "cluster"
-            ? `${hover.count} points · click to zoom in`
-            : (members.get(hover.id)?.length ?? 1) > 1 && onPointClick
-              ? `${hover.label} · click to see them`
-              : hover.label}
+          <span className="truncate">
+            {hover.kind === "cluster"
+              ? `${hover.count} points · click to zoom in`
+              : (hovered?.length ?? 1) > 1 && onPointClick
+                ? `${hover.label} · click to see them`
+                : hover.label}
+          </span>
+          {/* Its own element, so a long title doesn't cut it off. */}
+          {hoverNote && <span className="shrink-0 whitespace-pre text-muted-foreground"> · {hoverNote}</span>}
         </div>
       )}
       {openStack && listed && (
@@ -584,6 +556,7 @@ function StackList<P extends PointLike>({
       <ul className="overflow-y-auto p-1">
         {points.map((p) => {
           const extra = item?.(p)
+          const subtitle = [extra?.subtitle, fuzzyNote(p)].filter(Boolean).join(" · ")
           return (
             <li key={p.id}>
               <button
@@ -599,10 +572,19 @@ function StackList<P extends PointLike>({
                 )}
                 <span className="min-w-0 flex-1">
                   <span className="block truncate">{label(p)}</span>
-                  {extra?.subtitle && (
-                    <span className="block truncate text-xs text-muted-foreground">{extra.subtitle}</span>
-                  )}
+                  {subtitle && <span className="block truncate text-xs text-muted-foreground">{subtitle}</span>}
                 </span>
+                {extra?.dot && (
+                  <span
+                    role="img"
+                    title={extra.dot.label}
+                    aria-label={extra.dot.label}
+                    className={cn(
+                      "size-2.5 shrink-0 rounded-full",
+                      extra.dot.filled ? "bg-primary" : "border-[1.5px] border-foreground",
+                    )}
+                  />
+                )}
               </button>
             </li>
           )

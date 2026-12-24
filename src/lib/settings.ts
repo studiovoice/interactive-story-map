@@ -24,7 +24,7 @@ export type SavedPlace = {
 }
 
 export type Settings = {
-  /** Draw the circles around points with an approximate or privacy-hidden location. */
+  /** Draw every approximate or privacy-hidden area at once. The selected point's area always shows. */
   showApproxAreas: boolean
   /** "default": the site's default area. "last": where the explore map was left. "place": `startPlace`. */
   startView: StartView
@@ -33,7 +33,7 @@ export type Settings = {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  showApproxAreas: true,
+  showApproxAreas: false,
   startView: "default",
   startPlace: null,
 }

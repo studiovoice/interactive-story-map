@@ -57,8 +57,8 @@ export function SettingsMenu() {
           <StartViewSetting />
           <SwitchRow
             id="setting-approx-areas"
-            label="Show approximate areas"
-            description="Circles around points whose location is approximate or hidden for privacy."
+            label="Show all approximate areas"
+            description="Circle every point whose location is approximate or hidden for privacy, not just the selected one."
             checked={settings.showApproxAreas}
             onChange={(v) => updateSettings({ showApproxAreas: v })}
           />
