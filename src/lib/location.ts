@@ -24,6 +24,13 @@ export function isFuzzy(p: Pick<Point, "locationPrecision">) {
   return p.locationPrecision !== "exact"
 }
 
+/** A short note for map labels and lists: "approx. location", "location hidden", or null when exact. */
+export function fuzzyNote(p: Pick<Point, "locationPrecision">): string | null {
+  if (p.locationPrecision === "approximate") return "approx. location"
+  if (p.locationPrecision === "obscured") return "location hidden"
+  return null
+}
+
 /** "Exact", "Approximate, within ~250 m", "Hidden for privacy, ~1 km area" */
 export function locationPrecisionLabel(p: Pick<Point, "locationPrecision" | "locationRadiusM">): string {
   const r = p.locationRadiusM ? formatMeters(p.locationRadiusM) : null

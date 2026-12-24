@@ -17,7 +17,7 @@ import { AreaLayer } from "@/components/map/area-layer"
 import { useRegisterActiveMap } from "@/components/map/active-map"
 import { MapControl } from "@/components/map/map-control"
 import { MapView } from "@/components/map/map-view"
-import { PointsLayer } from "@/components/map/points-layer"
+import { PointsLayer, type StackItem } from "@/components/map/points-layer"
 import { flyToView, homeView, saveLastView, startView } from "@/components/map/start-view"
 import { flyToPlace, placesGroup } from "@/components/search/place-items"
 import { PlaceMarker } from "@/components/search/place-marker"
@@ -77,7 +77,6 @@ export function ExploreMap({ points, initialPointId }: { points: MapPoint[]; ini
   // The public only sees points in a published story, so "in a story or not" is for staff.
   const staff = useViewerRole() !== null
   const settings = useSettings()
-  const { showApproxAreas } = settings
   const [place, setPlace] = useState<PlaceResult | null>(null)
   const getCenter = () => {
     const c = map?.getCenter().wrap()
@@ -210,8 +209,10 @@ export function ExploreMap({ points, initialPointId }: { points: MapPoint[]; ini
           look={(p) => ({ filled: p.inStory })}
           litIds={[selectedId]}
           cluster
+          // Hollow means there's a point here that no story uses yet.
+          solidWhen="all"
           onPointClick={(id) => select(id)}
-          stackItem={stackItem}
+          stackItem={(p) => stackItem(p, staff)}
         />
         {place && <PlaceMarker place={place} onClear={() => setPlace(null)} />}
       </MapView>
@@ -283,24 +284,19 @@ export function ExploreMap({ points, initialPointId }: { points: MapPoint[]; ini
             {dropMode ? "Click the map to place it (Esc to cancel)" : "Add a point here"}
           </Button>
         )}
-        <div className="flex items-center gap-3 rounded-lg border bg-popover/95 px-2.5 py-1 text-[11px] text-muted-foreground shadow-sm backdrop-blur">
-          {staff && (
-            <>
-              <span className="flex items-center gap-1.5">
-                <i className="inline-block size-2.5 rounded-full bg-primary" /> In a story
-              </span>
-              <span className="flex items-center gap-1.5">
-                <i className="inline-block size-2.5 rounded-full border-[1.5px] border-foreground" /> Not in a story
-              </span>
-            </>
-          )}
-          <span className="flex items-center gap-1.5" title="Approximate or hidden-for-privacy location">
-            <i className="inline-grid size-3.5 place-items-center rounded-full border border-foreground/50">
-              <i className="size-1.5 rounded-full border border-foreground" />
-            </i>
-            Approx.{showApproxAreas ? " (area when zoomed in)" : ""}
-          </span>
-        </div>
+        {staff && (
+          <div className="flex items-center gap-3 rounded-lg border bg-popover/95 px-2.5 py-1 text-[11px] text-muted-foreground shadow-sm backdrop-blur">
+            <span className="flex items-center gap-1.5">
+              <i className="inline-block size-2.5 rounded-full bg-primary" /> In a story
+            </span>
+            <span
+              className="flex items-center gap-1.5"
+              title="A group of points is hollow when at least one of them isn't in a story"
+            >
+              <i className="inline-block size-2.5 rounded-full border-[1.5px] border-foreground" /> Not in a story
+            </span>
+          </div>
+        )}
       </div>
 
       {selected && (
@@ -332,11 +328,12 @@ const KIND_ICON: Record<MediaKind, typeof ImageIcon> = {
   document: FileTextIcon,
 }
 
-/** A point's row in the list of points sharing a spot: what it holds. */
-function stackItem(p: MapPoint) {
+/** A point's row in the list of points sharing a spot: what it holds and, for staff, if a story uses it. */
+function stackItem(p: MapPoint, staff: boolean): StackItem {
   const Icon = p.mediaKinds[0] ? KIND_ICON[p.mediaKinds[0]] : StickyNoteIcon
   return {
     icon: <Icon className="size-4" />,
     subtitle: mediaSummary(p.mediaKinds),
+    ...(staff && { dot: { filled: p.inStory, label: p.inStory ? "In a story" : "Not in a story" } }),
   }
 }

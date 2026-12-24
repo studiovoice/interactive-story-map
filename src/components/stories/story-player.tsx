@@ -32,7 +32,6 @@ import {
 } from "@/lib/story/timeline"
 import { DAY, MINUTE, formatDate, formatTime, timeOfDay } from "@/lib/time"
 import { isFuzzy, locationPrecisionLabel } from "@/lib/location"
-import { useSettings } from "@/lib/settings"
 import { cn } from "@/lib/utils"
 import { useCan, useViewerRole } from "@/lib/auth/client"
 import { TimelineTrack } from "./timeline-track"
@@ -122,7 +121,6 @@ function Player({
   const resumeAfterScrub = useRef(false)
   const cardRef = useRef<HTMLElement>(null)
   const colors = useThemeColors()
-  const { showApproxAreas } = useSettings()
 
   // Whole story plays in ~10s per chapter at 1×.
   const duration = clamp(timeline.chapters.length * 10, 30, 120)
@@ -368,7 +366,7 @@ function Player({
                 <i className="inline-block size-[9px] rounded-full border-[1.5px] border-dashed border-primary" />
                 Approx. time
               </span>
-              {showApproxAreas && timeline.items.some((it) => it.point.locationPrecision !== "exact") && (
+              {timeline.items.some((it) => it.point.locationPrecision !== "exact") && (
                 <span className="flex items-center gap-1">
                   <i className="inline-block size-[9px] rounded-full border border-dashed border-primary bg-primary/15" />
                   Approx. area
