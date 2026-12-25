@@ -256,9 +256,9 @@ export function PointsLayer<P extends PointLike>({
   const listed = openStack && members.get(openStack.key)
   const lit = new Set(litKey.split(","))
 
-  const dotColor: ExpressionSpecification = ["case", ["get", "filled"], colors.primary, colors.background]
-  const dotStroke: ExpressionSpecification = ["case", ["get", "filled"], colors.background, colors.foreground]
-  const dotText: ExpressionSpecification = ["case", ["get", "filled"], colors.primaryForeground, colors.foreground]
+  const dotColor: ExpressionSpecification = ["case", ["get", "filled"], colors.map, colors.background]
+  const dotStroke: ExpressionSpecification = ["case", ["get", "filled"], colors.background, colors.map]
+  const dotText: ExpressionSpecification = ["case", ["get", "filled"], colors.mapForeground, colors.foreground]
   const clusterSolid: ExpressionSpecification =
     solidWhen === "all" ? ["==", ["get", "filled"], ["get", "point_count"]] : [">", ["get", "filled"], 0]
   const pill = {
@@ -287,8 +287,8 @@ export function PointsLayer<P extends PointLike>({
     if (!styleKey) return
     const ratio = Math.max(2, Math.ceil(window.devicePixelRatio || 1))
     const looks: [string, string, string, string][] = [
-      [pill.plain, colors.background, colors.foreground, colors.foreground],
-      [pill.filled, colors.primary, colors.background, colors.primaryForeground],
+      [pill.plain, colors.background, colors.map, colors.foreground],
+      [pill.filled, colors.map, colors.background, colors.mapForeground],
     ]
     for (const [name, fill, stroke, ink] of looks) {
       const img = pillImage(fill, stroke, ink, ratio)
@@ -314,9 +314,9 @@ export function PointsLayer<P extends PointLike>({
             filter: ["has", "point_count"],
             paint: {
               "circle-radius": ["step", ["get", "points"], 13, 10, 16, 50, 19, 200, 23],
-              "circle-color": ["case", clusterSolid, colors.primary, colors.background],
+              "circle-color": ["case", clusterSolid, colors.map, colors.background],
               "circle-opacity": 0.92,
-              "circle-stroke-color": ["case", clusterSolid, colors.background, colors.foreground],
+              "circle-stroke-color": ["case", clusterSolid, colors.background, colors.map],
               "circle-stroke-width": 2,
             },
           },
@@ -332,7 +332,7 @@ export function PointsLayer<P extends PointLike>({
               "text-ignore-placement": true,
             },
             paint: {
-              "text-color": ["case", clusterSolid, colors.primaryForeground, colors.foreground],
+              "text-color": ["case", clusterSolid, colors.mapForeground, colors.foreground],
             },
           },
           {
@@ -581,7 +581,7 @@ function StackList<P extends PointLike>({
                     aria-label={extra.dot.label}
                     className={cn(
                       "size-2.5 shrink-0 rounded-full",
-                      extra.dot.filled ? "bg-primary" : "border-[1.5px] border-foreground",
+                      extra.dot.filled ? "bg-map" : "border-[1.5px] border-map",
                     )}
                   />
                 )}

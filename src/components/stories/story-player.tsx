@@ -306,7 +306,7 @@ function Player({
                   id: "story-route-line",
                   type: "line",
                   layout: { "line-cap": "round", "line-join": "round" },
-                  paint: { "line-color": colors.primary, "line-width": 4 },
+                  paint: { "line-color": colors.map, "line-width": 4 },
                 },
               ]}
             />
@@ -355,26 +355,26 @@ function Player({
             )}
             <div className="hidden items-center gap-3 rounded-lg border bg-popover/90 px-2.5 py-1 text-[11px] text-muted-foreground backdrop-blur sm:flex">
               <span className="flex items-center gap-1">
-                <i className="inline-block size-[9px] rounded-full bg-primary" />
+                <i className="inline-block size-[9px] rounded-full bg-map" />
                 Photo
               </span>
               <span className="flex items-center gap-1">
-                <i className="inline-block h-0 w-0 border-y-[5px] border-l-[9px] border-y-transparent border-l-primary" />
+                <i className="inline-block h-0 w-0 border-y-[5px] border-l-[9px] border-y-transparent border-l-map" />
                 Video
               </span>
               <span className="flex items-center gap-1">
-                <i className="inline-block size-[9px] rounded-full border-[1.5px] border-dashed border-primary" />
+                <i className="inline-block size-[9px] rounded-full border-[1.5px] border-dashed border-map" />
                 Approx. time
               </span>
               {timeline.items.some((it) => it.point.locationPrecision !== "exact") && (
                 <span className="flex items-center gap-1">
-                  <i className="inline-block size-[9px] rounded-full border border-dashed border-primary bg-primary/15" />
+                  <i className="inline-block size-[9px] rounded-full border border-dashed border-map bg-map/15" />
                   Approx. area
                 </span>
               )}
               {timeline.chapters.some((c) => c.route) && (
                 <span className="flex items-center gap-1">
-                  <i className="inline-block h-[3px] w-3.5 rounded-xs bg-primary" />
+                  <i className="inline-block h-[3px] w-3.5 rounded-xs bg-map" />
                   Route
                 </span>
               )}

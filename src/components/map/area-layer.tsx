@@ -50,7 +50,7 @@ export function AreaLayer({
           id: `${id}-fill`,
           type: "fill",
           paint: {
-            "fill-color": colors.primary,
+            "fill-color": colors.map,
             "fill-opacity": opacity(0.18, ["case", ["get", "obscured"], 0.1, 0.06]),
           },
         },
@@ -58,7 +58,7 @@ export function AreaLayer({
           id: `${id}-outline`,
           type: "line",
           paint: {
-            "line-color": colors.primary,
+            "line-color": colors.map,
             "line-width": ["case", isHl, 2, 1.25],
             "line-opacity": opacity(0.55, 0.55),
             "line-dasharray": [2, 2],

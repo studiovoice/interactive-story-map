@@ -134,11 +134,11 @@ export function LocationPicker({
             <svg viewBox="0 0 26 34" className="size-full">
               <path
                 d="M13 33s11-11.6 11-20A11 11 0 0 0 2 13c0 8.4 11 20 11 20z"
-                fill="var(--primary)"
+                fill="var(--map)"
                 stroke="var(--background)"
                 strokeWidth="2"
               />
-              <circle cx="13" cy="13" r="4" fill="var(--primary-foreground)" />
+              <circle cx="13" cy="13" r="4" fill="var(--map-foreground)" />
             </svg>
           </MapMarker>
         )}
