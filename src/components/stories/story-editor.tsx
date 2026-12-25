@@ -466,7 +466,7 @@ export function StoryEditor({
                 type: "line",
                 layout: { "line-cap": "round", "line-join": "round" },
                 paint: {
-                  "line-color": ["case", ["get", "active"], colors.primary, colors.muted],
+                  "line-color": ["case", ["get", "active"], colors.map, colors.muted],
                   "line-width": ["case", ["get", "active"], 4, 2.5],
                   "line-opacity": ["case", ["get", "active"], 1, 0.6],
                 },
@@ -482,8 +482,8 @@ export function StoryEditor({
                 type: "circle",
                 paint: {
                   "circle-radius": ["case", ["get", "last"], 5.5, 4],
-                  "circle-color": ["case", ["get", "last"], colors.primary, colors.background],
-                  "circle-stroke-color": colors.primary,
+                  "circle-color": ["case", ["get", "last"], colors.map, colors.background],
+                  "circle-stroke-color": colors.map,
                   "circle-stroke-width": 2,
                 },
               },
@@ -551,14 +551,13 @@ export function StoryEditor({
         {/* Legend */}
         <div className="absolute bottom-3 left-3 z-10 hidden items-center gap-3 rounded-lg border bg-popover/95 px-2.5 py-1 text-[11px] text-muted-foreground shadow-sm backdrop-blur sm:flex">
           <span className="flex items-center gap-1.5">
-            <i className="inline-block size-3 rounded-full bg-primary" /> This chapter
+            <i className="inline-block size-3 rounded-full bg-map" /> This chapter
           </span>
           <span className="flex items-center gap-1.5">
-            <i className="inline-block size-2.5 rounded-full bg-primary opacity-45" /> Other chapters
+            <i className="inline-block size-2.5 rounded-full bg-map opacity-45" /> Other chapters
           </span>
           <span className="flex items-center gap-1.5">
-            <i className="inline-block size-2.5 rounded-full border-[1.5px] border-foreground opacity-60" /> Not in
-            story
+            <i className="inline-block size-2.5 rounded-full border-[1.5px] border-map opacity-60" /> Not in story
           </span>
         </div>
 

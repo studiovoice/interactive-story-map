@@ -13,6 +13,8 @@
   --color-info: var(--info);
   --color-success: var(--success);
   --color-warning: var(--warning);
+  --color-map: var(--map);
+  --color-map-foreground: var(--map-foreground);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -88,6 +90,10 @@
   --info: oklch(0.58 0.12 240);
   --success: oklch(0.58 0.13 150);
   --warning: oklch(0.68 0.15 65);
+  /* Everything we draw on the map (points, routes, areas) and its legends: crimson, to stand out
+     from the gray basemap. A bit deeper and pinker than --destructive, which means delete or error. */
+  --map: oklch(0.52 0.205 18);
+  --map-foreground: oklch(0.985 0.003 17);
 }
 
 .dark {
@@ -126,6 +132,8 @@
   --info: oklch(0.72 0.11 240);
   --success: oklch(0.72 0.13 150);
   --warning: oklch(0.79 0.14 70);
+  --map: oklch(0.585 0.21 17);
+  --map-foreground: oklch(0.985 0.003 17);
 }
 
 @layer base {

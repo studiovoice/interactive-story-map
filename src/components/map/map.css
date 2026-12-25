@@ -15,7 +15,7 @@
   width: 15px;
   height: 15px;
   border-radius: 50%;
-  background: var(--primary);
+  background: var(--map);
   border: 2px solid var(--background);
   box-shadow: 0 1px 3px #0005;
   animation: mk-pop 0.28s ease-out;
@@ -24,7 +24,7 @@
 .mk .body svg {
   width: 7px;
   height: 8px;
-  fill: var(--primary-foreground);
+  fill: var(--map-foreground);
   display: none;
 }
 .mk.video .body svg {
@@ -34,7 +34,7 @@
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  border: 1.5px solid var(--primary);
+  border: 1.5px solid var(--map);
   opacity: 0;
   pointer-events: none;
 }
@@ -83,7 +83,7 @@
 }
 .mk.approx .body {
   background: var(--background);
-  border: 2px dashed var(--primary);
+  border: 2px dashed var(--map);
 }
 .mk.approx .body svg {
   display: none;
@@ -99,7 +99,7 @@
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: var(--primary);
+  background: var(--map);
   pointer-events: none;
   transition: opacity 0.2s;
 }
@@ -114,7 +114,7 @@
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  border: 1.5px solid var(--primary);
+  border: 1.5px solid var(--map);
   animation: pt-pulse 1.8s ease-out infinite;
 }
 @keyframes pt-pulse {

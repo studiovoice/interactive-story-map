@@ -19,8 +19,8 @@ function resolve(name: string): string {
 }
 
 const FALLBACK = {
-  primary: "rgb(40,44,48)",
-  primaryForeground: "rgb(245,247,249)",
+  map: "rgb(195,8,57)",
+  mapForeground: "rgb(253,249,249)",
   foreground: "rgb(33,36,40)",
   background: "rgb(238,240,243)",
   muted: "rgb(101,105,111)",
@@ -33,8 +33,8 @@ export function useThemeColors() {
     // Wait a frame so the theme class has been applied before reading tokens.
     const raf = requestAnimationFrame(() =>
       setColors({
-        primary: resolve("--primary"),
-        primaryForeground: resolve("--primary-foreground"),
+        map: resolve("--map"),
+        mapForeground: resolve("--map-foreground"),
         foreground: resolve("--foreground"),
         background: resolve("--background"),
         muted: resolve("--muted-foreground"),

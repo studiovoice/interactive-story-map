@@ -287,13 +287,13 @@ export function ExploreMap({ points, initialPointId }: { points: MapPoint[]; ini
         {staff && (
           <div className="flex items-center gap-3 rounded-lg border bg-popover/95 px-2.5 py-1 text-[11px] text-muted-foreground shadow-sm backdrop-blur">
             <span className="flex items-center gap-1.5">
-              <i className="inline-block size-2.5 rounded-full bg-primary" /> In a story
+              <i className="inline-block size-2.5 rounded-full bg-map" /> In a story
             </span>
             <span
               className="flex items-center gap-1.5"
               title="A group of points is hollow when at least one of them isn't in a story"
             >
-              <i className="inline-block size-2.5 rounded-full border-[1.5px] border-foreground" /> Not in a story
+              <i className="inline-block size-2.5 rounded-full border-[1.5px] border-map" /> Not in a story
             </span>
           </div>
         )}
