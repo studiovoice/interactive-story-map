@@ -43,6 +43,7 @@ import type {
   StoryInput,
   StorySummary,
 } from "@/lib/domain/schema"
+import type { SpotShift } from "@/lib/location"
 
 /**
  * Who a read is for. Required on every read that differs, so a new caller has to decide (no open
@@ -66,7 +67,7 @@ export interface PointRepository {
    * `update` never changes origin, status or holds. Both throw `NotFoundError` for an issue or a
    * file's space type that doesn't exist.
    */
-  create(input: PointInput, origin?: PointOrigin, options?: PointSaveOptions): Promise<Point>
+  create(input: PointInput, origin?: PointOrigin, options?: PointCreateOptions): Promise<Point>
   update(id: string, input: Partial<PointInput>, options?: PointSaveOptions): Promise<Point>
   /**
    * Records the area names looked up for the point at `forLocation`, if it's still there ("moved"
@@ -153,6 +154,9 @@ export interface PointRepository {
  * before an obscured point is shifted (the true spot is never stored, so a job couldn't).
  */
 export type PointSaveOptions = { place?: Place }
+
+/** `shift` moves a new obscured point by a set amount instead of a random one (see `spotShift`). */
+export type PointCreateOptions = PointSaveOptions & { shift?: SpotShift }
 
 export type PointPageOptions = ReadOptions & {
   q?: string

@@ -235,6 +235,15 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         expect(again.location).toEqual(p.location)
       })
 
+      it("moves hidden points by the shift it's given, so they land together", async () => {
+        const input = pointInput({ location: [-73.99, 40.7], locationPrecision: "obscured", locationRadiusM: 500 })
+        const options = { shift: { distance: 0.25, bearing: 0.25 } }
+        const a = await store.points.create(input, undefined, options)
+        const b = await store.points.create(input, undefined, options)
+        expect(b.location).toEqual(a.location)
+        expect(distance([-73.99, 40.7], a.location)).toBeCloseTo(175, -1)
+      })
+
       it("deletes a point and removes it from chapters", async () => {
         const { story, points } = await storyWithPoints(2)
         await store.points.delete(points[0].id)

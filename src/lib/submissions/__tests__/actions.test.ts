@@ -89,9 +89,9 @@ describe("startSubmission", () => {
     expect(createMediaUpload).not.toHaveBeenCalled()
   })
 
-  it("caps files at 20", async () => {
-    const many = Array.from({ length: 21 }, (_, i) => ({ ...photo, fileName: String(i) }))
-    expect(await startSubmission({ captchaToken: "tok", files: many })).toMatchObject({ ok: false })
+  it("takes one file", async () => {
+    const two = [photo, { ...photo, fileName: "b" }]
+    expect(await startSubmission({ captchaToken: "tok", files: two })).toMatchObject({ ok: false })
   })
 })
 
@@ -131,6 +131,17 @@ describe("submitPoint", () => {
     store.limits.hit.mockResolvedValueOnce({ allowed: false, count: 2, retryAfterSeconds: 100 })
     expect(await submitPoint(ticket, form)).toMatchObject({ ok: false, error: expect.stringMatching(/already sent/) })
     expect(store.points.create).not.toHaveBeenCalled()
+  })
+
+  it("shifts a hidden spot the same way each time it's sent", async () => {
+    const hidden = { ...form, locationPrecision: "obscured" as const, locationRadiusM: 500 }
+    await submitPoint((await started([])).ticket, hidden)
+    await submitPoint((await started([])).ticket, { ...hidden, title: "Another photo" })
+    const shifts = store.points.create.mock.calls.map(
+      (c) => (c as unknown as [unknown, unknown, { shift: object }])[2].shift,
+    )
+    expect(shifts[0]).toEqual({ distance: expect.any(Number), bearing: expect.any(Number) })
+    expect(shifts[1]).toEqual(shifts[0])
   })
 
   it("drops fields the public can't set", async () => {

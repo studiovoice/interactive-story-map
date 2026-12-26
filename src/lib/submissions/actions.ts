@@ -33,10 +33,14 @@ import { verifyCaptcha } from "./captcha"
 import { clientIp, hashIp } from "./ip"
 import { publicSubmissionSchema, type PublicSubmission } from "./schema"
 import { TERMS_VERSION } from "./terms"
+import { spotShift } from "./shift"
 import { createTicket, readTicket, TICKET_MINUTES } from "./ticket"
 
-/** Submissions started per IP. Generous for someone sharing a few things, tight for a script. */
-const SUBMIT_LIMIT = { max: 5, windowSeconds: 60 * 60 }
+/**
+ * Submissions started per IP. Each carries one file, so someone sharing a set of photos sends one
+ * per photo. Every one still needs a captcha.
+ */
+const SUBMIT_LIMIT = { max: 20, windowSeconds: 60 * 60 }
 
 /** A refusal the submitter can act on; shown as the error message. */
 class SubmissionError extends Error {}
@@ -101,7 +105,7 @@ export async function submitPoint(ticketValue: string, input: PublicSubmission):
         store.points.create(
           { ...fields, media: verified },
           { source: "public", termsVersion: TERMS_VERSION, submitterHash: ticket.submitterHash },
-          { place },
+          { place, shift: spotShift(ticket.submitterHash, fields.location, fields.locationRadiusM) },
         ),
       PUBLIC_MIME_TYPES,
     )

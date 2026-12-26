@@ -76,6 +76,9 @@ export function areaFeatures(points: Pick<Point, "id" | "location" | "locationPr
 
 type LocationFields = { location: LngLat; locationPrecision: LocationPrecision; locationRadiusM: number | null }
 
+/** How to move an obscured spot, both 0 to 1: how far (evenly over the area) and which way. */
+export type SpotShift = { distance: number; bearing: number }
+
 /**
  * Make the location fields consistent, and obscure the location when asked.
  *
@@ -84,8 +87,15 @@ type LocationFields = { location: LngLat; locationPrecision: LocationPrecision; 
  * contains the true spot but isn't centred on it. We only shift when the pin was moved or the
  * point just became obscured. Re-saving (or only changing the radius) keeps the stored center,
  * so the point doesn't drift further from the true spot on every edit.
+ *
+ * `shift` replaces the random distance and direction, for submissions that must move alike (see
+ * `spotShift`).
  */
-export function normalizePointLocation(next: LocationFields, previous?: LocationFields): LocationFields {
+export function normalizePointLocation(
+  next: LocationFields,
+  previous?: LocationFields,
+  shift: SpotShift = { distance: Math.random(), bearing: Math.random() },
+): LocationFields {
   if (next.locationPrecision === "exact") return { ...next, locationRadiusM: null }
 
   if (next.locationPrecision === "approximate") {
@@ -100,7 +110,7 @@ export function normalizePointLocation(next: LocationFields, previous?: Location
   if (unchanged) return { ...next, locationRadiusM: radius }
 
   // sqrt for an even spread over the disc rather than bunching near the middle.
-  const distance = Math.sqrt(Math.random()) * radius * 0.7
-  const bearing = Math.random() * 2 * Math.PI
+  const distance = Math.sqrt(shift.distance) * radius * 0.7
+  const bearing = shift.bearing * 2 * Math.PI
   return { location: offset(next.location, distance, bearing), locationPrecision: "obscured", locationRadiusM: radius }
 }

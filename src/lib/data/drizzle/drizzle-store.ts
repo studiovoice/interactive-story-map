@@ -404,7 +404,7 @@ export function createDrizzleStore(db: Db, { mediaProcessing = true }: StoreOpti
         if (isPublic && !origin.termsVersion.trim()) throw new WorkflowError("A submission needs agreed terms")
         const point: StoredPoint = {
           ...parsed,
-          ...normalizePointLocation(parsed),
+          ...normalizePointLocation(parsed, undefined, options.shift),
           media: keepProcessing(parsed.media, []),
           ...placeFields(options.place),
           // Public submissions wait for screening; staff points go straight to the pool.
