@@ -65,6 +65,9 @@ const KIND_ICON: Record<MediaKind, typeof FileIcon> = {
 /** The file picked in the browser. */
 type Picked = { file: File; kind: MediaKind; preview: string | null }
 type Errors = Record<string, string[] | undefined>
+/** The time field. `from` says who filled it in, so a photo's own time only replaces what wasn't typed. */
+type When = { value: string; known: boolean; rough: boolean; from: "typed" | "photo" | "last" }
+const NO_TIME: When = { value: "", known: true, rough: false, from: "typed" }
 type Stage = "idle" | "checking" | "uploading" | "saving" | "done"
 
 /**
@@ -80,10 +83,9 @@ export function SubmissionForm({ siteKey }: { siteKey: string }) {
   const [precision, setPrecision] = useState<LocationPrecision>("exact")
   /** The last place picked from search; its name is kept only if the pin stays there. */
   const [searchedPlace, setSearchedPlace] = useState<PlaceResult | null>(null)
-  const [timeKnown, setTimeKnown] = useState(true)
-  const [capturedAt, setCapturedAt] = useState("")
-  const [timeFromPhoto, setTimeFromPhoto] = useState(false)
-  const [approximate, setApproximate] = useState(false)
+  const [when, setWhen] = useState<When>(NO_TIME)
+  /** Sending another from the last one's place: the pin and time were kept. */
+  const [samePlace, setSamePlace] = useState(false)
   const [picked, setPicked] = useState<Picked | null>(null)
   const [sourcing, setSourcing] = useState<SourcingType | null>(null)
   const [sourceUrl, setSourceUrl] = useState("")
@@ -115,15 +117,16 @@ export function SubmissionForm({ siteKey }: { siteKey: string }) {
     const kind = kindOf(file.type)
     setPicked({ file, kind, preview: kind === "image" ? URL.createObjectURL(file) : null })
     // Fill in the time from the photo, for the visitor to check.
-    if (kind === "image" && !capturedAt) void fillTimeFromPhoto(file)
+    if (kind === "image") void fillTimeFromPhoto(file)
   }
 
   async function fillTimeFromPhoto(file: File) {
-    const when = await photoTime(file)
-    if (!when) return
-    setCapturedAt((current) => current || when)
-    setTimeKnown(true)
-    setTimeFromPhoto(true)
+    const taken = await photoTime(file)
+    if (!taken) return
+    setWhen((w) => {
+      if (w.value && w.from === "typed") return w
+      return { value: taken, known: true, rough: w.from === "last" ? false : w.rough, from: "photo" }
+    })
   }
 
   function removeFile() {
@@ -193,8 +196,8 @@ export function SubmissionForm({ siteKey }: { siteKey: string }) {
       locationPrecision: precision,
       locationRadiusM: radius,
       placeName: placeNameForPin(searchedPlace, location, precision === "obscured" ? radius : null),
-      capturedAt: timeKnown && capturedAt ? capturedAt : null,
-      timePrecision: approximate ? "approximate" : "exact",
+      capturedAt: when.known && when.value ? when.value : null,
+      timePrecision: when.rough ? "approximate" : "exact",
       issueIds: [],
       textSourceUrl: textType === "quote" ? textSourceUrl.trim() || null : null,
       media: upload
@@ -214,15 +217,19 @@ export function SubmissionForm({ siteKey }: { siteKey: string }) {
     setFormError(message)
   }
 
-  function reset() {
+  /** An empty form again. `keepPlace` keeps the pin, how it's shown, and the time. */
+  function reset(keepPlace: boolean) {
     if (picked?.preview) URL.revokeObjectURL(picked.preview)
     setTitle("")
     setDescription("")
-    setLocation(null)
-    setSearchedPlace(null)
-    setCapturedAt("")
-    setTimeFromPhoto(false)
-    setApproximate(false)
+    setSamePlace(keepPlace)
+    if (keepPlace) {
+      setWhen((w) => ({ ...w, from: "last" }))
+    } else {
+      setLocation(null)
+      setSearchedPlace(null)
+      setWhen(NO_TIME)
+    }
     setPicked(null)
     setSourcing(null)
     setSourceUrl("")
@@ -242,9 +249,15 @@ export function SubmissionForm({ siteKey }: { siteKey: string }) {
           Your submission was sent. We check every submission before it&apos;s used, so it won&apos;t appear on the map
           right away, and it may not be published.
         </p>
-        <div className="flex gap-2">
-          <Button onClick={reset}>Send another</Button>
-          <Button asChild variant="outline">
+        <p className="max-w-md text-muted-foreground">
+          Have another photo, recording or story from here? We&apos;ll keep the place and time for you.
+        </p>
+        <div className="flex flex-wrap justify-center gap-2">
+          <Button onClick={() => reset(true)}>Send another from this place</Button>
+          <Button variant="outline" onClick={() => reset(false)}>
+            Send one from somewhere else
+          </Button>
+          <Button asChild variant="ghost">
             <Link href="/">Back to the map</Link>
           </Button>
         </div>
@@ -259,7 +272,11 @@ export function SubmissionForm({ siteKey }: { siteKey: string }) {
       <FieldGroup>
         <Field data-invalid={!!errors.location}>
           <FieldLabel>Where was it?</FieldLabel>
-          <FieldDescription>Search for a place or click the map, then drag the pin to the spot.</FieldDescription>
+          <FieldDescription>
+            {samePlace
+              ? "Same place as your last one. Drag the pin if this was somewhere else."
+              : "Search for a place or click the map, then drag the pin to the spot."}
+          </FieldDescription>
           <LocationPicker
             value={location}
             onChange={(v) => {
@@ -307,29 +324,34 @@ export function SubmissionForm({ siteKey }: { siteKey: string }) {
             <Input
               type="datetime-local"
               aria-label="Date and time"
-              value={capturedAt}
+              value={when.value}
               onChange={(e) => {
-                setCapturedAt(e.target.value)
-                setTimeFromPhoto(false)
+                const { value } = e.target
+                setWhen((w) => ({ ...w, value, from: "typed" }))
               }}
-              disabled={!timeKnown}
+              disabled={!when.known}
               aria-invalid={!!errors.capturedAt}
               className="w-auto"
             />
             <label className="flex items-center gap-2 text-sm">
-              <Checkbox checked={!timeKnown} onCheckedChange={(v) => setTimeKnown(v !== true)} /> I don&apos;t know
+              <Checkbox checked={!when.known} onCheckedChange={(v) => setWhen((w) => ({ ...w, known: v !== true }))} />{" "}
+              I don&apos;t know
             </label>
             <label className="flex items-center gap-2 text-sm">
               <Checkbox
-                checked={approximate}
-                onCheckedChange={(v) => setApproximate(v === true)}
-                disabled={!timeKnown}
+                checked={when.rough}
+                onCheckedChange={(v) => setWhen((w) => ({ ...w, rough: v === true }))}
+                disabled={!when.known}
               />
               Roughly
             </label>
           </div>
           <FieldDescription>
-            {timeFromPhoto ? "Filled in from your photo. Please check it's right." : "Local time where it happened."}
+            {when.from === "photo"
+              ? "Filled in from your photo. Please check it's right."
+              : when.from === "last" && when.known && when.value
+                ? "Same time as your last one. Change it if this was at another time."
+                : "Local time where it happened."}
           </FieldDescription>
           <FieldError errors={err("capturedAt")} />
         </FieldSet>
@@ -450,7 +472,7 @@ export function SubmissionForm({ siteKey }: { siteKey: string }) {
                 </div>
               )}
               <FieldDescription>
-                One file per submission: pick the one that shows it best. To share more, send another submission. We
+                One file per submission. To share more, send this one first, then add another from the same place. We
                 remove hidden information such as GPS coordinates before anyone sees it.
               </FieldDescription>
               <FieldError errors={err("media")} />
