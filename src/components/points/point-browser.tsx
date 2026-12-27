@@ -246,6 +246,8 @@ function PointCard({ point }: { point: PointListRow }) {
         <p className="text-xs text-muted-foreground">
           {mediaSummary(point.media)}
           {point.storyCount > 0 && ` · in ${point.storyCount} ${point.storyCount === 1 ? "story" : "stories"}`}
+          {/* Only staff get points that aren't. */}
+          {!point.isPublic && " · not public"}
         </p>
         {point.tags.length > 0 && (
           <div className="mt-auto flex flex-wrap gap-1 pt-1.5">

@@ -75,7 +75,7 @@ export function ExploreMap({ points, initialPointId }: { points: MapPoint[]; ini
   const [dropMode, setDropMode] = useState(false)
   // Adding points is for staff (the public can submit points later, through their own form).
   const canAdd = useCan({ point: ["create"] })
-  // The public only sees points in a published story, so "in a story or not" is for staff.
+  // The public only sees points in a published story, so "public or not" is for staff.
   const staff = useViewerRole() !== null
   const settings = useSettings()
   const [place, setPlace] = useState<PlaceResult | null>(null)
@@ -207,10 +207,10 @@ export function ExploreMap({ points, initialPointId }: { points: MapPoint[]; ini
         <PointsLayer
           id="explore-points"
           points={visible}
-          look={(p) => ({ filled: p.inStory })}
+          look={(p) => ({ filled: p.isPublic, note: p.isPublic ? undefined : "not public" })}
           litIds={[selectedId]}
           cluster
-          // Hollow means there's a point here that no story uses yet.
+          // Hollow means there's a point here that the public can't see.
           solidWhen="all"
           onPointClick={(id) => select(id)}
           stackItem={(p) => stackItem(p, staff)}
@@ -288,13 +288,13 @@ export function ExploreMap({ points, initialPointId }: { points: MapPoint[]; ini
         {staff && (
           <div className="flex items-center gap-3 rounded-lg border bg-popover/95 px-2.5 py-1 text-[11px] text-muted-foreground shadow-sm backdrop-blur">
             <span className="flex items-center gap-1.5">
-              <i className="inline-block size-2.5 rounded-full bg-map" /> In a story
+              <i className="inline-block size-2.5 rounded-full bg-map" /> Public
             </span>
             <span
               className="flex items-center gap-1.5"
-              title="A group of points is hollow when at least one of them isn't in a story"
+              title="Only you and other staff see it. The public sees points in a published story. A group is hollow when at least one of its points isn't public."
             >
-              <i className="inline-block size-2.5 rounded-full border-[1.5px] border-map" /> Not in a story
+              <i className="inline-block size-2.5 rounded-full border-[1.5px] border-map" /> Not public
             </span>
           </div>
         )}
@@ -329,12 +329,12 @@ const KIND_ICON: Record<MediaKind, typeof ImageIcon> = {
   document: FileTextIcon,
 }
 
-/** A point's row in the list of points sharing a spot: what it holds and, for staff, if a story uses it. */
+/** A point's row in the list of points sharing a spot: what it holds and, for staff, if it's public. */
 function stackItem(p: MapPoint, staff: boolean): StackItem {
   const Icon = p.mediaKinds[0] ? KIND_ICON[p.mediaKinds[0]] : StickyNoteIcon
   return {
     icon: <Icon className="size-4" />,
     subtitle: mediaSummary(p.mediaKinds),
-    ...(staff && { dot: { filled: p.inStory, label: p.inStory ? "In a story" : "Not in a story" } }),
+    ...(staff && { dot: { filled: p.isPublic, label: p.isPublic ? "Public" : "Not public" } }),
   }
 }

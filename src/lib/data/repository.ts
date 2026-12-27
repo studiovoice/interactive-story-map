@@ -131,7 +131,7 @@ export interface PointRepository {
   /**
    * Lightweight rows for drawing points on a map.
    * Stage 2 (see README): takes a map tile / bbox and returns only the points (or clusters) in it.
-   * `inStory` only counts stories the audience may see. `status` narrows staff reads (the pool: `accepted`).
+   * `isPublic` is whether the public can see it, for any audience. `status` narrows staff reads (the pool: `accepted`).
    */
   mapList(opts: ReadOptions & { status?: PointStatus }): Promise<MapPoint[]>
   /** One point plus the stories that use it (only those the audience may see), for the details panel. */

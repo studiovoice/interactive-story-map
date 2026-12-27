@@ -698,15 +698,16 @@ export function createDrizzleStore(db: Db, { mediaProcessing = true }: StoreOpti
       async mapList({ audience, status }) {
         // Runs over every point, so both derived fields are computed set-wise: a per-row subquery
         // (unnesting `media`, or an `exists` per point) made this ~4x slower at 100k points.
-        const usedQuery = db.selectDistinct({ pointId: chapterPoints.pointId }).from(chapterPoints)
-        const used = (
-          audience !== "public"
-            ? usedQuery
-            : usedQuery
-                .innerJoin(chapters, eq(chapters.id, chapterPoints.chapterId))
-                .innerJoin(stories, eq(stories.id, chapters.storyId))
-                .where(visibleStories(audience))
-        ).as("used")
+        const used = db
+          .selectDistinct({ pointId: chapterPoints.pointId })
+          .from(chapterPoints)
+          .innerJoin(chapters, eq(chapters.id, chapterPoints.chapterId))
+          .innerJoin(stories, eq(stories.id, chapters.storyId))
+          .where(visibleStories("public"))
+          .as("used")
+        // The public rule through this join (`used` only has published stories), not `visiblePoints`'
+        // per-row `exists`: same result, and this read runs over every point.
+        const isPublic = sql<boolean>`(${used.pointId} is not null and ${usablePoint})`
         const rows = await db
           .select({
             id: points.id,
@@ -716,20 +717,18 @@ export function createDrizzleStore(db: Db, { mediaProcessing = true }: StoreOpti
             location: points.location,
             locationPrecision: points.locationPrecision,
             locationRadiusM: points.locationRadiusM,
-            inStory: sql<boolean>`${used.pointId} is not null`,
+            isPublic,
           })
           .from(points)
           .leftJoin(used, eq(used.pointId, points.id))
-          // The public rule through the join above (`used` only has visible stories), not `visiblePoints`'
-          // per-row `exists`: same result, and this read runs over every point.
           .where(
             and(
-              audience === "public" ? sql`${used.pointId} is not null and ${usablePoint}` : visiblePoints(audience),
+              audience === "public" ? isPublic : visiblePoints(audience),
               status ? eq(points.status, status) : undefined,
             ),
           )
           .orderBy(asc(points.createdAt), asc(points.id))
-        return rows.map((r): MapPoint => ({ ...r, location: [r.location[0], r.location[1]], inStory: !!r.inStory }))
+        return rows.map((r): MapPoint => ({ ...r, location: [r.location[0], r.location[1]] }))
       },
       async detail(id, { audience }) {
         const [row] = await db
@@ -785,18 +784,26 @@ export function createDrizzleStore(db: Db, { mediaProcessing = true }: StoreOpti
           db.select({ total: count() }).from(points).where(where),
         ])
         const ids = rows.map((r) => r.id)
-        const counts = ids.length
-          ? await db
-              .select({ pointId: chapterPoints.pointId, n: countDistinct(chapters.storyId) })
-              .from(chapterPoints)
-              .innerJoin(chapters, eq(chapters.id, chapterPoints.chapterId))
-              .innerJoin(stories, eq(stories.id, chapters.storyId))
-              .where(and(inArray(chapterPoints.pointId, ids), visibleStories(opts.audience)))
-              .groupBy(chapterPoints.pointId)
-          : []
+        const [counts, shown] = ids.length
+          ? await Promise.all([
+              db
+                .select({ pointId: chapterPoints.pointId, n: countDistinct(chapters.storyId) })
+                .from(chapterPoints)
+                .innerJoin(chapters, eq(chapters.id, chapterPoints.chapterId))
+                .innerJoin(stories, eq(stories.id, chapters.storyId))
+                .where(and(inArray(chapterPoints.pointId, ids), visibleStories(opts.audience)))
+                .groupBy(chapterPoints.pointId),
+              db.select({ id: points.id }).from(points).where(and(inArray(points.id, ids), visiblePoints("public"))),
+            ])
+          : [[], []]
         const storyCount = new Map(counts.map((c) => [c.pointId, c.n]))
+        const publicIds = new Set(shown.map((r) => r.id))
         return {
-          rows: rows.map((r) => ({ ...toPoint(r), storyCount: storyCount.get(r.id) ?? 0 })),
+          rows: rows.map((r) => ({
+            ...toPoint(r),
+            storyCount: storyCount.get(r.id) ?? 0,
+            isPublic: publicIds.has(r.id),
+          })),
           total,
         }
       },

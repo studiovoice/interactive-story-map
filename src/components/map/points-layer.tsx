@@ -16,7 +16,7 @@ export type PointLike = Pick<MapPoint, "id" | "title" | "location" | "locationPr
 
 /** How one point is drawn. */
 export type PointLook = {
-  /** Solid dot (e.g. "in a story"); otherwise a hollow one. */
+  /** Solid dot (e.g. "public"); otherwise a hollow one. */
   filled?: boolean
   /** Drawn at reduced opacity (context points). */
   faint?: boolean
@@ -24,6 +24,8 @@ export type PointLook = {
   num?: number | null
   /** Hover text. Defaults to the title. */
   label?: string
+  /** Added to the hover text, e.g. "not public". */
+  note?: string
 }
 
 const HIT_RADIUS = 7
@@ -244,7 +246,8 @@ export function PointsLayer<P extends PointLike>({
   const tooltip = hover && map.project(hover.at)
   // Only for a single point; a stack's list says it per point.
   const hovered = hover?.kind === "point" ? members.get(hover.id) : undefined
-  const hoverNote = hovered?.length === 1 ? fuzzyNote(hovered[0]) : null
+  const hoverNote =
+    hovered?.length === 1 ? [look?.(hovered[0]).note, fuzzyNote(hovered[0])].filter(Boolean).join(" · ") : null
   const listed = openStack && members.get(openStack.key)
   const lit = new Set(litKey.split(","))
 

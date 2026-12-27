@@ -318,6 +318,7 @@ export function PointsTable({
                     ) : (
                       <span className="text-xs text-muted-foreground">—</span>
                     )}
+                    <div className="mt-1 text-xs text-muted-foreground">{p.isPublic ? "Public" : "Not public"}</div>
                   </TableCell>
                   <TableCell className="hidden text-xs whitespace-nowrap text-muted-foreground xl:table-cell">
                     {addedByLabel(p, (id) => staffName.get(id))}

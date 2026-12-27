@@ -50,7 +50,7 @@ async function Browse({ searchParams }: Pick<PageProps<"/browse">, "searchParams
   ])
   return (
     <PointBrowser
-      rows={rows.map((r) => ({ ...toPublicPoint(r), storyCount: r.storyCount }))}
+      rows={rows.map((r) => ({ ...toPublicPoint(r), storyCount: r.storyCount, isPublic: r.isPublic }))}
       total={total}
       filters={filters}
       page={page}

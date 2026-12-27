@@ -262,7 +262,7 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
     /* ───────────── map list, usage, detail ───────────── */
 
     describe("map list and detail", () => {
-      it("returns slim rows with inStory", async () => {
+      it("returns slim rows", async () => {
         const { points } = await storyWithPoints(1)
         const loose = await store.points.create(
           pointInput({
@@ -282,10 +282,10 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
           location: points[0].location,
           locationPrecision: "exact",
           locationRadiusM: null,
-          inStory: true,
+          isPublic: false, // its story is a draft
         })
         expect(byId[loose.id]).toMatchObject({
-          inStory: false,
+          isPublic: false,
           locationPrecision: "approximate",
           locationRadiusM: 250,
           mediaKinds: ["video"],
@@ -418,11 +418,19 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         expect(await storyIds(w.shared.id, STAFF)).toEqual([w.draft.id, w.published.id])
         expect(await storyIds(w.shared.id, PUBLIC)).toEqual([w.published.id])
         expect((await store.points.page(PUBLIC)).rows[0].storyCount).toBe(1)
-        expect((await store.points.mapList(PUBLIC))[0].inStory).toBe(true)
+        expect((await store.points.mapList(PUBLIC))[0].isPublic).toBe(true)
         const staffCounts = Object.fromEntries((await store.points.page(STAFF)).rows.map((p) => [p.id, p.storyCount]))
         expect(staffCounts).toMatchObject({ [w.shared.id]: 2, [w.draftOnly.id]: 1, [w.loose.id]: 0, [w.inHeldStory.id]: 1 })
-        const staffInStory = Object.fromEntries((await store.points.mapList(STAFF)).map((p) => [p.id, p.inStory]))
-        expect(staffInStory).toMatchObject({ [w.loose.id]: false, [w.inHeldStory.id]: true })
+      })
+
+      it("tell staff which points the public can see", async () => {
+        const w = await world()
+        // Not the ones in a draft or held story, held themselves, or not accepted.
+        for (const rows of [await store.points.mapList(SCREENER), (await store.points.page(SCREENER)).rows]) {
+          expect(rows).toHaveLength(w.allIds.length)
+          expect(rows.filter((p) => p.isPublic).map((p) => p.id)).toEqual([w.shared.id])
+        }
+        expect((await store.points.page(PUBLIC)).rows.map((p) => p.isPublic)).toEqual([true])
       })
 
       it("follow publishing, holds and status changes", async () => {
@@ -616,7 +624,7 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         expect(await titles(3)).toEqual(["A"])
         expect(await store.points.page({ ...STAFF, page: 4, pageSize: 2 })).toEqual({ rows: [], total: 5 })
         const first = (await store.points.page({ ...STAFF, pageSize: 2 })).rows[0]
-        expect(first).toEqual({ ...(await store.points.get(made[1].id)), storyCount: 0 })
+        expect(first).toEqual({ ...(await store.points.get(made[1].id)), storyCount: 0, isPublic: false })
       })
 
       it("filters like search", async () => {
@@ -788,7 +796,7 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         expect(await store.collections.get(collection.id)).toBeNull()
         expect(await store.stories.get(story.id)).toBeNull()
         expect(await store.points.get(points[0].id)).not.toBeNull()
-        expect((await store.points.mapList(STAFF))[0].inStory).toBe(false)
+        expect((await store.points.page(STAFF)).rows[0].storyCount).toBe(0)
       })
     })
 

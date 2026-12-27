@@ -1,6 +1,6 @@
 "use client"
 
-import { ChevronLeftIcon, ChevronRightIcon, PencilIcon, PlayIcon, XIcon } from "lucide-react"
+import { ChevronLeftIcon, ChevronRightIcon, GlobeOffIcon, PencilIcon, PlayIcon, XIcon } from "lucide-react"
 import Link from "next/link"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -10,9 +10,10 @@ import { isFuzzy, locationPrecisionLabel } from "@/lib/location"
 import { mediaSummary } from "@/lib/points/media"
 import { formatCaptured } from "@/lib/time"
 import { cn } from "@/lib/utils"
-import { useCan } from "@/lib/auth/client"
+import { useCan, useViewerRole } from "@/lib/auth/client"
 import { AttachmentList } from "./point-media"
 import { PointMediaViewer } from "./point-media-viewer"
+import { hiddenReason } from "@/lib/points/visibility"
 import { areaLabel } from "@/lib/points/place-label"
 import { ReportButton } from "@/components/reports/report-button"
 import { HoldButton } from "@/components/moderation/moderation-queue"
@@ -54,6 +55,7 @@ export function PointDetailPanel({
   const canEditMetadata = useCan({ point: ["edit-metadata"] })
   const canEdit = canEditAll || canEditMetadata
   const canModerate = useCan({ report: ["moderate"] })
+  const staff = useViewerRole() !== null
   return (
     <aside
       aria-label="Point details"
@@ -79,6 +81,16 @@ export function PointDetailPanel({
           <XIcon />
         </Button>
       </div>
+
+      {staff && !summary.isPublic && (
+        <div className="flex shrink-0 items-start gap-2 border-b bg-muted px-3 py-1.5 text-xs">
+          <GlobeOffIcon className="mt-px size-3.5 shrink-0" aria-hidden />
+          <p>
+            <b className="font-semibold">Not public.</b>{" "}
+            {detail && <span className="text-muted-foreground">{hiddenReason(detail.point, usage)}</span>}
+          </p>
+        </div>
+      )}
 
       <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto p-3">
         {nearby.length > 1 && (
@@ -132,7 +144,8 @@ export function PointDetailPanel({
         <div key={u.chapterId} className="flex shrink-0 items-center gap-2 border-t bg-muted py-1.5 pr-2 pl-3">
           <div className="flex min-w-0 flex-1 flex-col">
             <small className="text-[10px] leading-tight font-medium text-muted-foreground">
-              Part of a story{u.storyStatus === "draft" ? " (draft)" : ""}
+              Part of a story
+              {u.storyStatus === "draft" ? " (draft)" : u.storyStatus === "in_review" ? " (in review)" : ""}
             </small>
             <b className="truncate text-xs leading-snug font-semibold" title={u.storyTitle}>
               {u.storyTitle}

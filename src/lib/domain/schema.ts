@@ -492,12 +492,12 @@ export type PointUsage = {
 export type MapPoint = Pick<Point, "id" | "title" | "location" | "locationPrecision" | "locationRadiusM"> & {
   /** The kind of each attached file, in order. A point's "type" is derived from these. */
   mediaKinds: MediaKind[]
-  /** Used by at least one story's chapter. */
-  inStory: boolean
+  /** The public can see it: accepted, not held, and in a published story. Always true in public responses. */
+  isPublic: boolean
 }
 
-/** A row of the points table: the point plus how many stories use it. */
-export type PointListRow = Point & { storyCount: number }
+/** A row of the points table: the point, how many stories use it, and whether the public can see it. */
+export type PointListRow = Point & { storyCount: number; isPublic: boolean }
 
 /** A tag and how many points have it. */
 export type TagCount = { tag: string; count: number }
