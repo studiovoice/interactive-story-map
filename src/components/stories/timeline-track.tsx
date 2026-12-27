@@ -3,7 +3,7 @@
 import { useRef, useState } from "react"
 import { hasVideo } from "@/lib/points/media"
 import { type Timeline, chapterIndexAt, gapAt, timeAt } from "@/lib/story/timeline"
-import { formatTime } from "@/lib/time"
+import { DATE_UNKNOWN, formatClock, formatDateTime } from "@/lib/time"
 import { cn } from "@/lib/utils"
 
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v))
@@ -38,6 +38,9 @@ export function TimelineTrack({
   const ci = chapterIndexAt(timeline, p)
   const t = timeAt(timeline, p)
 
+  /** With the date only when the story covers more than one day. */
+  const when = timeline.multiDay ? formatDateTime : formatClock
+
   const pAt = (clientX: number) => {
     const r = trackRef.current!.getBoundingClientRect()
     return clamp((clientX - r.left) / r.width)
@@ -58,10 +61,8 @@ export function TimelineTrack({
       const it = timeline.items[near]
       return (
         <>
-          <b className="font-semibold tabular-nums">
-            {it.time === null ? "Time unknown" : it.approx ? "≈ " + formatTime(it.time) : formatTime(it.time)}
-          </b>{" "}
-          · {it.point.title}
+          <b className="font-semibold tabular-nums">{it.time === null ? DATE_UNKNOWN : when(it.time, it.approx)}</b> ·{" "}
+          {it.point.title}
         </>
       )
     }
@@ -73,7 +74,7 @@ export function TimelineTrack({
         </>
       )
     const ht = timeAt(timeline, hover)
-    return ht === null ? null : <b className="font-semibold tabular-nums">{formatTime(ht)}</b>
+    return ht === null ? null : <b className="font-semibold tabular-nums">{when(ht)}</b>
   })()
 
   return (
@@ -85,7 +86,7 @@ export function TimelineTrack({
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(p * 100)}
-      aria-valuetext={`${t === null ? "" : formatTime(t) + ", "}${timeline.chapters[ci]?.chapter.title ?? ""}`}
+      aria-valuetext={`${t === null ? "" : when(t) + ", "}${timeline.chapters[ci]?.chapter.title ?? ""}`}
       className="relative mx-2 h-[74px] cursor-pointer touch-none select-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
       onPointerDown={(e) => {
         dragging.current = true
@@ -165,7 +166,7 @@ export function TimelineTrack({
             data-item={it.index}
             className="group absolute top-8 -ml-[7px] grid h-4 w-3.5 place-items-center"
             style={{ left: `${it.pos * 100}%` }}
-            aria-label={`${it.time === null ? "" : (it.approx ? "About " : "") + formatTime(it.time) + ": "}${it.point.title}`}
+            aria-label={`${it.time === null ? "" : when(it.time, it.approx) + ": "}${it.point.title}`}
           >
             <i
               className={cn(

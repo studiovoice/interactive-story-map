@@ -10,7 +10,7 @@ import type { LngLat } from "@/lib/domain/schema"
 import { stackByLocation } from "@/lib/geo"
 import { hasVideo } from "@/lib/points/media"
 import type { Timeline, TimelineItem } from "@/lib/story/timeline"
-import { formatTime } from "@/lib/time"
+import { DATE_UNKNOWN, formatClock, formatDateTime, formatTime } from "@/lib/time"
 import { cn } from "@/lib/utils"
 
 const timeLabel = (it: TimelineItem) => (it.time === null ? "" : (it.approx ? "≈ " : "") + formatTime(it.time))
@@ -134,7 +134,11 @@ export function StoryMarkers({
             return {
               icon: <PointMedia point={it.point} badge={false} className="size-full" />,
               subtitle: [
-                timeLabel(it) || "Time not recorded",
+                it.time === null
+                  ? DATE_UNKNOWN
+                  : timeline.multiDay
+                    ? formatDateTime(it.time, it.approx)
+                    : formatClock(it.time, it.approx),
                 timeline.chapters.length > 1 && `Chapter ${it.chapterIndex + 1}`,
               ]
                 .filter(Boolean)

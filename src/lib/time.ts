@@ -27,6 +27,7 @@ const dateFmt = new Intl.DateTimeFormat("en-US", {
   weekday: "short",
   month: "short",
   day: "numeric",
+  year: "numeric",
   timeZone: "UTC",
 })
 const dateYearFmt = new Intl.DateTimeFormat("en-US", {
@@ -39,15 +40,27 @@ const shortDateFmt = new Intl.DateTimeFormat("en-US", { month: "short", day: "nu
 
 export const formatTime = (ms: number) => timeFmt.format(ms)
 export const formatHour = (ms: number) => hourFmt.format(ms)
+/** "Sat, Mar 14, 2026": where there's room for the weekday. */
 export const formatDate = (ms: number) => dateFmt.format(ms)
+/** "Mar 14, 2026" */
 export const formatDateYear = (ms: number) => dateYearFmt.format(ms)
 export const formatShortDate = (ms: number) => shortDateFmt.format(ms)
 
-export function formatCaptured(capturedAt: string | null, approximate = false): string {
+export const DATE_UNKNOWN = "Date unknown"
+
+/** "10:05 AM", or only the part of the day when the time is approximate: "Morning (approximate)". */
+export const formatClock = (ms: number, approximate = false) =>
+  approximate ? `${timeOfDay(ms)} (approximate)` : formatTime(ms)
+
+/** "Mar 14, 2026 · 10:05 AM" */
+export const formatDateTime = (ms: number, approximate = false) =>
+  `${formatDateYear(ms)} · ${formatClock(ms, approximate)}`
+
+/** When a point was captured. `weekday` is for places that show one point; lists are too narrow for it. */
+export function formatCaptured(capturedAt: string | null, approximate = false, { weekday = false } = {}): string {
   const ms = parseLocal(capturedAt)
-  if (ms === null) return "Time not recorded"
-  if (approximate) return `${formatDate(ms)} · ≈ ${timeOfDay(ms)}`
-  return `${formatDate(ms)} · ${formatTime(ms)}`
+  if (ms === null) return DATE_UNKNOWN
+  return weekday ? `${formatDate(ms)} · ${formatClock(ms, approximate)}` : formatDateTime(ms, approximate)
 }
 
 export function timeOfDay(ms: number): "Morning" | "Afternoon" | "Evening" | "Night" {
@@ -74,8 +87,14 @@ export function formatRange(startsAt: string | null, endsAt: string | null): str
   const a = parseLocal(startsAt)
   const b = parseLocal(endsAt)
   if (a === null) return null
-  if (b === null || sameDay(a, b)) return formatDateYear(a)
-  return `${formatShortDate(a)} – ${formatDateYear(b)}`
+  return formatSpan(a, b ?? a)
+}
+
+/** "Mar 14, 2026", "Mar 14 – Mar 16, 2026" or "Dec 30, 2025 – Jan 2, 2026" */
+export function formatSpan(a: number, b: number): string {
+  if (sameDay(a, b)) return formatDateYear(a)
+  const sameYear = new Date(a).getUTCFullYear() === new Date(b).getUTCFullYear()
+  return `${sameYear ? formatShortDate(a) : formatDateYear(a)} – ${formatDateYear(b)}`
 }
 
 /** ISO instant (createdAt/updatedAt) → "Mar 14, 2026". These are real instants, so use the viewer's zone. */

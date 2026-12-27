@@ -570,7 +570,7 @@ export function StoryEditor({
                 <div className="min-w-0 flex-1">
                   <div className="text-sm leading-snug font-medium">{selected.title}</div>
                   <div className="text-xs text-muted-foreground">
-                    {formatCaptured(selected.capturedAt, selected.timePrecision === "approximate")}
+                    {formatCaptured(selected.capturedAt, selected.timePrecision === "approximate", { weekday: true })}
                   </div>
                 </div>
                 <Button size="icon-xs" variant="ghost" aria-label="Close" onClick={() => setSelectedPointId(null)}>

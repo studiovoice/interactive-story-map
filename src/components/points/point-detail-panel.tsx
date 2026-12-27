@@ -1,6 +1,6 @@
 "use client"
 
-import { GlobeOffIcon, PencilIcon, PlayIcon, XIcon } from "lucide-react"
+import { CalendarIcon, GlobeOffIcon, MapPinIcon, PencilIcon, PlayIcon, XIcon } from "lucide-react"
 import Link from "next/link"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -8,7 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import type { MapPoint, Point, PointDetail } from "@/lib/domain/schema"
 import { isFuzzy, locationPrecisionLabel } from "@/lib/location"
 import { mediaSummary } from "@/lib/points/media"
-import { formatCaptured } from "@/lib/time"
+import { formatCaptured, formatInstant } from "@/lib/time"
 import { cn } from "@/lib/utils"
 import { useCan, useViewerRole } from "@/lib/auth/client"
 import { AttachmentList } from "./point-media"
@@ -181,34 +181,35 @@ function PointBody({ point, addedBy }: { point: Point; addedBy?: string }) {
     <>
       <PointMediaViewer point={point} className="shrink-0" />
       <h2 className="text-[15px] leading-tight font-semibold tracking-tight">{point.title}</h2>
+      <ul className="flex flex-col gap-1 text-xs">
+        <li className="flex gap-1.5">
+          <CalendarIcon className="mt-px size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+          <span>
+            <span className="sr-only">Captured: </span>
+            {formatCaptured(point.capturedAt, point.timePrecision === "approximate", { weekday: true })}
+          </span>
+        </li>
+        <li className="flex gap-1.5">
+          <MapPinIcon className="mt-px size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+          <span className="min-w-0">
+            <span className="sr-only">Location: </span>
+            {point.placeName || areaLabel(point) || "Unnamed place"}
+            {point.placeName && areaLabel(point) && (
+              <span className="block text-[11px] text-muted-foreground">{areaLabel(point)}</span>
+            )}
+            {isFuzzy(point) && (
+              <span className="block text-[11px] text-muted-foreground">{locationPrecisionLabel(point)}</span>
+            )}
+            {/* Coordinates of an obscured point are only the shifted center; don't invite reading into them. */}
+            {point.locationPrecision !== "obscured" && (
+              <span className="block font-mono text-[10.5px] text-muted-foreground">
+                {point.location[1].toFixed(5)}, {point.location[0].toFixed(5)}
+              </span>
+            )}
+          </span>
+        </li>
+      </ul>
       {point.description && <p className="text-[12.5px] leading-relaxed">{point.description}</p>}
-      <dl className="grid grid-cols-[auto_1fr] gap-x-2.5 gap-y-1 text-xs">
-        <dt className="text-muted-foreground">Captured</dt>
-        <dd>{formatCaptured(point.capturedAt, point.timePrecision === "approximate")}</dd>
-        <dt className="text-muted-foreground">Location</dt>
-        <dd>
-          {point.placeName || areaLabel(point) || "Unnamed place"}
-          {point.placeName && areaLabel(point) && (
-            <span className="block text-[11px] text-muted-foreground">{areaLabel(point)}</span>
-          )}
-          {isFuzzy(point) && (
-            <span className="block text-[11px] text-muted-foreground">{locationPrecisionLabel(point)}</span>
-          )}
-          {/* Coordinates of an obscured point are only the shifted center; don't invite reading into them. */}
-          {point.locationPrecision !== "obscured" && (
-            <span className="block font-mono text-[10.5px] text-muted-foreground">
-              {point.location[1].toFixed(5)}, {point.location[0].toFixed(5)}
-            </span>
-          )}
-        </dd>
-        {/* Only in responses to staff. */}
-        {addedBy && (
-          <>
-            <dt className="text-muted-foreground">Added by</dt>
-            <dd>{addedBy}</dd>
-          </>
-        )}
-      </dl>
       {point.tags.length > 0 && (
         <div className="flex flex-wrap gap-1">
           {point.tags.map((t) => (
@@ -219,6 +220,12 @@ function PointBody({ point, addedBy }: { point: Point; addedBy?: string }) {
         </div>
       )}
       <AttachmentList point={point} />
+      {/* Only in responses to staff: the public could take it for the day it happened. */}
+      {addedBy && (
+        <p className="text-[11px] text-muted-foreground">
+          Added by {addedBy} on {formatInstant(point.createdAt)}
+        </p>
+      )}
     </>
   )
 }

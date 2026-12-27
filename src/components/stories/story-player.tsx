@@ -29,7 +29,17 @@ import {
   type Timeline,
   type TimelineItem,
 } from "@/lib/story/timeline"
-import { DAY, MINUTE, formatDate, formatTime, timeOfDay } from "@/lib/time"
+import {
+  DATE_UNKNOWN,
+  DAY,
+  MINUTE,
+  formatClock,
+  formatDate,
+  formatDateTime,
+  formatSpan,
+  formatTime,
+  timeOfDay,
+} from "@/lib/time"
 import { isFuzzy, locationPrecisionLabel } from "@/lib/location"
 import { cn } from "@/lib/utils"
 import { useCan, useViewerRole } from "@/lib/auth/client"
@@ -301,7 +311,7 @@ function Player({
           {/* Clock */}
           <div className="absolute top-3 left-3 z-[2] rounded-lg border bg-popover/90 px-3 py-1.5 text-popover-foreground backdrop-blur">
             <small className="block text-[11px] text-muted-foreground">
-              {t === null ? "Time not recorded" : formatDate(t)}
+              {t === null ? DATE_UNKNOWN : formatDate(t)}
             </small>
             <b className="block text-lg leading-tight font-semibold tracking-tight tabular-nums md:text-[21px]">
               {t === null ? "—" : formatTime(t)}
@@ -443,7 +453,7 @@ function PlayerHeader({ story, timeline, held }: { story: StoryDetail; timeline:
     timeline.startsAt === null
       ? null
       : timeline.multiDay && timeline.endsAt !== null
-        ? `${formatDate(timeline.startsAt)} – ${formatDate(timeline.endsAt)}`
+        ? formatSpan(timeline.startsAt, timeline.endsAt)
         : formatDate(timeline.startsAt)
   const canEdit = useCan({ story: ["edit"] })
   const canModerate = useCan({ report: ["moderate"] })
@@ -536,10 +546,10 @@ function StoryCard({
             <div className="mt-0.5 text-[11px] text-muted-foreground">
               {[
                 it.time === null
-                  ? "Time not recorded"
-                  : it.approx
-                    ? `≈ ${timeOfDay(it.time)} · no exact time recorded`
-                    : formatTime(it.time),
+                  ? DATE_UNKNOWN
+                  : timeline.multiDay
+                    ? formatDateTime(it.time, it.approx)
+                    : formatClock(it.time, it.approx),
                 placeLine(it.point),
                 isFuzzy(it.point) ? locationPrecisionLabel(it.point).toLowerCase() : null,
               ]
