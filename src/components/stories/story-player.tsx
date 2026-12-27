@@ -461,7 +461,7 @@ function PlayerHeader({ story, timeline, held }: { story: StoryDetail; timeline:
         </h1>
         <p className="mt-px text-[12.5px] text-muted-foreground">
           {when && <>{when} · </>}
-          {timeline.items.length} {timeline.items.length === 1 ? "upload" : "uploads"} ·{" "}
+          {staff && `${timeline.items.length} ${timeline.items.length === 1 ? "point" : "points"} · `}
           {staff ? (
             <Link href={`/collections/${story.collection.id}`} className="hover:text-foreground hover:underline">
               {story.collection.title}

@@ -25,6 +25,7 @@ import type { PointListRow, PointType, StoryListItem, TagCount } from "@/lib/dom
 import { browseHref, hasFilters, MAX_TAG_FILTERS, type BrowseFilters } from "@/lib/points/browse-filters"
 import { mediaSummary } from "@/lib/points/media"
 import { formatCaptured } from "@/lib/time"
+import { useViewerRole } from "@/lib/auth/client"
 import { cn } from "@/lib/utils"
 import { PointMedia } from "./point-media"
 import { useUrlQuery } from "./use-url-query"
@@ -72,7 +73,6 @@ export function PointBrowser({
   const set = (patch: Partial<BrowseFilters>) => go({ ...filters, q: query, ...patch })
 
   const pages = Math.max(1, Math.ceil(total / pageSize))
-  const first = (page - 1) * pageSize
   const filtered = hasFilters(filters) || !!query.trim()
   const story = filters.story ? stories.find((s) => s.id === filters.story) : undefined
 
@@ -204,16 +204,15 @@ export function PointBrowser({
         )}
       </div>
 
-      {total > 0 && (
+      {total > 0 && (pages > 1 || hasFilters(filters)) && (
         <nav aria-label="Pages" className="flex items-center justify-between gap-3 text-sm text-muted-foreground">
           <span>
-            {rows.length
-              ? `${fmt.format(first + 1)}–${fmt.format(first + rows.length)} of ${fmt.format(total)}`
-              : `${fmt.format(total)} ${total === 1 ? "point" : "points"}`}
+            {/* Only when filtering, to show it worked: the whole archive's size isn't news. */}
+            {hasFilters(filters) && `${fmt.format(total)} ${total === 1 ? "match" : "matches"}`}
           </span>
           {pages > 1 && (
             <div className="flex items-center gap-2">
-              <span className="hidden sm:inline">
+              <span>
                 Page {fmt.format(Math.min(page, pages))} of {fmt.format(pages)}
               </span>
               <PageLink href={page > 1 ? browseHref(filters, Math.min(page, pages) - 1) : null} label="Previous page">
@@ -231,6 +230,7 @@ export function PointBrowser({
 }
 
 function PointCard({ point }: { point: PointListRow }) {
+  const staff = useViewerRole() !== null
   const captured = formatCaptured(point.capturedAt, point.timePrecision === "approximate")
   return (
     <Link
@@ -245,7 +245,7 @@ function PointCard({ point }: { point: PointListRow }) {
         </p>
         <p className="text-xs text-muted-foreground">
           {mediaSummary(point.media)}
-          {point.storyCount > 0 && ` · in ${point.storyCount} ${point.storyCount === 1 ? "story" : "stories"}`}
+          {staff && point.storyCount > 0 && ` · in ${point.storyCount} ${point.storyCount === 1 ? "story" : "stories"}`}
           {/* Only staff get points that aren't. */}
           {!point.isPublic && " · not public"}
         </p>

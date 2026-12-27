@@ -218,7 +218,7 @@ export function ExploreMap({ points, initialPointId }: { points: MapPoint[]; ini
         {place && <PlaceMarker place={place} onClear={() => setPlace(null)} />}
       </MapView>
 
-      {/* Top-left: search + counts */}
+      {/* Top-left: search */}
       <div className="absolute top-3 right-3 left-14 z-10 flex flex-wrap items-center gap-2 md:right-auto">
         <SearchCombobox
           value={query}
@@ -229,7 +229,7 @@ export function ExploreMap({ points, initialPointId }: { points: MapPoint[]; ini
           inputClassName="h-8 bg-popover/95 shadow-sm backdrop-blur"
           groups={[
             {
-              label: `Points${pointSearch.total > 5 ? ` (closest 5 of ${pointSearch.total})` : ""}`,
+              label: `Points${pointSearch.total > 5 ? ` (closest 5)` : ""}`,
               loading: pointSearch.loading && !pointSearch.top.length,
               empty: !pointSearch.active
                 ? "Type 2+ letters to search points"
@@ -257,9 +257,15 @@ export function ExploreMap({ points, initialPointId }: { points: MapPoint[]; ini
           ]}
           footer={placeSearch.active ? placeSearch.credit : "Typing filters the points on the map."}
         />
-        <span className="rounded-full border bg-popover/95 px-2.5 py-1 text-xs text-muted-foreground shadow-sm backdrop-blur">
-          {pointSearch.ids ? `${pointSearch.total} of ${points.length} points` : `${points.length} points`}
-          <span className="hidden sm:inline"> · Click one to see its details</span>
+        <span
+          className={cn(
+            "rounded-full border bg-popover/95 px-2.5 py-1 text-xs text-muted-foreground shadow-sm backdrop-blur",
+            !pointSearch.ids && "hidden sm:inline",
+          )}
+        >
+          {pointSearch.ids
+            ? `${pointSearch.total} ${pointSearch.total === 1 ? "match" : "matches"}`
+            : "Click a point to see its details"}
         </span>
         <Button
           size="xs"
@@ -309,8 +315,6 @@ export function ExploreMap({ points, initialPointId }: { points: MapPoint[]; ini
           error={details.error}
           onRetry={details.retry}
           nearby={nearbyIds.map((id) => byId.get(id)).filter((p): p is MapPoint => !!p)}
-          index={Math.max(0, index)}
-          total={visible.length}
           onSelect={(id) => select(id, true)}
           onClose={close}
           onPrev={() => step(-1)}

@@ -25,8 +25,6 @@ export function PointDetailPanel({
   error,
   onRetry,
   nearby,
-  index,
-  total,
   onSelect,
   onClose,
   onPrev,
@@ -41,8 +39,6 @@ export function PointDetailPanel({
   onRetry: () => void
   /** Other points stacked at the same spot on screen (including this one). */
   nearby: MapPoint[]
-  index: number
-  total: number
   onSelect: (id: string) => void
   onClose: () => void
   onPrev: () => void
@@ -166,9 +162,6 @@ export function PointDetailPanel({
         <Button variant="outline" size="xs" onClick={onPrev} aria-label="Previous point">
           <ChevronLeftIcon /> Prev
         </Button>
-        <span>
-          {index + 1} of {total}
-        </span>
         <Button variant="outline" size="xs" onClick={onNext} aria-label="Next point">
           Next <ChevronRightIcon />
         </Button>
