@@ -24,16 +24,25 @@ export type PointLook = {
   num?: number | null
   /** Hover text. Defaults to the title. */
   label?: string
-  /** Added to the hover text, e.g. "not public". */
+  /**
+   * Added to the hover text, e.g. "not public". Stacks and clusters say how many of their points
+   * have one, so use the same text for all of them.
+   */
   note?: string
 }
 
 const HIT_RADIUS = 7
 
+/** "20 points", "20 points, 1 not public", or "20 points · not public" when it's all of them. */
+function countText(points: string, count: number, noted: number, note: string | undefined) {
+  if (!noted || !note) return points
+  return noted === count ? `${points} · ${note}` : `${points}, ${noted} ${note}`
+}
+
 /** `id` is the drawn marker's key: the point's id, or `stack:<first point's id>` for a stack. */
 type Hit =
   | { kind: "point"; id: string; label: string; at: LngLat }
-  | { kind: "cluster"; clusterId: number; count: number; at: LngLat }
+  | { kind: "cluster"; clusterId: number; count: number; noted: number; at: LngLat }
 
 /**
  * Many points drawn by the GPU as one GeoJSON layer (instead of one DOM element each), so a map
@@ -83,21 +92,28 @@ export function PointsLayer<P extends PointLike>({
   // Lit stacks (holding a selected / highlighted point) are drawn only by the lit layer. Kept in the
   // main data, they'd still be merged into a cluster when zoomed out: counted and drawn again beside it.
   const litKey = litIds.filter(Boolean).join(",")
-  const { data, litData, members } = useMemo(() => {
+  const { data, litData, members, note } = useMemo(() => {
     const lit = new Set(litKey.split(","))
     const members = new Map<string, P[]>()
+    let note: string | undefined
     const features = stacks.map((stack) => {
       const first = stack[0]
       const looks = stack.map((p) => look?.(p) ?? {})
       const key = stack.length === 1 ? first.id : `stack:${first.id}`
       members.set(key, stack)
+      const noted = looks.filter((l) => l.note).length
+      note ??= looks.find((l) => l.note)?.note
       const feature = {
         type: "Feature" as const,
         geometry: { type: "Point" as const, coordinates: first.location },
         properties: {
           id: key,
           count: stack.length,
-          label: stack.length === 1 ? (looks[0].label ?? first.title) : `${stack.length} points here`,
+          noted,
+          label:
+            stack.length === 1
+              ? (looks[0].label ?? first.title)
+              : countText(`${stack.length} points here`, stack.length, noted, note),
           filled: solidWhen === "all" ? looks.every((l) => !!l.filled) : looks.some((l) => !!l.filled),
           faint: looks.every((l) => !!l.faint),
           // A stack shows how many points it holds; their order in a chapter is in its list.
@@ -112,7 +128,7 @@ export function PointsLayer<P extends PointLike>({
       type: "FeatureCollection" as const,
       features: features.filter((f) => f.lit === wantLit).map((f) => f.feature),
     })
-    return { data: collection(false), litData: collection(true), members }
+    return { data: collection(false), litData: collection(true), members, note }
   }, [stacks, look, litKey, solidWhen])
 
   const [source] = useState<SourceOptions | undefined>(() =>
@@ -129,6 +145,8 @@ export function PointsLayer<P extends PointLike>({
             filled: ["+", ["case", ["get", "filled"], 1, 0]],
             // Points, not markers: a stack counts each of its points.
             points: ["+", ["get", "count"]],
+            // How many of them have a `note`, for the hover text.
+            noted: ["+", ["get", "noted"]],
           },
         }
       : undefined,
@@ -177,7 +195,14 @@ export function PointsLayer<P extends PointLike>({
       if (!best || best.geometry.type !== "Point") return null
       const coords = best.geometry.coordinates as LngLat
       const props = best.properties
-      if (props.cluster) return { kind: "cluster", clusterId: props.cluster_id, count: props.points, at: coords }
+      if (props.cluster)
+        return {
+          kind: "cluster",
+          clusterId: props.cluster_id,
+          count: props.points,
+          noted: props.noted,
+          at: coords,
+        }
       return { kind: "point", id: props.id, label: props.label, at: coords }
     }
 
@@ -432,7 +457,7 @@ export function PointsLayer<P extends PointLike>({
         >
           <span className="truncate">
             {hover.kind === "cluster"
-              ? `${hover.count} points · click to zoom in`
+              ? `${countText(`${hover.count} points`, hover.count, hover.noted, note)} · click to zoom in`
               : (hovered?.length ?? 1) > 1 && onPointClick
                 ? `${hover.label} · click to see them`
                 : hover.label}
