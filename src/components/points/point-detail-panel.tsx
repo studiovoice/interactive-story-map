@@ -1,6 +1,6 @@
 "use client"
 
-import { ChevronLeftIcon, ChevronRightIcon, GlobeOffIcon, PencilIcon, PlayIcon, XIcon } from "lucide-react"
+import { GlobeOffIcon, PencilIcon, PlayIcon, XIcon } from "lucide-react"
 import Link from "next/link"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -27,8 +27,6 @@ export function PointDetailPanel({
   nearby,
   onSelect,
   onClose,
-  onPrev,
-  onNext,
   className,
 }: {
   /** What the map already knows; shown while the details load. */
@@ -41,8 +39,6 @@ export function PointDetailPanel({
   nearby: MapPoint[]
   onSelect: (id: string) => void
   onClose: () => void
-  onPrev: () => void
-  onNext: () => void
   className?: string
 }) {
   const point = detail?.point
@@ -157,15 +153,6 @@ export function PointDetailPanel({
           </Button>
         </div>
       ))}
-
-      <div className="flex shrink-0 items-center justify-between border-t px-2 py-1.5 text-xs text-muted-foreground">
-        <Button variant="outline" size="xs" onClick={onPrev} aria-label="Previous point">
-          <ChevronLeftIcon /> Prev
-        </Button>
-        <Button variant="outline" size="xs" onClick={onNext} aria-label="Next point">
-          Next <ChevronRightIcon />
-        </Button>
-      </div>
     </aside>
   )
 }

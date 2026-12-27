@@ -94,7 +94,6 @@ export function ExploreMap({ points, initialPointId }: { points: MapPoint[]; ini
     [points, pointSearch.ids],
   )
   const selected = selectedId ? (byId.get(selectedId) ?? null) : null
-  const index = selected ? visible.findIndex((p) => p.id === selected.id) : -1
 
   const coords = useMemo(() => points.map((p) => p.location), [points])
   // Called when the map is created, after the saved settings are readable.
@@ -154,12 +153,6 @@ export function ExploreMap({ points, initialPointId }: { points: MapPoint[]; ini
     map?.easeTo({ padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 400 })
   }
 
-  function step(delta: number) {
-    if (!visible.length) return
-    const i = index < 0 ? 0 : (index + delta + visible.length) % visible.length
-    select(visible[i].id)
-  }
-
   function onMapClick(e: MapMouseEvent) {
     if (dropMode && canAdd) {
       setDropMode(false)
@@ -176,9 +169,6 @@ export function ExploreMap({ points, initialPointId }: { points: MapPoint[]; ini
         setDropMode(false)
         if (selectedId) close()
       }
-      if (!selectedId) return
-      if (e.key === "ArrowRight") step(1)
-      if (e.key === "ArrowLeft") step(-1)
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
@@ -317,8 +307,6 @@ export function ExploreMap({ points, initialPointId }: { points: MapPoint[]; ini
           nearby={nearbyIds.map((id) => byId.get(id)).filter((p): p is MapPoint => !!p)}
           onSelect={(id) => select(id, true)}
           onClose={close}
-          onPrev={() => step(-1)}
-          onNext={() => step(1)}
           className="absolute inset-x-3 bottom-3 z-20 max-h-[55%] md:inset-x-auto md:top-3 md:right-3 md:max-h-none md:w-80"
         />
       )}
