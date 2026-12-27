@@ -67,7 +67,7 @@ export interface PointRepository {
    * `update` never changes origin, status or holds. Both throw `NotFoundError` for an issue or a
    * file's space type that doesn't exist.
    */
-  create(input: PointInput, origin?: PointOrigin, options?: PointCreateOptions): Promise<Point>
+  create(input: PointInput, origin?: PointOrigin, options?: PointSaveOptions): Promise<Point>
   update(id: string, input: Partial<PointInput>, options?: PointSaveOptions): Promise<Point>
   /**
    * Records the area names looked up for the point at `forLocation`, if it's still there ("moved"
@@ -152,11 +152,11 @@ export interface PointRepository {
  * A save that moves the point (a new point, or a new location) clears its place and queues a
  * `point.geocode` job, unless `place` is given: the area of the true spot, looked up by the caller
  * before an obscured point is shifted (the true spot is never stored, so a job couldn't).
+ *
+ * `shift` moves a newly obscured (or moved) point by a set amount instead of a random one (see
+ * `spotShift`).
  */
-export type PointSaveOptions = { place?: Place }
-
-/** `shift` moves a new obscured point by a set amount instead of a random one (see `spotShift`). */
-export type PointCreateOptions = PointSaveOptions & { shift?: SpotShift }
+export type PointSaveOptions = { place?: Place; shift?: SpotShift }
 
 export type PointPageOptions = ReadOptions & {
   q?: string

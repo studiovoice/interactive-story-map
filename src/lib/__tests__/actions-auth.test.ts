@@ -292,6 +292,11 @@ describe("server actions check permissions", () => {
     expect(first).toEqual({ distance: expect.any(Number), bearing: expect.any(Number) })
     expect(second).toEqual(first)
     expect(other).not.toEqual(first)
+
+    // Hiding an existing point there moves it the same way too.
+    await actions.updatePoint("pt_1", hidden)
+    const [, , options] = store.points.update.mock.calls[0] as unknown as [unknown, unknown, { shift: object }]
+    expect(options.shift).toEqual(other)
   })
 
   it("lets curators change only a point's labels", async () => {

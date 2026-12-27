@@ -83,16 +83,16 @@ async function run<T>(fn: () => Promise<T>, { revalidate = true } = {}): Promise
 
 /* ───────────── points ───────────── */
 
+/** Points a staff member hides at one spot, new or edited, move alike, so together they don't give it away. */
+const staffShift = (viewer: Viewer, p: Pick<Point, "location" | "locationPrecision" | "locationRadiusM">) =>
+  p.locationPrecision === "obscured" ? spotShift(`staff:${viewer.id}`, p.location, p.locationRadiusM) : undefined
+
 export async function createPoint(input: PointInput): Promise<ActionResult<Point>> {
   return run(async () => {
     const viewer = await requirePermission({ point: ["create"] })
     const data = pointInputSchema.parse(input)
     const place = await trueSpotPlace(data)
-    // Several points added from one hidden spot move alike, so together they don't give it away.
-    const shift =
-      data.locationPrecision === "obscured"
-        ? spotShift(`staff:${viewer.id}`, data.location, data.locationRadiusM)
-        : undefined
+    const shift = staffShift(viewer, data)
     const point = await saveWithStoredMedia(getStorage(), mediaMaxBytes(), data.media, [], (media) =>
       store.points.create({ ...data, media }, { source: "staff", createdBy: viewer.id }, { place, shift }),
     )
@@ -104,14 +104,14 @@ export async function createPoint(input: PointInput): Promise<ActionResult<Point
 /** Every field of a point, including its location and files. Admins only. */
 export async function updatePoint(id: string, input: PointInput): Promise<ActionResult<Point>> {
   return run(async () => {
-    await requirePermission({ point: ["edit"] })
+    const viewer = await requirePermission({ point: ["edit"] })
     const data = pointInputSchema.parse(input)
     const previous = await store.points.get(id)
     if (!previous) throw new NotFoundError("Point", id)
     const storage = getStorage()
     const place = await trueSpotPlace(data, previous)
     const point = await saveWithStoredMedia(storage, mediaMaxBytes(), data.media, previous.media, (media) =>
-      store.points.update(id, { ...data, media }, { place }),
+      store.points.update(id, { ...data, media }, { place, shift: staffShift(viewer, data) }),
     )
     // Only after the point no longer references them.
     await deleteStoredMedia(storage, removedStorageKeys(previous.media, point.media))

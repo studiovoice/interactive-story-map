@@ -242,6 +242,14 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         const b = await store.points.create(input, undefined, options)
         expect(b.location).toEqual(a.location)
         expect(distance([-73.99, 40.7], a.location)).toBeCloseTo(175, -1)
+
+        // An exact point hidden later lands there too, and stays put when saved again.
+        const c = await store.points.create(pointInput({ location: [-73.99, 40.7] }))
+        const hide = { locationPrecision: "obscured", locationRadiusM: 500 } as const
+        const hidden = await store.points.update(c.id, hide, options)
+        expect(hidden.location).toEqual(a.location)
+        const again = await store.points.update(c.id, { location: hidden.location, ...hide }, options)
+        expect(again.location).toEqual(a.location)
       })
 
       it("deletes a point and removes it from chapters", async () => {

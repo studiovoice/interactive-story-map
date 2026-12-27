@@ -441,7 +441,7 @@ export function createDrizzleStore(db: Db, { mediaProcessing = true }: StoreOpti
           const prev = toPoint(prevRow)
           const merged = pointInputSchema.parse({ ...prev, ...input })
           const added = newStoredFiles(merged.media, prev.media)
-          const located = normalizePointLocation(merged, prev)
+          const located = normalizePointLocation(merged, prev, options.shift)
           // Moved (or obscured anew, which shifts it): its old area names may be wrong now.
           const moved = !sameSpot(located.location, prev.location)
           const next: StoredPoint = {
