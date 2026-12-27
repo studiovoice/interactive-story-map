@@ -17,6 +17,7 @@ import { canBeModerated, hiddenReason } from "@/lib/points/visibility"
 import { areaLabel } from "@/lib/points/place-label"
 import { ReportButton } from "@/components/reports/report-button"
 import { HoldButton } from "@/components/moderation/moderation-queue"
+import { ScreenButtons } from "@/components/screening/screen-buttons"
 
 export function PointDetailPanel({
   summary,
@@ -51,6 +52,8 @@ export function PointDetailPanel({
   const canModerate = useCan({ report: ["moderate"] })
   const canScreen = useCan({ point: ["screen"] })
   const staff = useViewerRole() !== null
+  const inReview = canScreen && point?.status === "submitted"
+  const reviewable = inReview && point.processingStatus === "ready"
   return (
     <aside
       aria-label="Point details"
@@ -80,19 +83,23 @@ export function PointDetailPanel({
       {staff && !summary.isPublic && (
         <div className="flex shrink-0 items-start gap-2 border-b bg-muted px-3 py-1.5 text-xs">
           <GlobeOffIcon className="mt-px size-3.5 shrink-0" aria-hidden />
-          <p>
-            <b className="font-semibold">Not public.</b>{" "}
-            {detail && <span className="text-muted-foreground">{hiddenReason(detail.point, usage)}</span>}
-            {canScreen && point?.status === "submitted" && (
-              <>
-                {" "}
-                <Link href="/admin/review/submissions" className="font-medium underline underline-offset-2">
-                  {/* Without its file it isn't in the queue yet; the page says what's holding it up. */}
-                  {point.processingStatus === "ready" ? "Review it" : "See Submissions"}
-                </Link>
-              </>
-            )}
-          </p>
+          <div className="flex flex-col gap-1.5">
+            <p>
+              <b className="font-semibold">Not public.</b>{" "}
+              {detail && <span className="text-muted-foreground">{hiddenReason(detail.point, usage)}</span>}
+              {/* Without its file it can't be reviewed yet; the page says what's holding it up. */}
+              {inReview && !reviewable && (
+                <>
+                  {" "}
+                  <Link href="/admin/review/submissions" className="font-medium underline underline-offset-2">
+                    See Submissions
+                  </Link>
+                </>
+              )}
+            </p>
+            {/* A rejected point leaves the map, so there's nothing left to show here. */}
+            {reviewable && <ScreenButtons id={summary.id} onRejected={onClose} />}
+          </div>
         </div>
       )}
 
