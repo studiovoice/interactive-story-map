@@ -128,6 +128,7 @@ export function PointForm({
     const m = point?.media[0]
     return m ? { ...m, durationText: m.durationSec?.toString() } : null
   })
+  const titleInput = useRef<HTMLInputElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   /** The name of the file being uploaded, if any. */
   const [uploading, setUploading] = useState<string | null>(null)
@@ -203,8 +204,18 @@ export function PointForm({
     setMedia((m) => (m ? { ...m, ...patch } : m))
   }
 
-  function submit(e: React.FormEvent) {
-    e.preventDefault()
+  /** Ready for another point from the same place and time: clears what's about this one's text and file. */
+  function clearForNext() {
+    setTitle("")
+    setDescription("")
+    setTextType("description")
+    setLanguage("")
+    setTextSourceUrl("")
+    setMedia(null)
+    titleInput.current?.focus()
+  }
+
+  function save(addAnother: boolean) {
     if (!location) {
       setErrors({ location: ["Pick a location on the map"] })
       return
@@ -255,6 +266,11 @@ export function PointForm({
         return
       }
       setErrors({})
+      if (addAnother) {
+        toast.success("Point created. Add the next one here.")
+        clearForNext()
+        return
+      }
       toast.success(point ? "Point saved" : "Point created")
       router.push("/points")
     })
@@ -263,11 +279,18 @@ export function PointForm({
   const err = (k: string) => errors[k]?.map((message) => ({ message }))
 
   return (
-    <form onSubmit={submit} className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        save(false)
+      }}
+      className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]"
+    >
       <FieldGroup>
         <Field data-invalid={!!errors.title}>
           <FieldLabel htmlFor="title">Title</FieldLabel>
           <Input
+            ref={titleInput}
             id="title"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
@@ -668,6 +691,19 @@ export function PointForm({
           <Button type="button" variant="ghost" onClick={() => router.back()} disabled={pending}>
             Cancel
           </Button>
+          {!point && (
+            // Not a submit button: the first one in a form is what Enter presses, and that should be "Create point".
+            <Button
+              type="button"
+              variant="outline"
+              disabled={pending || !!uploading}
+              onClick={(e) => {
+                if (e.currentTarget.form?.reportValidity()) save(true)
+              }}
+            >
+              <PlusIcon /> Create and add another here
+            </Button>
+          )}
           <Button type="submit" disabled={pending || !!uploading}>
             {pending ? "Saving…" : uploading ? "Uploading…" : point ? "Save changes" : "Create point"}
           </Button>
