@@ -341,7 +341,10 @@ export interface ModerationRepository {
   queue(): Promise<ModerationItem[]>
   /** How many items `queue` lists. */
   countQueue(): Promise<number>
-  /** An admin takes something down directly, without a report. Recorded. */
+  /**
+   * An admin takes something down directly, without a report. Recorded. Throws `WorkflowError` for a
+   * point that isn't accepted: screening decides about those.
+   */
   hold(target: ReportTarget, reason: string, by: string): Promise<void>
   /**
    * Decides about an item (see `ModerationDecision`). Returns the point if it was deleted, so its

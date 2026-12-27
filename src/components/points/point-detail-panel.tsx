@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils"
 import { useCan, useViewerRole } from "@/lib/auth/client"
 import { AttachmentList } from "./point-media"
 import { PointMediaViewer } from "./point-media-viewer"
-import { hiddenReason } from "@/lib/points/visibility"
+import { canBeModerated, hiddenReason } from "@/lib/points/visibility"
 import { areaLabel } from "@/lib/points/place-label"
 import { ReportButton } from "@/components/reports/report-button"
 import { HoldButton } from "@/components/moderation/moderation-queue"
@@ -43,6 +43,8 @@ export function PointDetailPanel({
 }) {
   const point = detail?.point
   const usage = detail?.usage ?? []
+  /** The point, if it can be reported or taken down: not when it's already down, waiting for a decision. */
+  const moderated = point && canBeModerated(point) && !point.heldAt ? point : null
   const canEditAll = useCan({ point: ["edit"] })
   const canEditMetadata = useCan({ point: ["edit-metadata"] })
   const canEdit = canEditAll || canEditMetadata
@@ -60,8 +62,8 @@ export function PointDetailPanel({
         <Badge variant="secondary">{mediaSummary(summary.mediaKinds)}</Badge>
         <span className="flex-1" />
         {point?.heldAt && <Badge variant="destructive">Taken down</Badge>}
-        {point && !point.heldAt && canModerate && <HoldButton target={{ type: "point", id: point.id }} iconOnly />}
-        {point && <ReportButton target={{ type: "point", id: point.id }} iconOnly />}
+        {moderated && canModerate && <HoldButton target={{ type: "point", id: moderated.id }} iconOnly />}
+        {moderated && <ReportButton target={{ type: "point", id: moderated.id }} iconOnly />}
         {canEdit && (
           <Button asChild variant="ghost" size="icon-sm" aria-label="Edit point">
             <Link href={`/points/${summary.id}/edit`}>

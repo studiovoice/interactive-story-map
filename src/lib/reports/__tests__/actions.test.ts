@@ -109,6 +109,17 @@ describe("sendReport", () => {
     expect(reported()[0]).toMatchObject({ spam: true })
   })
 
+  it("doesn't take reports from staff on submissions that aren't accepted", async () => {
+    viewer.current = { id: "usr_admin", role: "admin" }
+    for (const status of ["submitted", "rejected"]) {
+      store.points.detail.mockResolvedValue({ point: { ...visiblePoint.point, status } })
+      expect(await sendReport(form)).toMatchObject({ ok: false, error: expect.stringMatching(/isn't accepted/) })
+    }
+    expect(store.moderation.report).not.toHaveBeenCalled()
+    store.points.detail.mockResolvedValue({ point: { ...visiblePoint.point, status: "accepted" } })
+    expect(await sendReport(form)).toMatchObject({ ok: true })
+  })
+
   it("only takes reports on what the reporter can see", async () => {
     store.points.detail.mockResolvedValue(null)
     expect(await sendReport(form)).toMatchObject({ ok: false, error: expect.stringMatching(/isn't available/) })

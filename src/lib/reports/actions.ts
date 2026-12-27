@@ -13,6 +13,7 @@ import { z } from "zod"
 import type { ActionResult } from "@/lib/actions"
 import { getAudience, getViewer } from "@/lib/auth/server"
 import { NotFoundError, store } from "@/lib/data"
+import { canBeModerated } from "@/lib/points/visibility"
 import { verifyCaptcha } from "@/lib/submissions/captcha"
 import { clientIp, hashIp } from "@/lib/submissions/ip"
 import {
@@ -81,6 +82,10 @@ export async function sendReport(input: ReportForm): Promise<ActionResult<SentRe
     if (form.target.type === "point") {
       const detail = await store.points.detail(form.target.id, { audience })
       if (!detail) throw new ReportError("This point isn't available any more.")
+      // Only staff can get this far: the public can't see these.
+      if (!canBeModerated(detail.point)) {
+        throw new ReportError("This point isn't accepted, so it can't be reported. Handle it under Submissions.")
+      }
       title = detail.point.title
     } else {
       const story = await store.stories.getDetail(form.target.id, { audience })

@@ -13,7 +13,7 @@ import {
   type ReportTarget,
 } from "@/lib/domain/schema"
 import { newId } from "@/lib/ids"
-import { NotFoundError, type ModerationRepository } from "../repository"
+import { NotFoundError, WorkflowError, type ModerationRepository } from "../repository"
 import { insertAudit, type Db } from "./drizzle-store"
 import { toIso, toPoint, toReport } from "./mappers"
 import { points, reports, stories } from "./schema"
@@ -210,6 +210,9 @@ export function moderationRepository(db: Db): ModerationRepository {
       await db.transaction(async (tx) => {
         const item = await lockTarget(tx, target)
         if (!item) throw new NotFoundError(entityName(target), target.id)
+        // Before that it's in the screening queue, which accepts or rejects it.
+        if (target.type === "point" && item.status !== "accepted")
+          throw new WorkflowError("Only an accepted point can be taken down. Handle this one under Submissions.")
         await setHeld(tx, target, note)
         await insertAudit(tx, {
           actorId: by,

@@ -1773,6 +1773,20 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         expect(await actions(t)).toEqual(["story.approve", "story.hold", "story.remove", "story.submit"])
       })
 
+      it("only takes down points that are accepted", async () => {
+        const by = await staffUser()
+        const p = await store.points.create(pointInput(), PUBLIC_ORIGIN)
+        const hold = () => store.moderation.hold(pointTarget(p.id), "Shows a home", by)
+        await expect(hold()).rejects.toThrow(WorkflowError) // waiting for screening
+        await store.points.setStatus(p.id, "rejected")
+        await expect(hold()).rejects.toThrow(WorkflowError)
+        expect(await heldAt(p.id)).toBeNull()
+        expect(await store.moderation.countQueue()).toBe(0)
+        await store.points.setStatus(p.id, "accepted")
+        await hold()
+        expect(await heldAt(p.id)).toMatch(ISO)
+      })
+
       it("refuses decisions on items that are gone", async () => {
         const by = await staffUser()
         await expect(store.moderation.decide(pointTarget("pt_missing00000"), { action: "keep", by, note: "" })).rejects.toThrow(NotFoundError)

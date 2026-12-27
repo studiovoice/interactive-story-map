@@ -26,3 +26,10 @@ export function hiddenReason(
   if (usage.length > 1) return "None of its stories are published yet."
   return usage[0].storyStatus === "in_review" ? "Its story is waiting for review." : "Its story is still a draft."
 }
+
+/**
+ * Whether a point can be reported or taken down: only once it's accepted. A submission waiting for
+ * review is accepted or rejected there instead, and a rejected one is already gone. The public gets
+ * points without a status, and only accepted ones.
+ */
+export const canBeModerated = (point: Pick<Point, "status">) => !point.status || point.status === "accepted"

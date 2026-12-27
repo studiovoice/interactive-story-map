@@ -36,6 +36,7 @@ import { useCan, useViewerRole } from "@/lib/auth/client"
 import { StoryMarkers } from "./story-markers"
 import { TimelineTrack } from "./timeline-track"
 import { placeLine } from "@/lib/points/place-label"
+import { canBeModerated } from "@/lib/points/visibility"
 
 const SPEEDS = [1, 2, 4]
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v))
@@ -528,7 +529,9 @@ function StoryCard({
         <>
           <PointMediaViewer point={it.point} className="shrink-0" />
           <div className="relative pr-7">
-            <ReportButton target={{ type: "point", id: it.point.id }} iconOnly className="absolute -top-1 right-0" />
+            {canBeModerated(it.point) && !it.point.heldAt && (
+              <ReportButton target={{ type: "point", id: it.point.id }} iconOnly className="absolute -top-1 right-0" />
+            )}
             <div className="text-[12.5px] leading-snug font-medium">{it.point.title}</div>
             <div className="mt-0.5 text-[11px] text-muted-foreground">
               {[
