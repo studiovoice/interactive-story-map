@@ -95,6 +95,43 @@
   transform: scale(1.3);
 }
 
+/* Several points on one spot: a pill like PointsLayer's, with a layers icon and the count. */
+.mk.stack {
+  width: 38px;
+  height: 20px;
+}
+.mk .pill {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 38px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 99px;
+  background: var(--map);
+  color: var(--map-foreground);
+  border: 2px solid var(--background);
+  box-shadow: 0 1px 3px #0005;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  animation: mk-pop 0.28s ease-out;
+  transition: transform 0.15s;
+}
+.mk .pill svg {
+  width: 11px;
+  height: 11px;
+  stroke-width: 2.6;
+}
+.mk.stack .pulse {
+  border-radius: 99px;
+}
+.mk.stack.active .pill,
+.mk.stack:hover .pill {
+  transform: scale(1.15);
+}
+
 .mk-front {
   width: 9px;
   height: 9px;
@@ -175,7 +212,8 @@
     transform: scale(1.6);
     opacity: 0.6;
   }
-  .mk .body {
+  .mk .body,
+  .mk .pill {
     animation: none;
   }
 }

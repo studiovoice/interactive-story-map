@@ -16,7 +16,6 @@ import { Button } from "@/components/ui/button"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { ReportButton } from "@/components/reports/report-button"
 import { HoldButton } from "@/components/moderation/moderation-queue"
-import { hasVideo } from "@/lib/points/media"
 import type { StoryDetail } from "@/lib/domain/schema"
 import { boundsOf, lineFeature } from "@/lib/geo"
 import {
@@ -34,6 +33,7 @@ import { DAY, MINUTE, formatDate, formatTime, timeOfDay } from "@/lib/time"
 import { isFuzzy, locationPrecisionLabel } from "@/lib/location"
 import { cn } from "@/lib/utils"
 import { useCan, useViewerRole } from "@/lib/auth/client"
+import { StoryMarkers } from "./story-markers"
 import { TimelineTrack } from "./timeline-track"
 import { placeLine } from "@/lib/points/place-label"
 
@@ -259,38 +259,13 @@ function Player({
             className="absolute inset-0"
             onReady={setMap}
           >
-            {timeline.items.map((it) => {
-              const on = p >= it.pos
-              const isActive = on && active?.index === it.index
-              const live = on && !isActive && p - it.pos < 0.025
-              return (
-                <MapMarker
-                  key={it.index}
-                  lngLat={it.point.location}
-                  title={it.point.title}
-                  className={cn(
-                    "mk",
-                    hasVideo(it.point.media) && "video",
-                    it.approx && "approx",
-                    !on && "hid",
-                    isActive && "active live",
-                    live && "live",
-                    on && !live && !isActive && "past",
-                  )}
-                  onClick={() => jumpTo(it)}
-                >
-                  <i className="pulse" />
-                  <i className="body">
-                    <svg viewBox="0 0 7 8">
-                      <path d="M0 0v8l7-4z" />
-                    </svg>
-                  </i>
-                  <span className="tm">
-                    {it.time === null ? "" : it.approx ? "≈ " + formatTime(it.time) : formatTime(it.time)}
-                  </span>
-                </MapMarker>
-              )
-            })}
+            <StoryMarkers
+              timeline={timeline}
+              p={p}
+              active={active}
+              onJump={jumpTo}
+              onOpenList={() => setPlaying(false)}
+            />
             <AreaLayer id="story-areas" points={shownPoints} highlightId={active?.point.id} />
             <MapLayer
               id="story-route"
