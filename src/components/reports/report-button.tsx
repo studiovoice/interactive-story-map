@@ -102,7 +102,6 @@ function ReportForm({ target, onClose }: { target: ReportTarget; onClose: () => 
     startTransition(async () => {
       const res = await sendReport({
         target,
-        mediaId: null,
         reason: reason!,
         justification: text,
         captchaToken: token ?? undefined,

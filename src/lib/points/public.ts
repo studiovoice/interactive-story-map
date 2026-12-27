@@ -1,7 +1,7 @@
 /**
  * What the public may see of a point or story. Public responses (the map's point panel, search, story
- * playback) go through these, so who added a point, where it came from and the old free-text
- * `contributor` never reach a visitor's browser. Staff responses keep everything.
+ * playback) go through these, so who added a point and where it came from never reach a
+ * visitor's browser. Staff responses keep everything.
  */
 import {
   staffOnlyPointFields,

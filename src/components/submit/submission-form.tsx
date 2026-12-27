@@ -190,7 +190,6 @@ export function SubmissionForm({ siteKey }: { siteKey: string }) {
       title,
       description,
       textType,
-      language: null, // not asked for
       location: location!,
       locationPrecision: precision,
       locationRadiusM: radius,

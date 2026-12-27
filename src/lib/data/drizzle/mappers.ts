@@ -61,7 +61,6 @@ export function toPoint(r: PointRow): StoredPoint {
     timePrecision: r.timePrecision,
     tags: r.tags,
     issueIds: r.issueIds,
-    contributor: r.contributor,
     media: r.media,
     status: r.status,
     heldAt: r.heldAt ? toIso(r.heldAt) : null,
@@ -70,7 +69,6 @@ export function toPoint(r: PointRow): StoredPoint {
     screenedBy: r.screenedBy,
     rejectedReason: r.rejectedReason,
     textType: r.textType,
-    language: r.language,
     textSourceUrl: r.textSourceUrl,
     processingStatus: r.processingStatus,
     neighbourhood: r.neighbourhood,
@@ -177,7 +175,6 @@ export function toReport(r: typeof reports.$inferSelect): Report {
   return {
     id: r.id,
     target: r.pointId ? { type: "point", id: r.pointId } : { type: "story", id: r.storyId! },
-    mediaId: r.mediaId,
     reason: r.reason,
     severe: r.severe,
     justification: r.justification,

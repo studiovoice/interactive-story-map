@@ -8,12 +8,12 @@ This is in relation to the VOICE platform being worked on at https://github.com/
 
 ## Concepts
 
-| Thing          | What it is                                                                                                                                                                                                                                                       |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Point**      | One upload at a place and time: any number of photos, videos, audio clips and documents (or none, for a note), plus description, tags and contributor. Its type is derived from its files. Points stand on their own and can be reused by any number of stories. |
-| **Collection** | A big umbrella project, such as a campaign or movement ("Spring Mobilization 2026"). Holds stories.                                                                                                                                                              |
-| **Story**      | One event inside a collection ("March over the Brooklyn Bridge"). Draft or published.                                                                                                                                                                            |
-| **Chapter**    | An ordered section of a story. Groups points and sets how they connect: **Path** (a drawn route revealed as it plays, e.g. a march) or **Timeline** (chronological, no line).                                                                                    |
+| Thing          | What it is                                                                                                                                                                                                                          |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Point**      | One upload at a place and time: one photo, video, audio clip or document (or none, for a note), plus description and tags. Its type is derived from its file. Points stand on their own and can be reused by any number of stories. |
+| **Collection** | A big umbrella project, such as a campaign or movement ("Spring Mobilization 2026"). Holds stories.                                                                                                                                 |
+| **Story**      | One event inside a collection ("March over the Brooklyn Bridge"). Draft or published.                                                                                                                                               |
+| **Chapter**    | An ordered section of a story. Groups points and sets how they connect: **Path** (a drawn route revealed as it plays, e.g. a march) or **Timeline** (chronological, no line).                                                       |
 
 A point's location can be **exact**, **approximate** (somewhere within a radius) or **hidden for privacy**. For
 hidden points the server stores a center moved to a random spot inside the circle, and the exact spot is never

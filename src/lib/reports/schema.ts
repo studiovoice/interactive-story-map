@@ -9,8 +9,6 @@ export const REPORT_MAX_LENGTH = 2000
 
 export const reportFormSchema = z.object({
   target: z.object({ type: z.enum(reportTargetTypes), id: z.string().min(1).max(100) }),
-  /** The file it's about, for a point with several; null for the whole point (or a story). */
-  mediaId: z.string().min(1).max(100).nullable().default(null),
   reason: reportReasonSchema,
   justification: z
     .string()

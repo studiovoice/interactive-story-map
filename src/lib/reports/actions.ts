@@ -81,20 +81,15 @@ export async function sendReport(input: ReportForm): Promise<ActionResult<SentRe
     if (form.target.type === "point") {
       const detail = await store.points.detail(form.target.id, { audience })
       if (!detail) throw new ReportError("This point isn't available any more.")
-      if (form.mediaId && !detail.point.media.some((m) => m.id === form.mediaId)) {
-        throw new ReportError("That file isn't part of this point any more. Reload the page and try again.")
-      }
       title = detail.point.title
     } else {
       const story = await store.stories.getDetail(form.target.id, { audience })
       if (!story) throw new ReportError("This story isn't available any more.")
-      if (form.mediaId) throw new ReportError("Report the file from its point instead.")
       title = story.title
     }
 
     const outcome = await store.moderation.report({
       target: form.target,
-      mediaId: form.mediaId,
       reason: form.reason,
       justification: form.justification,
       reporterKey: key,

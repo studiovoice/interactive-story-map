@@ -88,8 +88,10 @@ describe(`migration ${TAG}`, () => {
     const report = { reason: "personal-info" as const, severe: true, justification: "", createdAt: now }
     await db.insert(reports).values([
       { ...report, id: "rpt_whole000000", pointId: "pt_many0000000", reporterKey: "a" },
-      { ...report, id: "rpt_third000000", pointId: "pt_many0000000", mediaId: "med_third0000000", reporterKey: "b" },
+      { ...report, id: "rpt_third000000", pointId: "pt_many0000000", reporterKey: "b" },
     ])
+    // Raw: a later migration drops the column, so it's not in the schema.
+    await db.execute(sql`update reports set media_id = 'med_third0000000' where id = 'rpt_third000000'`)
 
     await db.migrateFrom(migrationsFolder)
     rows = await db.select().from(points).orderBy(points.createdAt, points.id)

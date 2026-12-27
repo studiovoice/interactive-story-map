@@ -90,7 +90,6 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
           capturedAt: null,
           timePrecision: "exact",
           tags: [],
-          contributor: "",
           media: [],
           status: "accepted",
           heldAt: null,
@@ -159,7 +158,6 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
             capturedAt: "2026-03-14T10:05",
             timePrecision: "approximate",
             tags: ["a", "b c"],
-            contributor: "M. R.",
             media: [
               {
                 id: "med_bbbbbbbbbbbb",
@@ -1226,12 +1224,11 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
 
       it("records the terms and the submitter's hash, and never a staff creator", async () => {
         const p = await store.points.create(
-          pointInput({ textType: "quote", language: "pt-BR", textSourceUrl: "https://x.org/a" }),
+          pointInput({ textType: "quote", textSourceUrl: "https://x.org/a" }),
           { ...PUBLIC_ORIGIN, submitterHash: "abc123" },
         )
         expect(p).toMatchObject({
           textType: "quote",
-          language: "pt-BR",
           textSourceUrl: "https://x.org/a",
           termsVersion: "test-terms",
           termsAgreedAt: p.createdAt,
@@ -1243,7 +1240,6 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         expect(await store.points.update(p.id, { title: "Renamed" })).toMatchObject({
           termsVersion: "test-terms",
           submitterHash: "abc123",
-          language: "pt-BR",
         })
         await expect(store.points.create(pointInput(), { source: "public", termsVersion: " " })).rejects.toThrow(
           WorkflowError,
@@ -1254,7 +1250,6 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         const staff = await store.points.create(pointInput())
         expect(staff).toMatchObject({
           textType: "description",
-          language: null,
           textSourceUrl: null,
           termsVersion: null,
           termsAgreedAt: null,
@@ -1262,7 +1257,6 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
           processingStatus: "ready",
         })
         for (const bad of [
-          { language: "English!" },
           { textSourceUrl: "javascript:alert(1)" },
           { textType: "poem" },
           { media: [{ ...photo, sourceUrl: "javascript:alert(1)" }] },
@@ -1584,11 +1578,11 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         const { point } = await publicPoint()
         expect(await store.points.detail(point.id, PUBLIC)).not.toBeNull()
 
-        const outcome = await report(pointTarget(point.id), "ann", "personal-info", { mediaId: "med_1", ipHash: "ip-a" })
+        const outcome = await report(pointTarget(point.id), "ann", "personal-info", { ipHash: "ip-a" })
         expect(outcome).toMatchObject({
           status: "recorded",
           held: true,
-          report: { target: pointTarget(point.id), mediaId: "med_1", reason: "personal-info", severe: true, spam: false, status: "open" },
+          report: { target: pointTarget(point.id), reason: "personal-info", severe: true, spam: false, status: "open" },
         })
         expect((await store.points.get(point.id))!.heldReason).toMatch(/^Reported: Shares personal information/)
         expect(await store.points.detail(point.id, PUBLIC)).toBeNull()

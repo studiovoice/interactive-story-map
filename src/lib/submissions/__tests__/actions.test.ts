@@ -146,10 +146,9 @@ describe("submitPoint", () => {
 
   it("drops fields the public can't set", async () => {
     const { ticket } = await started([])
-    await submitPoint(ticket, { ...form, ...({ tags: ["x"], contributor: "Me", status: "accepted" } as object) })
+    await submitPoint(ticket, { ...form, ...({ tags: ["x"], status: "accepted" } as object) })
     const [input] = store.points.create.mock.calls[0] as unknown as [Record<string, unknown>]
     expect(input).not.toHaveProperty("tags")
-    expect(input).not.toHaveProperty("contributor")
     expect(input).not.toHaveProperty("status")
   })
 })

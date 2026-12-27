@@ -1,6 +1,6 @@
 /**
- * Public responses never carry staff-only point fields: who added a point, where it came from, and
- * the old free-text contributor. Covers the helpers and the routes that use them.
+ * Public responses never carry staff-only point fields: who added a point and where it came
+ * from. Covers the helpers and the routes that use them.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { Point, PointDetail, StoryDetail } from "@/lib/domain/schema"
@@ -19,10 +19,8 @@ const point: Point = {
   timePrecision: "exact",
   tags: ["march"],
   issueIds: [],
-  contributor: "J. Ortiz",
   media: [],
   textType: "description",
-  language: null,
   textSourceUrl: null,
   ...NO_PLACE,
   placeGeocodedAt: null,
@@ -36,14 +34,13 @@ const point: Point = {
 }
 
 const STAFF_ONLY =
-  /usr_secret|J\. Ortiz|"source"|"createdBy"|"contributor"|"heldAt"|"heldReason"|Reported:|"accepted"|"submitted|"reviewed|"reviewNote"|Tighten/
+  /usr_secret|"source"|"createdBy"|"heldAt"|"heldReason"|Reported:|"accepted"|"submitted|"reviewed|"reviewNote"|Tighten/
 
 describe("public point helpers", () => {
   it("drop staff-only fields and keep the rest", () => {
     const pub = toPublicPoint(point)
     expect(pub).not.toHaveProperty("createdBy")
     expect(pub).not.toHaveProperty("source")
-    expect(pub).not.toHaveProperty("contributor")
     expect(pub).not.toHaveProperty("status")
     expect(pub).not.toHaveProperty("heldAt")
     expect(pub).not.toHaveProperty("heldReason")

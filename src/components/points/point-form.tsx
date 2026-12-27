@@ -170,8 +170,6 @@ export function PointForm({
   // The same fields the public form fills (see lib/points/text-options.ts).
   const kept = {
     textType,
-    // Not asked for; pass through what an older point has so a save keeps it.
-    language: point?.language ?? null,
     textSourceUrl: textSourceUrl.trim() || null,
   } satisfies Partial<PointInput>
 
@@ -187,7 +185,6 @@ export function PointForm({
     timePrecision: approximate ? "approximate" : "exact",
     tags: [],
     issueIds,
-    contributor: point?.contributor ?? "",
     media: media && (media.url || media.storageKey) ? [media] : [],
     ...kept,
     // Area names come from the server after saving; the preview keeps the current ones.
@@ -242,8 +239,6 @@ export function PointForm({
         ),
       ],
       issueIds,
-      // No longer asked for (uploads are anonymous); pass through what an older point has so a save keeps it.
-      contributor: point?.contributor ?? "",
       media: [media]
         .filter(
           (m): m is MediaRow => !!m && !!(m.source === "storage" ? m.storageKey : m.url?.trim() || m.fileName?.trim()),

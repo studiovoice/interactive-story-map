@@ -70,7 +70,6 @@ export const points = pgTable(
      * the store checks the ids exist on write, and issue ids never change once used.
      */
     issueIds: text("issue_ids").array().notNull().default(sql`'{}'::text[]`),
-    contributor: text("contributor").notNull().default(""),
     /** `staff` or `public`, set once at creation (see `pointSources`). */
     source: text("source").$type<(typeof pointSources)[number]>().notNull(),
     /**
@@ -88,7 +87,6 @@ export const points = pgTable(
     screenedBy: text("screened_by").references(() => users.id, { onDelete: "restrict" }),
     rejectedReason: text("rejected_reason"),
     textType: text("text_type").$type<(typeof textTypes)[number]>().notNull().default("description"),
-    language: text("language"),
     /** Where the text came from; each file's source is in `media`. */
     textSourceUrl: text("text_source_url"),
     /** Public submissions: files being processed, ready for screening, or failed. Staff points: ready. */
@@ -330,8 +328,6 @@ export const reports = pgTable(
     id: text("id").primaryKey(),
     pointId: text("point_id").references(() => points.id, { onDelete: "cascade" }),
     storyId: text("story_id").references(() => stories.id, { onDelete: "cascade" }),
-    /** The file it's about, for a point with several. */
-    mediaId: text("media_id"),
     reason: text("reason").$type<(typeof reportReasons)[number]>().notNull(),
     /** The reason's severity when it was sent (the list may change). */
     severe: boolean("severe").notNull(),

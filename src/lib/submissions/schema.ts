@@ -1,5 +1,5 @@
 /**
- * What the public form may send: a subset of a point (no tags, contributor or staff fields) plus
+ * What the public form may send: a subset of a point (no tags or staff fields) plus
  * the files from its upload ticket and the terms checkbox. Pure: the form and the server share it.
  */
 import { z } from "zod"
@@ -24,7 +24,6 @@ export const publicSubmissionSchema = pointInputSchema
     timePrecision: true,
     issueIds: true,
     textType: true,
-    language: true,
     textSourceUrl: true,
   })
   .extend({

@@ -63,9 +63,9 @@ beforeEach(() => {
 
 describe("sendReport", () => {
   it("records a public report under a hashed cookie id and the day's IP hash", async () => {
-    expect(await sendReport({ ...form, mediaId: "med_b" })).toEqual({ ok: true, data: { status: "recorded" } })
+    expect(await sendReport(form)).toEqual({ ok: true, data: { status: "recorded" } })
     const [input] = reported()
-    expect(input).toMatchObject({ target: form.target, mediaId: "med_b", reason: "personal-info", spam: false })
+    expect(input).toMatchObject({ target: form.target, reason: "personal-info", spam: false })
     expect(input.reporterKey).toMatch(/^anon:[0-9a-f]{32}$/)
     expect(input.ipHash).toMatch(/^[0-9a-f]{32}$/)
     expect(JSON.stringify(input)).not.toContain("203.0.113.7")
@@ -113,9 +113,6 @@ describe("sendReport", () => {
     store.points.detail.mockResolvedValue(null)
     expect(await sendReport(form)).toMatchObject({ ok: false, error: expect.stringMatching(/isn't available/) })
     expect(store.points.detail).toHaveBeenCalledWith("pt_1", { audience: "public" })
-
-    store.points.detail.mockResolvedValue(visiblePoint)
-    expect(await sendReport({ ...form, mediaId: "med_other" })).toMatchObject({ ok: false })
 
     store.stories.getDetail.mockResolvedValueOnce(null)
     expect(await sendReport({ ...form, target: { type: "story", id: "sty_x" } })).toMatchObject({

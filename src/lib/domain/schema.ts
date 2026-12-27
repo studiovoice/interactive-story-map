@@ -129,20 +129,12 @@ export const pointInputSchema = z.object({
   tags: z.array(z.string().trim().min(1).max(40)).max(30).default([]),
   /** The issues it's about (`Issue` ids), set when labelling. Free `tags` stay alongside. */
   issueIds: z.array(idSchema).max(10).default([]),
-  contributor: z.string().trim().max(120).default(""),
   /**
    * The point's file, if any: a list of at most `MAX_POINT_FILES` (one), kept as a list so the
    * stored shape (a jsonb array) and file-by-file code (processing, storage) stay as they are.
    */
   media: z.array(mediaAssetSchema).max(MAX_POINT_FILES, "A point can hold one file").default([]),
   textType: textTypeSchema.default("description"),
-  /** The language of the title and description, as a BCP 47 tag ("en", "es", "pt-BR"); null if not given. */
-  language: z
-    .string()
-    .trim()
-    .regex(/^[a-z]{2,3}(-[a-z0-9]{2,8})*$/i, "Use a language code such as en or pt-BR")
-    .nullable()
-    .default(null),
   /**
    * Where the text came from, e.g. the article a quote is from; null for the submitter's own words.
    * Each file records its own source (`MediaAsset.sourcingType` / `sourceUrl`).
@@ -303,13 +295,12 @@ export type StoredPoint = z.infer<typeof pointSchema>
 
 /**
  * Fields only staff see. Public responses (the map's point panel, search, story playback) leave
- * them out: who added a point, where it came from and its workflow state are internal, and
- * `contributor` is free text that's being retired (uploads are anonymous). See `toPublicPoint`.
+ * them out: who added a point, where it came from and its workflow state are internal. See
+ * `toPublicPoint`.
  */
 export const staffOnlyPointFields = [
   "source",
   "createdBy",
-  "contributor",
   "status",
   "heldAt",
   "heldReason",
@@ -643,8 +634,6 @@ export type ReportTarget = { type: (typeof reportTargetTypes)[number]; id: strin
 
 export type ReportInput = {
   target: ReportTarget
-  /** The file the report is about, for a point with several. */
-  mediaId?: string | null
   reason: ReportReason
   justification: string
   /**
@@ -662,7 +651,6 @@ export type ReportInput = {
 export type Report = {
   id: string
   target: ReportTarget
-  mediaId: string | null
   reason: ReportReason
   severe: boolean
   justification: string
@@ -703,9 +691,7 @@ export type ModerationItem = {
  *   goes back to draft with `note` for its curators. Reports upheld.
  */
 export type ModerationDecision = { by: string; note: string } & (
-  | { action: "keep" }
-  | { action: "fixed" }
-  | { action: "remove"; deleteNow?: boolean }
+  { action: "keep" } | { action: "fixed" } | { action: "remove"; deleteNow?: boolean }
 )
 
 /* ───────────────────────── Vocabularies ───────────────────────── */

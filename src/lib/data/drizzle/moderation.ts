@@ -99,7 +99,6 @@ export function moderationRepository(db: Db): ModerationRepository {
           .values({
             id: newId("rpt"),
             ...targetColumns(target),
-            mediaId: input.mediaId ?? null,
             reason: input.reason,
             severe,
             justification,
