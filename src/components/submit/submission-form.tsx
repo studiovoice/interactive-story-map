@@ -292,7 +292,7 @@ export function SubmissionForm({ siteKey }: { siteKey: string }) {
           <FieldError errors={err("location")} />
         </Field>
         <FieldSet>
-          <FieldLegend variant="label">How should the spot be shown?</FieldLegend>
+          <FieldLegend variant="label">Is the pin on the exact spot?</FieldLegend>
           <ToggleGroup
             type="single"
             variant="outline"
@@ -301,10 +301,10 @@ export function SubmissionForm({ siteKey }: { siteKey: string }) {
             className="w-full flex-wrap"
           >
             <ToggleGroupItem value="exact" className="flex-1">
-              <MapPinIcon /> Exact spot
+              <MapPinIcon /> Yes, it&apos;s exact
             </ToggleGroupItem>
             <ToggleGroupItem value="approximate" className="flex-1">
-              <CircleDashedIcon /> Roughly here
+              <CircleDashedIcon /> I&apos;m not sure
             </ToggleGroupItem>
             <ToggleGroupItem value="obscured" className="flex-1">
               <ShieldIcon /> Hide the exact spot
@@ -312,10 +312,10 @@ export function SubmissionForm({ siteKey }: { siteKey: string }) {
           </ToggleGroup>
           <FieldDescription>
             {precision === "obscured"
-              ? "For safety: we only keep a shifted spot and the general area, never the exact place."
+              ? "To protect people: shown as an area about 1 km across. We only keep a shifted spot and the general area, never the exact place."
               : precision === "approximate"
-                ? "For when you're not sure exactly where: shown as an area about 200 m across."
-                : "Shown exactly where the pin is."}
+                ? "Shown as an area about 200 m across with your pin at the centre. We keep the pin, so if anyone could be at risk, hide the exact spot instead."
+                : "Shown exactly where the pin is. If that could put anyone at risk, hide the exact spot instead."}
           </FieldDescription>
         </FieldSet>
         <FieldSet>
