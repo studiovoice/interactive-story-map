@@ -226,7 +226,7 @@ export function SubmissionQueue({
                     </Button>
                     <Button asChild size="sm" variant="link" className="ml-auto">
                       <Link href={`/?point=${p.id}`} target="_blank">
-                        Open with all files <ExternalLinkIcon />
+                        Open on the map <ExternalLinkIcon />
                       </Link>
                     </Button>
                   </div>

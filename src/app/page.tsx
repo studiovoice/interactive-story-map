@@ -13,6 +13,7 @@ export default function ExplorePage({ searchParams }: PageProps<"/">) {
 }
 
 async function Explore({ searchParams }: Pick<PageProps<"/">, "searchParams">) {
-  const [points, { point }] = await Promise.all([getMapPoints(), searchParams])
-  return <ExploreMap points={points} initialPointId={typeof point === "string" ? point : undefined} />
+  const { point } = await searchParams
+  const linkedId = typeof point === "string" ? point : undefined
+  return <ExploreMap points={await getMapPoints(linkedId)} initialPointId={linkedId} />
 }

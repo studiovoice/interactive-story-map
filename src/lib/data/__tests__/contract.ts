@@ -372,13 +372,25 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
           page: async (o) => (await store.points.page(o)).rows.map((p) => p.id),
           search: async (o) => (await store.points.search({ ...o, q: "" })).ids,
         }
-        // Curators don't see unscreened or rejected submissions; screeners see everything.
+        // Curators don't see unscreened or rejected submissions; screeners see everything, but
+        // rejected ones aren't listed unless asked for.
         const screened = w.allIds.filter((id) => id !== w.rejected.id && id !== w.submitted.id)
         for (const [name, read] of Object.entries(reads)) {
           expect(sorted(await read(PUBLIC)), name).toEqual([w.shared.id])
           expect(sorted(await read(STAFF)), name).toEqual(screened)
-          expect(sorted(await read(SCREENER)), name).toEqual(w.allIds)
+          expect(sorted(await read(SCREENER)), name).toEqual(w.allIds.filter((id) => id !== w.rejected.id))
         }
+        const rejected = { ...SCREENER, status: "rejected" } as const
+        expect((await store.points.page(rejected)).rows.map((p) => p.id)).toEqual([w.rejected.id])
+        expect((await store.points.mapList(rejected)).map((p) => p.id)).toEqual([w.rejected.id])
+        // Opened by its link (from the rejected list), it's on the map for screeners only.
+        const linked = async (o: Opts) => (await store.points.mapList({ ...o, linkedId: w.rejected.id })).map((p) => p.id)
+        expect(sorted(await linked(SCREENER))).toEqual(w.allIds)
+        expect(sorted(await linked(STAFF))).toEqual(screened)
+        expect(await linked(PUBLIC)).toEqual([w.shared.id])
+        // It doesn't narrow the rest, or get past a status.
+        const submitted = { ...SCREENER, status: "submitted", linkedId: w.rejected.id } as const
+        expect((await store.points.mapList(submitted)).map((p) => p.id)).toEqual([w.submitted.id])
         expect((await store.points.page(PUBLIC)).total).toBe(1)
         expect((await store.points.search({ ...PUBLIC, q: "" })).total).toBe(1)
         for (const p of [w.draftOnly, w.loose, w.rejected, w.held, w.submitted, w.inHeldStory]) {
@@ -395,7 +407,7 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         expect((await store.points.tags(STAFF)).map((t) => t.tag)).toEqual(
           ["held-story-tag", "held-tag", "loose-tag", "public-tag"],
         )
-        expect((await store.points.tags(SCREENER)).map((t) => t.tag)).toContain("rejected-tag")
+        expect((await store.points.tags(SCREENER)).map((t) => t.tag)).not.toContain("rejected-tag")
       })
 
       it("only load published, unheld stories, and play only their usable points", async () => {
@@ -427,7 +439,7 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         const w = await world()
         // Not the ones in a draft or held story, held themselves, or not accepted.
         for (const rows of [await store.points.mapList(SCREENER), (await store.points.page(SCREENER)).rows]) {
-          expect(rows).toHaveLength(w.allIds.length)
+          expect(rows).toHaveLength(w.allIds.length - 1) // not the rejected one
           expect(rows.filter((p) => p.isPublic).map((p) => p.id)).toEqual([w.shared.id])
         }
         expect((await store.points.page(PUBLIC)).rows.map((p) => p.isPublic)).toEqual([true])

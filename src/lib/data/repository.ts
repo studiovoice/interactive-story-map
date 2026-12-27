@@ -53,7 +53,8 @@ import type { SpotShift } from "@/lib/location"
  * - `staff` (curators): every story; points once they're accepted (the pool and beyond), so
  *   unscreened and rejected submissions stay with screeners. A story's chapters still show every
  *   point in them.
- * - `screener` (staff who may screen submissions, `point: ["screen"]`): everything.
+ * - `screener` (staff who may screen submissions, `point: ["screen"]`): everything, but rejected
+ *   points are left out of lists, searches and maps unless asked for by `status`.
  */
 export type Audience = "public" | "staff" | "screener"
 export type ReadOptions = { audience: Audience }
@@ -132,8 +133,9 @@ export interface PointRepository {
    * Lightweight rows for drawing points on a map.
    * Stage 2 (see README): takes a map tile / bbox and returns only the points (or clusters) in it.
    * `isPublic` is whether the public can see it, for any audience. `status` narrows staff reads (the pool: `accepted`).
+   * `linkedId` is a point opened by its link: included even if it isn't listed, if the audience may see it.
    */
-  mapList(opts: ReadOptions & { status?: PointStatus }): Promise<MapPoint[]>
+  mapList(opts: ReadOptions & { status?: PointStatus; linkedId?: string }): Promise<MapPoint[]>
   /** One point plus the stories that use it (only those the audience may see), for the details panel. */
   detail(id: string, opts: ReadOptions): Promise<PointDetail | null>
   /** Text search over title, description, place name and tags, among points the audience may see. */

@@ -21,10 +21,10 @@ export const getPoint = cache(async (id: string) => {
   return store.points.get(id)
 })
 
-/** Lightweight rows for maps that show many points (see MapPoint). */
-export const getMapPoints = cache(async () => {
+/** Lightweight rows for maps that show many points (see MapPoint). `linkedId`: a point opened by its link. */
+export const getMapPoints = cache(async (linkedId?: string) => {
   await connection()
-  return store.points.mapList({ audience: await getAudience() })
+  return store.points.mapList({ audience: await getAudience(), linkedId })
 })
 
 /** One page of points (see `PointRepository.page`), for the staff table and the public list. */

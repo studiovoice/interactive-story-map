@@ -16,6 +16,7 @@ import {
   isNull,
   lt,
   lte,
+  ne,
   or,
   sql,
   type SQL,
@@ -41,6 +42,7 @@ import {
   NO_PLACE,
   type MapPoint,
   type StoredPoint,
+  type PointStatus,
   type PointUsage,
   type StoryDetail,
   type StorySummary,
@@ -138,6 +140,13 @@ const visiblePoints = (audience: Audience) =>
       ? eq(points.status, "accepted")
       : undefined
 
+/**
+ * The points `audience` gets in lists, searches and maps. Like `visiblePoints`, but screeners only
+ * get rejected ones by asking for that `status`: they've been turned down, and are only kept a while.
+ */
+const listedPoints = (audience: Audience, status?: PointStatus) =>
+  audience === "screener" && !status ? ne(points.status, "rejected") : visiblePoints(audience)
+
 /** Columns for holding (a reason) or releasing (null) a point or story. */
 const holdValues = (reason: string | null) =>
   reason === null ? { heldAt: null, heldReason: null } : { heldAt: now(), heldReason: reason.trim() || "Held" }
@@ -169,7 +178,7 @@ function pointFilters(opts: PointPageOptions): SQL | undefined {
         ? sql`${points.media} @> ${JSON.stringify([{ kind: opts.type }])}::jsonb`
         : undefined,
     opts.bbox ? inBox(opts.bbox) : undefined,
-    visiblePoints(opts.audience),
+    listedPoints(opts.audience, opts.status),
     opts.status ? eq(points.status, opts.status) : undefined,
     opts.issueId ? sql`${points.issueIds} @> array[${opts.issueId}]::text[]` : undefined,
     // `@>` on the media list uses points_media_idx.
@@ -695,7 +704,7 @@ export function createDrizzleStore(db: Db, { mediaProcessing = true }: StoreOpti
         const n = (status: string) => rows.find((r) => r.status === status)?.n ?? 0
         return { processing: n("processing"), failed: n("failed") }
       },
-      async mapList({ audience, status }) {
+      async mapList({ audience, status, linkedId }) {
         // Runs over every point, so both derived fields are computed set-wise: a per-row subquery
         // (unnesting `media`, or an `exists` per point) made this ~4x slower at 100k points.
         const used = db
@@ -708,6 +717,10 @@ export function createDrizzleStore(db: Db, { mediaProcessing = true }: StoreOpti
         // The public rule through this join (`used` only has published stories), not `visiblePoints`'
         // per-row `exists`: same result, and this read runs over every point.
         const isPublic = sql<boolean>`(${used.pointId} is not null and ${usablePoint})`
+        // `listed` undefined means every point, so there's nothing to add to it.
+        const inList = listedPoints(audience, status)
+        const listed =
+          inList && linkedId ? or(inList, and(eq(points.id, linkedId), visiblePoints(audience))) : inList
         const rows = await db
           .select({
             id: points.id,
@@ -723,7 +736,7 @@ export function createDrizzleStore(db: Db, { mediaProcessing = true }: StoreOpti
           .leftJoin(used, eq(used.pointId, points.id))
           .where(
             and(
-              audience === "public" ? isPublic : visiblePoints(audience),
+              audience === "public" ? isPublic : listed,
               status ? eq(points.status, status) : undefined,
             ),
           )
@@ -739,7 +752,7 @@ export function createDrizzleStore(db: Db, { mediaProcessing = true }: StoreOpti
         return { point: toPoint(row), usage: (await usageMap(db, audience, id))[id] ?? [] }
       },
       async search({ q, near, limit = 5, maxIds = 5000, audience }) {
-        const where = and(q.trim() ? sql`${points.searchText} like ${likePattern(q)}` : undefined, visiblePoints(audience))
+        const where = and(q.trim() ? sql`${points.searchText} like ${likePattern(q)}` : undefined, listedPoints(audience))
         const order = near
           ? [sql`${points.location}::geography <-> ${point4326(near)}::geography`, asc(points.id)]
           : [asc(points.createdAt), asc(points.id)]
@@ -763,7 +776,7 @@ export function createDrizzleStore(db: Db, { mediaProcessing = true }: StoreOpti
         const rows = await db
           .select({ tag, count: count() })
           .from(sql`${points}, unnest(${points.tags}) as t(tag)`)
-          .where(visiblePoints(audience))
+          .where(listedPoints(audience))
           .groupBy(tag)
           .orderBy(desc(count()), asc(tag))
         return rows
