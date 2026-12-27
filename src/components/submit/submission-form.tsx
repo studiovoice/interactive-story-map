@@ -190,15 +190,14 @@ export function SubmissionForm({ siteKey }: { siteKey: string }) {
       title,
       description,
       textType,
-      // Curators set the language and topics when they review it.
-      language: null,
+      language: null, // not asked for
       location: location!,
       locationPrecision: precision,
       locationRadiusM: radius,
       placeName: placeNameForPin(searchedPlace, location, precision === "obscured" ? radius : null),
       capturedAt: when.known && when.value ? when.value : null,
       timePrecision: when.rough ? "approximate" : "exact",
-      issueIds: [],
+      issueIds: [], // curators set these when they review it
       textSourceUrl: textType === "quote" ? textSourceUrl.trim() || null : null,
       media: upload
         ? [{ id: upload.asset.id, kind: upload.asset.kind, storageKey: upload.asset.storageKey, ...fileSource() }]
@@ -287,7 +286,6 @@ export function SubmissionForm({ siteKey }: { siteKey: string }) {
             onPlacePicked={setSearchedPlace}
             invalid={!!errors.location}
             radiusM={radius}
-            showCoordinates={false}
           />
           <FieldError errors={err("location")} />
         </Field>

@@ -52,7 +52,7 @@ import {
   MIN_OBSCURED_RADIUS,
   RADIUS_PRESETS,
 } from "@/lib/location"
-import { LANGUAGE_OPTIONS, languageName, SOURCING_OPTIONS, TEXT_TYPE_OPTIONS } from "@/lib/points/text-options"
+import { SOURCING_OPTIONS, TEXT_TYPE_OPTIONS } from "@/lib/points/text-options"
 import { uploadsEnabled } from "@/lib/storage/client"
 import { ACCEPT_ATTRIBUTE } from "@/lib/storage/rules"
 import { LocationPicker } from "./location-picker"
@@ -166,12 +166,12 @@ export function PointForm({
   }
 
   const [textType, setTextType] = useState<TextType>(point?.textType ?? "description")
-  const [language, setLanguage] = useState(point?.language ?? "")
   const [textSourceUrl, setTextSourceUrl] = useState(point?.textSourceUrl ?? "")
   // The same fields the public form fills (see lib/points/text-options.ts).
   const kept = {
     textType,
-    language: language || null,
+    // Not asked for; pass through what an older point has so a save keeps it.
+    language: point?.language ?? null,
     textSourceUrl: textSourceUrl.trim() || null,
   } satisfies Partial<PointInput>
 
@@ -209,7 +209,6 @@ export function PointForm({
     setTitle("")
     setDescription("")
     setTextType("description")
-    setLanguage("")
     setTextSourceUrl("")
     setMedia(null)
     titleInput.current?.focus()
@@ -329,28 +328,6 @@ export function PointForm({
           </ToggleGroup>
           <FieldDescription>{TEXT_TYPE_OPTIONS.find((t) => t.value === textType)?.hint}</FieldDescription>
         </FieldSet>
-
-        <Field>
-          <FieldLabel htmlFor="language">Language</FieldLabel>
-          <Select value={language || "none"} onValueChange={(v) => setLanguage(v === "none" ? "" : v)}>
-            <SelectTrigger id="language" className="w-full sm:w-60">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="none">Not specified</SelectItem>
-              {LANGUAGE_OPTIONS.map(({ code, name }) => (
-                <SelectItem key={code} value={code} lang={code}>
-                  {name}
-                </SelectItem>
-              ))}
-              {/* A code from a submission that isn't in the list stays selectable. */}
-              {language && !LANGUAGE_OPTIONS.some((l) => l.code === language) && (
-                <SelectItem value={language}>{languageName(language)}</SelectItem>
-              )}
-            </SelectContent>
-          </Select>
-          <FieldError errors={err("language")} />
-        </Field>
 
         <Field data-invalid={!!errors.textSourceUrl}>
           <FieldLabel htmlFor="text-source-url">Text source link</FieldLabel>
