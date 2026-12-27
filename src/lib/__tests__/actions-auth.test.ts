@@ -272,7 +272,26 @@ describe("server actions check permissions", () => {
     appJobs.trueSpotPlace.mockResolvedValueOnce(place as never)
     await actions.createPoint({ ...pointInput, locationPrecision: "obscured", locationRadiusM: 500 })
     expect(appJobs.trueSpotPlace).toHaveBeenLastCalledWith(expect.objectContaining({ locationPrecision: "obscured" }))
-    expect(store.points.create).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), { place })
+    expect(store.points.create).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.anything(),
+      expect.objectContaining({ place }),
+    )
+  })
+
+  it("shifts a staff member's hidden spot the same way each time, and differently for others", async () => {
+    const hidden = { ...pointInput, locationPrecision: "obscured" as const, locationRadiusM: 500 }
+    signInAs("curator")
+    await actions.createPoint(hidden)
+    await actions.createPoint({ ...hidden, title: "Another photo" })
+    signInAs("admin")
+    await actions.createPoint(hidden)
+    const [first, second, other] = store.points.create.mock.calls.map(
+      (c) => (c as unknown as [unknown, unknown, { shift: object }])[2].shift,
+    )
+    expect(first).toEqual({ distance: expect.any(Number), bearing: expect.any(Number) })
+    expect(second).toEqual(first)
+    expect(other).not.toEqual(first)
   })
 
   it("lets curators change only a point's labels", async () => {

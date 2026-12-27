@@ -19,6 +19,7 @@ import { can, roleLabels, roleNames, type Permissions, type Role } from "@/lib/a
 import { auth, AuthError, getViewer, requireFreshPermission, requirePermission, type Viewer } from "@/lib/auth/server"
 import { store, NotFoundError, WorkflowError } from "@/lib/data"
 import { afterSave, trueSpotPlace } from "@/lib/jobs/run"
+import { spotShift } from "@/lib/submissions/shift"
 import { canDeleteStory, canEditStory, editLockReason } from "@/lib/stories/workflow"
 import { getStorage, mediaMaxBytes } from "@/lib/storage"
 import {
@@ -87,8 +88,13 @@ export async function createPoint(input: PointInput): Promise<ActionResult<Point
     const viewer = await requirePermission({ point: ["create"] })
     const data = pointInputSchema.parse(input)
     const place = await trueSpotPlace(data)
+    // Several points added from one hidden spot move alike, so together they don't give it away.
+    const shift =
+      data.locationPrecision === "obscured"
+        ? spotShift(`staff:${viewer.id}`, data.location, data.locationRadiusM)
+        : undefined
     const point = await saveWithStoredMedia(getStorage(), mediaMaxBytes(), data.media, [], (media) =>
-      store.points.create({ ...data, media }, { source: "staff", createdBy: viewer.id }, { place }),
+      store.points.create({ ...data, media }, { source: "staff", createdBy: viewer.id }, { place, shift }),
     )
     afterSave()
     return point
