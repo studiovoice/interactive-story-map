@@ -49,6 +49,7 @@ export function PointDetailPanel({
   const canEditMetadata = useCan({ point: ["edit-metadata"] })
   const canEdit = canEditAll || canEditMetadata
   const canModerate = useCan({ report: ["moderate"] })
+  const canScreen = useCan({ point: ["screen"] })
   const staff = useViewerRole() !== null
   return (
     <aside
@@ -82,6 +83,15 @@ export function PointDetailPanel({
           <p>
             <b className="font-semibold">Not public.</b>{" "}
             {detail && <span className="text-muted-foreground">{hiddenReason(detail.point, usage)}</span>}
+            {canScreen && point?.status === "submitted" && (
+              <>
+                {" "}
+                <Link href="/admin/review/submissions" className="font-medium underline underline-offset-2">
+                  {/* Without its file it isn't in the queue yet; the page says what's holding it up. */}
+                  {point.processingStatus === "ready" ? "Review it" : "See Submissions"}
+                </Link>
+              </>
+            )}
           </p>
         </div>
       )}
