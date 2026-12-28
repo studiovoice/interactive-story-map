@@ -68,11 +68,14 @@ describe(`migration ${TAG}`, () => {
       createdAt: now,
       updatedAt: now,
     })
+    // The insert below names every column of today's table, so add the newer ones while it runs.
+    await db.execute(sql`alter table points add column guestbook text`)
     await db.insert(points).values([
       point("pt_many0000000", [file("med_first0000000"), file("med_second000000", "video"), file("med_third0000000")]),
       point("pt_one00000000", [file("med_only00000000")]),
       point("pt_none0000000", []),
     ])
+    await db.execute(sql`alter table points drop column guestbook`)
     await db.insert(collections).values({ id: "col_c000000000", title: "C", createdAt: now, updatedAt: now })
     await db
       .insert(stories)

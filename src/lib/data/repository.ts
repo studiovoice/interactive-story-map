@@ -135,13 +135,14 @@ export interface PointRepository {
    * Stage 2 (see README): takes a map tile / bbox and returns only the points (or clusters) in it.
    * `isPublic` is whether the public can see it, for any audience. `status` narrows staff reads (the pool: `accepted`).
    * `linkedId` is a point opened by its link: included even if it isn't listed, if the audience may see it.
+   * Guestbook entries are never listed: they'd all sit on one spot.
    */
   mapList(opts: ReadOptions & { status?: PointStatus; linkedId?: string }): Promise<MapPoint[]>
   /** One point plus the stories that use it (only those the audience may see), for the details panel. */
   detail(id: string, opts: ReadOptions): Promise<PointDetail | null>
-  /** Text search over title, description, place name and tags, among points the audience may see. */
+  /** The map's text search over title, description, place name and tags, among the points it lists. */
   search(opts: PointSearchOptions): Promise<PointSearchResult>
-  /** Every tag on points the audience may see, most used first (then A–Z). */
+  /** Every tag on points the audience may see (guestbook entries aside), most used first (then A–Z). */
   tags(opts: ReadOptions): Promise<TagCount[]>
   /**
    * One page of points, most recently updated first, for the points table and the public list.
@@ -165,6 +166,8 @@ export type PointPageOptions = ReadOptions & {
   q?: string
   /** Only points from the public or from staff. */
   source?: PointSource
+  /** Only guestbook entries (true), or everything but them (false). */
+  guestbook?: boolean
   /** Only points this staff member added. */
   createdBy?: string
   /** Only points with every one of these tags (exact match). */

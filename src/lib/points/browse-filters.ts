@@ -99,6 +99,7 @@ export function toPageOptions(filters: BrowseFilters, page: number, pageSize: nu
     type: filters.type,
     storyId: filters.story,
     bbox: filters.bbox,
+    guestbook: false,
     page,
     pageSize,
   } satisfies Omit<PointPageOptions, "audience">

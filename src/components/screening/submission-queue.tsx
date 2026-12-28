@@ -15,6 +15,7 @@ import { useState, useTransition } from "react"
 import { toast } from "sonner"
 import { ConfirmDelete } from "@/components/confirm-delete"
 import { PointMedia } from "@/components/points/point-media"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
@@ -161,7 +162,10 @@ export function SubmissionQueue({
                   <PointMedia point={p} badge={false} className="aspect-4/3 w-32 shrink-0 rounded-md sm:w-40" />
                 </div>
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
-                  <h2 className="font-medium">{p.title}</h2>
+                  <h2 className="flex flex-wrap items-center gap-2 font-medium">
+                    {p.title}
+                    {p.guestbook && <Badge variant="secondary">Guestbook</Badge>}
+                  </h2>
                   {p.description && <p className="line-clamp-3 text-sm text-muted-foreground">{p.description}</p>}
                   <p className="text-xs text-muted-foreground">
                     {[
