@@ -43,7 +43,7 @@ vi.mock("../captcha", () => ({ verifyCaptcha: async () => captcha.ok }))
 vi.mock("@/lib/jobs/run", () => ({ afterSave: () => {}, trueSpotPlace: async () => undefined }))
 
 const { startSubmission, submitPoint } = await import("../actions")
-const { TERMS_VERSION } = await import("../terms")
+const { TERMS_VERSION } = await import("@/lib/legal/terms")
 
 const form = {
   title: "Crowd on the bridge",

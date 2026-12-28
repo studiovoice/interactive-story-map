@@ -19,6 +19,7 @@ import { NotFoundError, store, WorkflowError } from "@/lib/data"
 import { MAX_POINT_FILES } from "@/lib/domain/schema"
 import { newId } from "@/lib/ids"
 import { afterSave, trueSpotPlace } from "@/lib/jobs/run"
+import { TERMS_VERSION } from "@/lib/legal/terms"
 import { getStorage, mediaMaxBytes } from "@/lib/storage"
 import { PUBLIC_MIME_TYPES } from "@/lib/storage/rules"
 import {
@@ -32,7 +33,6 @@ import {
 import { verifyCaptcha } from "./captcha"
 import { clientIp, hashIp } from "./ip"
 import { publicSubmissionSchema, type PublicSubmission } from "./schema"
-import { TERMS_VERSION } from "./terms"
 import { spotShift } from "./shift"
 import { createTicket, readTicket, TICKET_MINUTES } from "./ticket"
 

@@ -47,7 +47,7 @@ import { uploadsEnabled } from "@/lib/storage/client"
 import { PUBLIC_ACCEPT_ATTRIBUTE, PUBLIC_MIME_TYPES } from "@/lib/storage/rules"
 import { startSubmission, submitPoint } from "@/lib/submissions/actions"
 import type { PublicSubmission } from "@/lib/submissions/schema"
-import { TERMS_SUMMARY } from "@/lib/submissions/terms"
+import { TERMS_SUMMARY } from "@/lib/legal/terms"
 import { SOURCING_OPTIONS, TEXT_TYPE_OPTIONS } from "@/lib/points/text-options"
 import { Turnstile } from "./turnstile"
 
@@ -551,9 +551,13 @@ export function SubmissionForm({
             <span>
               I agree to the{" "}
               <Link href="/terms" target="_blank" className="underline underline-offset-4">
-                submission terms
+                terms of service
               </Link>
-              .
+              . The{" "}
+              <Link href="/privacy" target="_blank" className="underline underline-offset-4">
+                privacy policy
+              </Link>{" "}
+              says what we keep.
             </span>
           </label>
           <FieldError errors={err("agreedToTerms")} />
