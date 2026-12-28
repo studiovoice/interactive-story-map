@@ -16,7 +16,7 @@ import { signOut, useSession } from "@/lib/auth/client"
 import { can, isRole, roleLabels } from "@/lib/auth/permissions"
 
 /** /sign-in, coming back here afterwards. */
-function signInHref(pathname: string): string {
+export function signInHref(pathname: string): string {
   return pathname && pathname !== "/" && pathname !== "/sign-in"
     ? `/sign-in?next=${encodeURIComponent(pathname)}`
     : "/sign-in"
@@ -29,7 +29,7 @@ function initials(name: string | null | undefined, email: string): string {
   return (letters ?? "?").toUpperCase()
 }
 
-/** Header: "Sign in" for the public, or the staff member's menu. The settings gear sits beside it. */
+/** Header: "Sign in" for the public (on phones it's in the header's menu instead), or the staff member's menu. */
 export function UserMenu({ pathname }: { pathname: string }) {
   const router = useRouter()
   const { data: session, isPending } = useSession()
@@ -41,16 +41,16 @@ export function UserMenu({ pathname }: { pathname: string }) {
     if (pathname === "/sign-in") return null
     return (
       // Same size and shape as Share beside it, outlined where Share is filled. A stronger border and
-      // full-strength text than the default outline, so it reads in light and dark. Narrow screens: just the icon.
+      // full-strength text than the default outline, so it reads in light and dark.
       <Button
         asChild
         variant="outline"
         size="sm"
-        className="border-foreground/25 text-foreground hover:border-foreground/40 max-sm:size-7 max-sm:px-0 dark:border-foreground/25 dark:hover:border-foreground/40"
+        className="border-foreground/25 text-foreground hover:border-foreground/40 max-sm:hidden dark:border-foreground/25 dark:hover:border-foreground/40"
       >
-        <Link href={signInHref(pathname)} aria-label="Sign in">
+        <Link href={signInHref(pathname)}>
           <LogInIcon />
-          <span className="hidden sm:inline">Sign in</span>
+          Sign in
         </Link>
       </Button>
     )
