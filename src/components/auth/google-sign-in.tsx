@@ -53,11 +53,11 @@ export function GoogleSignIn({ next, failed }: { next: string; failed: string | 
 
   return (
     <div className="flex flex-col gap-2">
-      <Button type="button" variant="outline" disabled={busy} onClick={start}>
+      <Button type="button" className="h-11" disabled={busy} onClick={start}>
         {busy ? <LoaderCircleIcon className="animate-spin" /> : <GoogleLogo />}
         Continue with Google
       </Button>
-      <FieldError>{error}</FieldError>
+      <FieldError className="text-center text-balance">{error}</FieldError>
     </div>
   )
 }
