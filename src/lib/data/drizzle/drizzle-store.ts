@@ -34,6 +34,7 @@ import {
   type StoryStatus,
   type ChapterWithPoints,
   type CollectionSummary,
+  type FeaturedStory,
   type LngLat,
   type MediaAsset,
   type MediaJobPayload,
@@ -895,6 +896,26 @@ export function createDrizzleStore(db: Db, { mediaProcessing = true }: StoreOpti
         const [row] = await db.select({ n: count() }).from(stories).where(eq(stories.status, "in_review"))
         return row.n
       },
+      async featured(limit) {
+        const { coverId, ...columns } = featuredStoryColumns()
+        const rows = await db
+          .select({ ...columns, coverId })
+          .from(stories)
+          .innerJoin(collections, eq(collections.id, stories.collectionId))
+          .where(and(visibleStories("public"), sql`${coverId} is not null`))
+          // Published at its last review. Imported stories have none, so they come last, newest first.
+          .orderBy(sql`${stories.reviewedAt} desc nulls last`, desc(stories.createdAt), asc(stories.id))
+          .limit(limit)
+        const coverIds = rows.map((r) => r.coverId)
+        const coverRows = coverIds.length ? await db.select().from(points).where(inArray(points.id, coverIds)) : []
+        const covers = new Map(coverRows.map((r) => [r.id, toPoint(r)]))
+        return rows.flatMap(({ coverId, startsAt, endsAt, ...story }): FeaturedStory[] => {
+          const cover = covers.get(coverId)
+          // Gone if the point was deleted between the two reads.
+          if (!cover) return []
+          return [{ ...story, startsAt: toLocalDateTime(startsAt), endsAt: toLocalDateTime(endsAt), cover }]
+        })
+      },
       async list({ audience }) {
         return db
           .select({ id: stories.id, title: stories.title, status: stories.status, collectionTitle: collections.title })
@@ -1241,6 +1262,27 @@ function storySummaryColumns() {
     pointCount: sql<number>`(select count(*) from ${storyPoints} sp)`.mapWith(Number),
     startsAt: sql<string | null>`(select ${localText(sql`min(p.captured_at)`)} from ${points} p where p.id in ${storyPoints})`,
     endsAt: sql<string | null>`(select ${localText(sql`max(p.captured_at)`)} from ${points} p where p.id in ${storyPoints})`,
+  }
+}
+
+/** A home page card's columns (`FeaturedStory`), from the story's points the public can see. */
+function featuredStoryColumns() {
+  // `points` keeps its own name here: `usablePoint` refers to it.
+  const from = sql`from ${chapterPoints} cp
+    join ${chapters} ch on ch.id = cp.chapter_id
+    join ${points} on "points"."id" = cp.point_id
+    where ch.story_id = ${outer("stories", "id")} and ${usablePoint}`
+  const has = (kind: MediaKind) => sql`"points"."media" @> ${JSON.stringify([{ kind }])}::jsonb`
+  return {
+    id: stories.id,
+    title: stories.title,
+    summary: stories.summary,
+    collectionTitle: collections.title,
+    startsAt: sql<string | null>`(select ${localText(sql`min("points"."captured_at")`)} ${from})`,
+    endsAt: sql<string | null>`(select ${localText(sql`max("points"."captured_at")`)} ${from})`,
+    coverId: sql<string>`(select "points"."id" ${from}
+      order by case when ${has("image")} then 0 when ${has("video")} then 1 else 2 end, ch.position, cp.position
+      limit 1)`,
   }
 }
 

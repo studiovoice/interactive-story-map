@@ -887,6 +887,48 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         ])
       })
 
+      it("features the latest published stories, from what the public can see", async () => {
+        const c = await store.collections.create({ title: "C" })
+        const story = async (title: string, points: PointInput[]) => {
+          const s = await store.stories.create({ collectionId: c.id, title, summary: `About ${title}` })
+          const made = []
+          for (const p of points) made.push(await store.points.create(p))
+          await store.stories.saveChapters(s.id, [
+            { id: `ch_${s.id.slice(4)}`, title: "A", points: made.map((p) => ({ pointId: p.id })) },
+          ])
+          return { ...s, points: made }
+        }
+        const first = await story("First", [
+          pointInput({ title: "Note", capturedAt: "2026-03-14T12:00" }),
+          pointInput({ title: "Video", capturedAt: "2026-03-15T09:00", media: [stored("med_video", "video")] }),
+          pointInput({ title: "Photo", capturedAt: "2026-03-14T09:30", media: [stored("med_photo")] }),
+          pointInput({ title: "Held", capturedAt: "2020-01-01T00:00", media: [stored("med_held")] }),
+        ])
+        await store.points.setHold(first.points[3].id, "Reported")
+        const second = await story("Second", [pointInput({ title: "Only a note" })])
+        const empty = await story("Empty", [])
+        const held = await story("Held story", [pointInput()])
+        await story("Draft", [pointInput()])
+        for (const s of [second, empty, held, first]) {
+          await publish(s.id)
+          await sleep(5)
+        }
+        await store.stories.setHold(held.id, "Reported")
+
+        const featured = await store.stories.featured(10)
+        expect(featured.map((s) => s.id)).toEqual([first.id, second.id])
+        expect(featured[0]).toMatchObject({
+          title: "First",
+          summary: "About First",
+          collectionTitle: "C",
+          startsAt: "2026-03-14T09:30",
+          endsAt: "2026-03-15T09:00",
+          cover: { title: "Photo" },
+        })
+        expect(featured[1]).toMatchObject({ startsAt: null, cover: { title: "Only a note" } })
+        expect((await store.stories.featured(1)).map((s) => s.id)).toEqual([first.id])
+      })
+
       it("holds and releases a story, keeping the hold through edits", async () => {
         const collection = await store.collections.create({ title: "C" })
         const story = await store.stories.create({ collectionId: collection.id, title: "S" }, { status: "published" })
