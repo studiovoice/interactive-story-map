@@ -58,7 +58,7 @@ export const TERMS: LegalSection[] = [
   {
     heading: "The exhibition guestbook",
     points: [
-      "If you sign the guestbook, we may publish your photo, your message and the name you give in a story on this site. Everyone in the photo must have agreed to that.",
+      "If you sign the guestbook, we may publish your photo, your message and the name you give on this site. Everyone in the photo must have agreed to that.",
       "A name is optional, and a first name or nickname is fine. The rest of these terms apply to guestbook entries too.",
     ],
   },
