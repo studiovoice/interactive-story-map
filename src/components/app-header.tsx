@@ -180,6 +180,10 @@ function NavMenu({ staff, pathname, adminMenu }: { staff: boolean; pathname: str
   )
 }
 
+/** Underlines the current page's link, on the header's bottom edge. The phone menu shades its row instead. */
+const CURRENT_PAGE =
+  "relative text-foreground after:absolute after:inset-x-0 after:-bottom-3.75 after:h-0.5 after:bg-foreground"
+
 function NavButton({
   item: { href, label, icon: Icon, match },
   pathname,
@@ -194,9 +198,9 @@ function NavButton({
       asChild
       variant="ghost"
       size="sm"
-      className={cn("text-muted-foreground", match(pathname) && "bg-muted text-foreground", className)}
+      className={cn("text-muted-foreground", match(pathname) && CURRENT_PAGE, className)}
     >
-      <Link href={href}>
+      <Link href={href} aria-current={match(pathname) ? "page" : undefined}>
         <Icon />
         {label}
       </Link>
@@ -208,13 +212,8 @@ function NavButton({
 export function ReviewNavButton({ href, count }: { href: string; count: number }) {
   const active = usePathname().startsWith("/admin/review")
   return (
-    <Button
-      asChild
-      variant="ghost"
-      size="sm"
-      className={cn("text-muted-foreground", active && "bg-muted text-foreground")}
-    >
-      <Link href={href} aria-label={`Review: ${count} waiting`}>
+    <Button asChild variant="ghost" size="sm" className={cn("text-muted-foreground", active && CURRENT_PAGE)}>
+      <Link href={href} aria-label={`Review: ${count} waiting`} aria-current={active ? "page" : undefined}>
         <InboxIcon />
         Review
         <ReviewCount count={count} />
