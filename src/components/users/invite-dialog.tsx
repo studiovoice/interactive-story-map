@@ -29,9 +29,18 @@ const roleHelp: Record<Role, string> = {
 
 /**
  * Creates an account and emails them a link to sign in. There's no password to set. In links mode
- * nothing is emailed: the dialog shows a sign-in link to send them.
+ * nothing is emailed: the dialog shows a sign-in link to send them. With `google`, they can also use
+ * a Google account with the invited email.
  */
-export function InviteDialog({ delivery, codeMinutes }: { delivery: SignInDelivery; codeMinutes: number }) {
+export function InviteDialog({
+  delivery,
+  codeMinutes,
+  google,
+}: {
+  delivery: SignInDelivery
+  codeMinutes: number
+  google: boolean
+}) {
   const [open, setOpen] = useState(false)
   const [invited, setInvited] = useState<{ name: string; link: string } | null>(null)
   const [email, setEmail] = useState("")
@@ -64,7 +73,11 @@ export function InviteDialog({ delivery, codeMinutes }: { delivery: SignInDelive
           <div className="flex flex-col gap-5">
             <DialogHeader>
               <DialogTitle>{invited.name} has been added</DialogTitle>
-              <DialogDescription>Email isn&apos;t set up, so send them this link to sign in.</DialogDescription>
+              <DialogDescription>
+                {google
+                  ? "Nothing was emailed, so let them know. If their email is a Google account, they can use “Continue with Google” on the sign-in page. Otherwise, send them this link."
+                  : "Email isn't set up, so send them this link to sign in."}
+              </DialogDescription>
             </DialogHeader>
             <SignInLink link={invited.link} name={invited.name} minutes={codeMinutes} />
             <DialogFooter>
@@ -98,9 +111,11 @@ export function InviteDialog({ delivery, codeMinutes }: { delivery: SignInDelive
             <DialogHeader>
               <DialogTitle>Invite someone</DialogTitle>
               <DialogDescription>
-                {delivery === "links"
-                  ? "You'll get a one-time sign-in link to send them (email isn't set up). They ask an admin for a new one when they need to sign in again."
-                  : "They'll get an email with a link to sign in. Each sign-in uses a one-time code sent to this address."}
+                {delivery === "links" && google
+                  ? "If their email is a Google account, they can sign in with Google. If not, send them the one-time sign-in link you'll get; they need a new one from an admin each time."
+                  : delivery === "links"
+                    ? "You'll get a one-time sign-in link to send them (email isn't set up). They ask an admin for a new one when they need to sign in again."
+                    : "They'll get an email with a link to sign in. Each sign-in uses a one-time code sent to this address."}
               </DialogDescription>
             </DialogHeader>
             <FieldGroup>
