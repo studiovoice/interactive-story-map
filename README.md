@@ -69,12 +69,8 @@ sign-up. See [`docs/plans/auth-and-roles.md`](docs/plans/auth-and-roles.md) for 
   row makes a new one whenever they need to sign in again. Links work once, for an hour, and are logged. The first
   admin gets one with `pnpm admin:sign-in-link you@example.org` (also handy if every admin is signed out). Switch back
   to email by unsetting it. Takedown notices to admins aren't emailed meanwhile: check the Reports queue.
-- **Sign in with Google** (optional, next to codes): set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` and rebuild. In
-  [Google Cloud](https://console.cloud.google.com/auth/clients), create a "Web application" OAuth client with the
-  redirect URI `<BETTER_AUTH_URL>/api/auth/callback/google` (one per address, such as
-  `http://localhost:3000/api/auth/callback/google`). While the app's publishing status is "Testing", only the test users
-  listed there can use it. Only invited people get in, with the Google account of the email they were invited with. Their
-  first Google sign-in links to their account; no Google tokens are stored.
+- **Sign in with Google** is optional and sits next to codes. The button shows once both keys are set: see
+  "Setting up Google sign-in" below.
 
 Code: [`src/lib/auth/`](src/lib/auth) (`config.ts` the setup, `permissions.ts` roles, `server.ts` `auth` and
 `getViewer()`, `client.ts` for the browser), routes at `/api/auth/*`. Its tables are in their own Postgres schema,
@@ -86,6 +82,24 @@ adds points, and edits a point's time and tags only. Every server action checks 
 ([`src/lib/auth/permissions.ts`](src/lib/auth/permissions.ts) is the list), staff pages check the viewer, and
 [`src/proxy.ts`](src/proxy.ts) sends signed-out visitors from staff pages to `/sign-in`. The public sees the home page, the map and
 story playback. Each point records whether staff or the public added it, and which staff member.
+
+### Setting up Google sign-in
+
+1. In [Google Cloud](https://console.cloud.google.com/auth/clients), create an OAuth client of type "Web application".
+2. Add a redirect URI for each address the app runs at: `<BETTER_AUTH_URL>/api/auth/callback/google`, such as
+   `http://localhost:3000/api/auth/callback/google`.
+3. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, then restart `pnpm dev`, or redeploy (`/sign-in` is prerendered).
+4. Under [Branding](https://console.cloud.google.com/auth/branding), link the live site's `/privacy` and `/terms`.
+
+Who gets in:
+
+- **Only invited people**, with the Google account of the email they were invited with. Their first Google sign-in links
+  to their account, which keeps its name and role. We store the Google account's ID, but no Google tokens.
+- **Our invite check is what keeps others out, not Google.** Google's test user list doesn't apply to apps that only ask
+  for name, email and profile, so any Google account can get as far as our check, even while the app is in "Testing".
+- **Someone who isn't invited** is sent back to `/sign-in` with an error, and no account is made. Google has already sent
+  us their name, email and picture by then (we don't save them), so it emails them that they shared data with the app and
+  lists it in their Google account. We can't prevent that from our side.
 
 ## Screens
 
