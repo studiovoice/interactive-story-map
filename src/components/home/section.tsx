@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils"
 
 /** The width and side padding every part of the home page lines up on. */
 export function HomeContainer({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-10", className)}>{children}</div>
+  return <div className={cn("mx-auto w-full max-w-[1600px] px-4 sm:px-6 lg:px-14", className)}>{children}</div>
 }
 
 /** The small line above a heading: "— The archive". */
