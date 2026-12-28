@@ -1,19 +1,14 @@
-import { Suspense } from "react"
-import { PageLoading } from "@/components/page-loading"
-import { ExploreMap } from "@/components/points/explore-map"
-import { getMapPoints } from "@/lib/queries"
+import { FeaturedStories } from "@/components/home/featured-stories"
+import { Hero } from "@/components/home/hero"
+import { HomeFooter } from "@/components/home/home-footer"
 
-/** The explore map. `?point=<id>` opens that point (the points list links here). */
-export default function ExplorePage({ searchParams }: PageProps<"/">) {
+/** The home page. The map is at /map; old `/?point=` links redirect there (next.config.ts). */
+export default function HomePage() {
   return (
-    <Suspense fallback={<PageLoading className="h-[calc(100dvh-3.5rem)]" />}>
-      <Explore searchParams={searchParams} />
-    </Suspense>
+    <>
+      <Hero />
+      <FeaturedStories />
+      <HomeFooter />
+    </>
   )
-}
-
-async function Explore({ searchParams }: Pick<PageProps<"/">, "searchParams">) {
-  const { point } = await searchParams
-  const linkedId = typeof point === "string" ? point : undefined
-  return <ExploreMap points={await getMapPoints(linkedId)} initialPointId={linkedId} />
 }
