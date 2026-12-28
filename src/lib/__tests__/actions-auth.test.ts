@@ -64,6 +64,7 @@ const store = vi.hoisted(() => {
       review: vi.fn(async () => story),
       withdraw: vi.fn(async () => story),
       publish: vi.fn(async () => story),
+      setFeatured: vi.fn(async () => {}),
     },
     audit: {
       record: vi.fn(async () => ({})),
@@ -139,6 +140,7 @@ const calls: Record<string, () => Promise<{ ok: boolean; error?: string }>> = {
   reviewStory: () => actions.reviewStory("sty_1", { approve: true }),
   withdrawStory: () => actions.withdrawStory("sty_1"),
   publishStory: () => actions.publishStory("sty_1"),
+  setFeaturedStories: () => actions.setFeaturedStories(["sty_1"]),
   screenSubmissions: () => actions.screenSubmissions(["pt_1"], { accept: true }),
   restoreSubmission: () => actions.restoreSubmission("pt_1"),
   deleteSubmissions: () => actions.deleteSubmissions(["pt_1"]),
@@ -174,6 +176,7 @@ const allowed: Record<string, Role[]> = {
   reviewStory: ["admin"],
   withdrawStory: ["curator", "admin"],
   publishStory: ["admin"],
+  setFeaturedStories: ["admin"],
   screenSubmissions: ["admin"],
   restoreSubmission: ["admin"],
   deleteSubmissions: ["admin"],
@@ -227,6 +230,15 @@ describe("server actions check permissions", () => {
       })
     })
   }
+
+  it("features up to four different stories", async () => {
+    signInAs("admin")
+    expect(await actions.setFeaturedStories(["a", "b", "c", "d", "e"])).toMatchObject({ ok: false })
+    expect(await actions.setFeaturedStories(["a", "a"])).toMatchObject({ ok: false })
+    expectNoWrites()
+    expect(await actions.setFeaturedStories([])).toMatchObject({ ok: true })
+    expect(store.stories.setFeatured).toHaveBeenCalledWith([])
+  })
 
   it("moderates as the admin, and deletes a removed point's files", async () => {
     signInAs("admin")

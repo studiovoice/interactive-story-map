@@ -4,8 +4,8 @@
  *
  * Only staff have accounts. The public never signs in (see docs/plans/auth-and-roles.md).
  *
- *   admin    everything: content, approving uploads, reviewing (publishing) stories, moderating
- *            reports, users and roles
+ *   admin    everything: content, approving uploads, reviewing (publishing) stories, picking
+ *            the featured ones, moderating reports, users and roles
  *   curator  collections and draft stories, submitting stories for review, deleting their own
  *            drafts, adding points, and a point's metadata (tags, time, time precision)
  *
@@ -21,8 +21,9 @@ export const statements = {
   point: ["create", "edit-metadata", "edit", "delete", "screen"],
   // submit: send a draft for review, or withdraw one (in review or published) to edit it.
   // review: approve (publish) or send back; also edit a published story in place.
+  // feature: pick the stories on the home page.
   // delete: any story; delete-own-draft: a draft you started.
-  story: ["create", "edit", "submit", "review", "delete", "delete-own-draft"],
+  story: ["create", "edit", "submit", "review", "feature", "delete", "delete-own-draft"],
   collection: ["create", "edit", "delete"],
   // moderate: see reports and holds, hold anything, and keep up, fix or remove reported content.
   report: ["moderate"],
@@ -36,7 +37,7 @@ export const roles = {
     user: ["create", "list", "set-role", "ban", "delete", "set-email", "get", "update"],
     session: ["list", "revoke", "delete"],
     point: ["create", "edit-metadata", "edit", "delete", "screen"],
-    story: ["create", "edit", "submit", "review", "delete", "delete-own-draft"],
+    story: ["create", "edit", "submit", "review", "feature", "delete", "delete-own-draft"],
     collection: ["create", "edit", "delete"],
     report: ["moderate"],
   }),

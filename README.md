@@ -85,7 +85,7 @@ story playback. Each point records whether staff or the public added it, and whi
 
 | Route                              | What it does                                                                                                                                                                    |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/`                                | Home page: what VOICE is and the latest published stories. Sections are in `src/components/home/`.                                                                              |
+| `/`                                | Home page: what VOICE is, and the featured stories, which admins pick there. Sections are in `src/components/home/`.                                                            |
 | `/map`                             | Map of every point (clustered when zoomed out). Search, click for details, "Play from here" into any story that uses the point, drop a new point on the map.                    |
 | `/points`                          | Table of points with search, an "Added by" filter, edit and delete (staff).                                                                                                     |
 | `/points/new`, `/points/[id]/edit` | Point form with a map location picker (`?lng=&lat=` pre-fills the pin).                                                                                                         |

@@ -15,6 +15,7 @@ const matrix: [Permissions, { public: boolean; curator: boolean; admin: boolean 
   [{ story: ["edit"] }, { public: false, curator: true, admin: true }],
   [{ story: ["submit"] }, { public: false, curator: true, admin: true }],
   [{ story: ["review"] }, { public: false, curator: false, admin: true }],
+  [{ story: ["feature"] }, { public: false, curator: false, admin: true }],
   [{ story: ["delete-own-draft"] }, { public: false, curator: true, admin: true }],
   [{ story: ["delete"] }, { public: false, curator: false, admin: true }],
   [{ collection: ["create"] }, { public: false, curator: true, admin: true }],
