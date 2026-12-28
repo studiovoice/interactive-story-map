@@ -3,7 +3,7 @@
  */
 import type { LegalSection } from "./types"
 
-export const TERMS_VERSION = "2026-12-27"
+export const TERMS_VERSION = "2026-12-28"
 
 /** The main points, next to the form's checkbox. In one place so they can't disagree with the full terms. */
 export const TERMS_SUMMARY = [
@@ -53,6 +53,13 @@ export const TERMS: LegalSection[] = [
       "You keep the copyright. You give VOICE a free, non-exclusive, permanent licence to store, show, archive, edit for length and privacy, and share your submission for its mapping, education and research work, including in exports for researchers and archives.",
       "We review your submission before the public can see it. We may not publish it, and we may remove it later.",
       "Published submissions appear on a public map and in stories. We don't show who sent them unless you say so in what you write.",
+    ],
+  },
+  {
+    heading: "The exhibition guestbook",
+    points: [
+      "If you sign the guestbook, we may publish your photo, your message and the name you give in a story on this site. Everyone in the photo must have agreed to that.",
+      "A name is optional, and a first name or nickname is fine. The rest of these terms apply to guestbook entries too.",
     ],
   },
   {

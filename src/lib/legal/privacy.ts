@@ -6,13 +6,13 @@
  */
 import type { LegalSection } from "./types"
 
-export const PRIVACY_UPDATED = "2026-12-27"
+export const PRIVACY_UPDATED = "2026-12-28"
 
 export const PRIVACY: LegalSection[] = [
   {
     heading: "In short",
     points: [
-      "You don't need an account, and we don't ask for your name or email to look around, share something or report something.",
+      "You don't need an account, and we don't ask for your name or email to look around, share something or report something. Only the exhibition guestbook asks for a name, and it's optional.",
       "We don't show ads, sell your information, or use analytics that follow you around.",
       "Files you upload can contain hidden details, such as where a photo was taken. Please read the next part before you share one.",
     ],
@@ -23,6 +23,13 @@ export const PRIVACY: LegalSection[] = [
       "We keep what you send: the text, the place, the time, any file and links, plus which terms you agreed to and when. Only the VOICE team can see it until it's published. After that, anyone can.",
       "Photos, videos and recordings can hold hidden details, such as GPS location, the time and the device. The form tells you if we don't remove them at the moment. If we don't, people who open the published file may be able to read them. Faces and voices may also identify people, and we may not blur or change them.",
       'If you choose "Hide the exact spot", we store and show a shifted location and the name of the general area, not the exact spot. To find that area\'s name, we send the spot to our place search service once. Your file may still hold the exact spot in its hidden details.',
+    ],
+  },
+  {
+    heading: "When you sign the exhibition guestbook",
+    points: [
+      "We keep your photo, your message, the name you give (if any) and when you sent it. If we publish your entry, all of that is public.",
+      "Before your photo is uploaded, your browser makes a new copy of it without hidden details such as GPS location. We never get the original. We don't blur faces.",
     ],
   },
   {
