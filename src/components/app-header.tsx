@@ -11,10 +11,11 @@ import {
   PlusIcon,
   RouteIcon,
   SettingsIcon,
+  type LucideIcon,
 } from "lucide-react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { useRef, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { signInHref, UserMenu } from "@/components/auth/user-menu"
 import { Logo } from "@/components/logo"
@@ -27,39 +28,54 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { useSession, useViewerRole } from "@/lib/auth/client"
+import { saveStaffHint } from "@/lib/auth/staff-hint"
 import { cn } from "@/lib/utils"
+
+type NavItem = {
+  href: string
+  label: string
+  icon: LucideIcon
+  for?: "public" | "staff"
+  match: (pathname: string) => boolean
+}
 
 /**
  * `for`: who gets the link; everyone if left out. The public pages (Stories, Browse) have a staff counterpart
  * (Collections, Pool), so staff get only that one: it links to the public page.
  */
-const NAV = [
-  { href: "/map", label: "Map", icon: MapIcon, match: (p: string) => p.startsWith("/map") },
+const NAV: NavItem[] = [
+  { href: "/map", label: "Map", icon: MapIcon, match: (p) => p.startsWith("/map") },
   {
     href: "/stories",
     label: "Stories",
     icon: RouteIcon,
     for: "public",
-    match: (p: string) => p.startsWith("/stories"),
+    match: (p) => p.startsWith("/stories"),
   },
   {
     href: "/browse",
     label: "Browse",
     icon: LayoutGridIcon,
     for: "public",
-    match: (p: string) => p.startsWith("/browse"),
+    match: (p) => p.startsWith("/browse"),
   },
-  { href: "/points", label: "Pool", icon: MapPinIcon, for: "staff", match: (p: string) => p.startsWith("/points") },
+  { href: "/points", label: "Pool", icon: MapPinIcon, for: "staff", match: (p) => p.startsWith("/points") },
   {
     href: "/collections",
     label: "Collections",
     icon: FolderOpenIcon,
     for: "staff",
-    match: (p: string) => p.startsWith("/collections") || p.startsWith("/stories"),
+    match: (p) => p.startsWith("/collections") || p.startsWith("/stories"),
   },
 ]
 
 const navFor = (staff: boolean) => NAV.filter((item) => !item.for || item.for === (staff ? "staff" : "public"))
+
+/**
+ * While the session loads, the header has both sets of links, and CSS shows the one for whoever was here last
+ * (`data-staff` on <html>, see staff-hint.ts).
+ */
+const WHILE_LOADING = { public: "in-data-staff:hidden", staff: "hidden in-data-staff:inline-flex" }
 
 /**
  * Links that need server data (the review queue's count), rendered on the server: `adminNav` for the row,
@@ -76,7 +92,12 @@ function HeaderWithPath(admin: AdminLinks) {
 }
 
 function Header({ pathname, adminNav, adminMenu }: { pathname: string } & AdminLinks) {
-  const staff = useViewerRole() !== null
+  const role = useViewerRole()
+  const { isPending: loading } = useSession()
+  const staff = role !== null
+  useEffect(() => {
+    if (!loading) saveStaffHint(role)
+  }, [loading, role])
   return (
     // Equal side columns center the nav; when space is tight they give way instead of overlapping it.
     <header className="sticky top-0 z-40 grid h-14 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 border-b bg-background/90 px-3 backdrop-blur sm:gap-4 sm:px-4">
@@ -85,10 +106,15 @@ function Header({ pathname, adminNav, adminMenu }: { pathname: string } & AdminL
         <Logo className="h-5 max-w-none sm:h-7" />
       </Link>
       <nav className="flex items-center gap-1 max-sm:hidden">
-        {navFor(staff).map((item) => (
-          <NavButton key={item.href} item={item} pathname={pathname} />
+        {(loading ? NAV : navFor(staff)).map((item) => (
+          <NavButton
+            key={item.href}
+            item={item}
+            pathname={pathname}
+            className={loading && item.for ? WHILE_LOADING[item.for] : undefined}
+          />
         ))}
-        {staff && adminNav}
+        {(loading || staff) && <div className={cn("contents", loading && "not-in-data-staff:hidden")}>{adminNav}</div>}
       </nav>
       {/* col-start-3: stays on the right when the nav is hidden. */}
       <div className="col-start-3 flex items-center gap-1 justify-self-end">
@@ -96,7 +122,12 @@ function Header({ pathname, adminNav, adminMenu }: { pathname: string } & AdminL
         <UserMenu pathname={pathname} />
         {/* The public submission form. Staff add points from the Pool instead (/submit still works for them). */}
         {!staff && (
-          <Button asChild size="sm" variant={pathname.startsWith("/submit") ? "secondary" : "default"} className="ml-1">
+          <Button
+            asChild
+            size="sm"
+            variant={pathname.startsWith("/submit") ? "secondary" : "default"}
+            className={cn("ml-1", loading && WHILE_LOADING.public)}
+          >
             <Link href="/submit">
               <PlusIcon />
               Share
@@ -154,7 +185,7 @@ function NavButton({
   pathname,
   className,
 }: {
-  item: (typeof NAV)[number]
+  item: NavItem
   pathname: string
   className?: string
 }) {
@@ -187,6 +218,26 @@ export function ReviewNavButton({ href, count }: { href: string; count: number }
         <InboxIcon />
         Review
         <ReviewCount count={count} />
+      </Link>
+    </Button>
+  )
+}
+
+/**
+ * Holds Review's place until its count arrives, for staff who had it last time (see staff-hint.ts). Doesn't
+ * read the pathname: it's also in the header's own fallback, which can't.
+ */
+export function ReviewNavLoading() {
+  return (
+    <Button
+      asChild
+      variant="ghost"
+      size="sm"
+      className="hidden text-muted-foreground in-data-[staff=reviewer]:inline-flex"
+    >
+      <Link href="/admin/review/submissions">
+        <InboxIcon />
+        Review
       </Link>
     </Button>
   )
