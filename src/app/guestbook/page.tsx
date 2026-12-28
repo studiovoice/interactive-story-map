@@ -18,7 +18,7 @@ export const metadata: Metadata = {
 export default function GuestbookPage() {
   return (
     <PageContainer className="max-w-xl">
-      <PageHeader title={title} description="Thank you for visiting. Sign the exhibition's guestbook." />
+      <PageHeader title={title} description="Sign the exhibition's guestbook." />
       <Suspense fallback={<PageLoading />}>
         <Form />
       </Suspense>

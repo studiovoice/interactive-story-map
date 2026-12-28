@@ -175,16 +175,6 @@ export function GuestbookForm({ siteKey }: { siteKey: string }) {
     window.scrollTo({ top: 0 })
   }
 
-  function startOver() {
-    changePhoto(null)
-    setMessage("")
-    setName("")
-    setAgreed(false)
-    setToken(null)
-    backTo(0)
-    setStage("idle")
-  }
-
   const card = (
     <GuestbookCard
       photoUrl={photo?.preview}
@@ -201,19 +191,13 @@ export function GuestbookForm({ siteKey }: { siteKey: string }) {
         <div>
           <h2 className="text-3xl font-semibold tracking-tight">Thank you for visiting</h2>
           <p className="mt-2 text-muted-foreground">
-            Your entry was sent. We check every entry first, so it won&apos;t show up right away, and it may not be
-            published.
+            Your entry is in. We read each one before choosing what to share here.
           </p>
         </div>
         <div className="text-left motion-safe:animate-in motion-safe:duration-500 motion-safe:zoom-in-90">{card}</div>
-        <div className="flex flex-wrap justify-center gap-2">
-          <Button asChild className="h-11 px-5">
-            <Link href="/map">Explore the map</Link>
-          </Button>
-          <Button variant="outline" className="h-11 px-5" onClick={startOver}>
-            Add another entry
-          </Button>
-        </div>
+        <Button asChild className="h-11 self-center px-5">
+          <Link href="/map">Explore the map</Link>
+        </Button>
       </div>
     )
   }
