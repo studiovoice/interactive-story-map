@@ -1,4 +1,4 @@
-# Interactive Story Map
+# VOICE Platform
 
 Upload points (photos, videos, notes) at a place and time, group them into stories, and play the stories back on a map.
 
@@ -93,6 +93,7 @@ story playback. Each point records whether staff or the public added it, and whi
 | `/collections/[id]`                | Collection detail: edit/delete it, list/create/delete its stories.                                                                                                              |
 | `/stories`                         | Every published story, under its collection, latest first. Public.                                                                                                              |
 | `/stories/[id]`                    | Playback: the prototype's story view, driven by real data. `?at=<pointId>` starts at a point, `&autoplay=1` plays.                                                              |
+| `/terms`, `/privacy`               | Terms of service (people agree to them when they submit) and privacy policy. Their text is in `src/lib/legal/`.                                                                 |
 | `/sign-in`                         | Staff sign-in with an emailed code.                                                                                                                                             |
 | `/stories/[id]/edit`               | Story editor: chapters (add, reorder, delete), points per chapter (from the map or a searchable list), path/timeline, route drawing, camera, notes. Save with the button or ⌘S. |
 
