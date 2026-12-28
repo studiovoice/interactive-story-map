@@ -4,9 +4,10 @@ import { LoaderCircleIcon } from "lucide-react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { useEffect, useState, type FormEvent, type ReactNode } from "react"
+import { GoogleSignIn } from "@/components/auth/google-sign-in"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Field, FieldError, FieldLabel } from "@/components/ui/field"
+import { Field, FieldError, FieldLabel, FieldSeparator } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { authClient, signOut, useSession } from "@/lib/auth/client"
 import type { SignInDelivery } from "@/lib/auth/config"
@@ -32,8 +33,10 @@ function linkFromHash(): { email: string; code: string } | null {
  *
  * Links mode (no email set up): admins send people a sign-in link that carries the email and code;
  * opening it offers a one-click sign-in here. Without one, they can type a code an admin gave them.
+ *
+ * `google`: "Continue with Google" is offered too, above the code form.
  */
-export function SignInForm({ delivery }: { delivery: SignInDelivery }) {
+export function SignInForm({ delivery, google }: { delivery: SignInDelivery; google: boolean }) {
   const router = useRouter()
   const params = useSearchParams()
   const next = safeNext(params.get("next"))
@@ -48,9 +51,17 @@ export function SignInForm({ delivery }: { delivery: SignInDelivery }) {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  // Take the code off the address bar (and out of history) once it's been read.
+  /** Why a Google sign-in failed, when it sent them back here. */
+  const [googleError] = useState(() => params.get("error"))
+
+  // Take the code and any Google error off the address bar (and out of history) once they've been read.
   useEffect(() => {
-    if (window.location.hash) window.history.replaceState(null, "", window.location.pathname + window.location.search)
+    const url = new URL(window.location.href)
+    if (!url.hash && !url.searchParams.has("error")) return
+    url.hash = ""
+    url.searchParams.delete("error")
+    url.searchParams.delete("error_description")
+    window.history.replaceState(null, "", url.pathname + url.search)
   }, [])
 
   async function signInWith(failed?: string) {
@@ -141,9 +152,23 @@ export function SignInForm({ delivery }: { delivery: SignInDelivery }) {
     )
   }
 
+  const googleSignIn = google && (
+    <>
+      <GoogleSignIn next={next} failed={googleError} />
+      <FieldSeparator className="my-0 *:data-[slot=field-separator-content]:bg-card">or</FieldSeparator>
+    </>
+  )
+
   if (step === "email") {
     return (
-      <Panel description="Invite only. We'll email you a one-time code.">
+      <Panel
+        description={
+          google
+            ? "Invite only. Use the Google account you were invited with, or get a one-time code by email."
+            : "Invite only. We'll email you a one-time code."
+        }
+      >
+        {googleSignIn}
         <form onSubmit={sendCode} className="flex flex-col gap-4">
           <Field data-invalid={!!error}>
             <FieldLabel htmlFor="email">Email</FieldLabel>
@@ -175,11 +200,14 @@ export function SignInForm({ delivery }: { delivery: SignInDelivery }) {
           <>
             Enter the code sent to <Strong>{email.trim()}</Strong>
           </>
+        ) : google ? (
+          "Invite only. Use the Google account you were invited with, or the email and code from an admin's sign-in link."
         ) : (
           "Invite only. Use the sign-in link an admin sent you, or enter its email and code."
         )
       }
     >
+      {delivery === "links" && googleSignIn}
       <form onSubmit={verify} className="flex flex-col gap-4">
         {delivery === "links" && (
           <Field>
