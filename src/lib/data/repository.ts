@@ -260,9 +260,14 @@ export interface StoryRepository {
   list(opts: ReadOptions): Promise<StoryListItem[]>
   /**
    * Published stories, latest first; all of them without a `limit`. Always read as the public, whoever
-   * is looking. Stories without a point the public can see are left out.
+   * is looking. Stories without a point the public can see are left out. `featuredFirst` puts the
+   * admins' picks before the rest, in their order.
    */
-  published(opts?: { limit?: number }): Promise<PublishedStory[]>
+  published(opts?: { limit?: number; featuredFirst?: boolean }): Promise<PublishedStory[]>
+  /** The admins' picks for the home page, in order, including any the public can't see right now. */
+  featured(): Promise<StoryListItem[]>
+  /** Replaces the picks. Throws `NotFoundError` if a story is missing. */
+  setFeatured(ids: string[]): Promise<void>
   get(id: string): Promise<StoredStory | null>
   /** The story with its chapters and points; null if it's missing or the audience may not see it (a draft, for the public). */
   getDetail(id: string, opts: ReadOptions): Promise<StoryDetail | null>

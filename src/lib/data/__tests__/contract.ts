@@ -930,6 +930,53 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         expect((await store.stories.published({ limit: 1 })).map((s) => s.id)).toEqual([first.id])
       })
 
+      it("puts the admins' picks first, then the latest stories", async () => {
+        const c = await store.collections.create({ title: "C" })
+        const ids: string[] = []
+        for (const title of ["Oldest", "Middle", "Newest"]) {
+          const s = await store.stories.create({ collectionId: c.id, title })
+          const point = await store.points.create(pointInput())
+          await store.stories.saveChapters(s.id, [
+            { id: `ch_${s.id.slice(4)}`, title: "A", points: [{ pointId: point.id }] },
+          ])
+          await publish(s.id)
+          await sleep(5)
+          ids.push(s.id)
+        }
+        const [oldest, middle, newest] = ids
+        const home = async (limit = 10) =>
+          (await store.stories.published({ limit, featuredFirst: true })).map((s) => s.id)
+
+        expect(await store.stories.featured()).toEqual([])
+        expect(await home()).toEqual([newest, middle, oldest])
+
+        await store.stories.setFeatured([oldest, middle])
+        expect(await home()).toEqual([oldest, middle, newest])
+        expect(await home(1)).toEqual([oldest])
+        // Only where asked for: the stories page stays latest first.
+        expect((await store.stories.published()).map((s) => s.id)).toEqual([newest, middle, oldest])
+
+        // A new list replaces the old one, order included.
+        await store.stories.setFeatured([middle, oldest])
+        expect(await home()).toEqual([middle, oldest, newest])
+
+        // Taken down: skipped on the home page, but still picked for when it's back.
+        await store.stories.setHold(middle, "Reported")
+        expect(await home()).toEqual([oldest, newest])
+        expect(await store.stories.featured()).toEqual([
+          { id: middle, title: "Middle", status: "published", collectionTitle: "C" },
+          { id: oldest, title: "Oldest", status: "published", collectionTitle: "C" },
+        ])
+
+        await expect(store.stories.setFeatured([newest, "sty_missing"])).rejects.toThrow(NotFoundError)
+        expect((await store.stories.featured()).map((s) => s.id)).toEqual([middle, oldest])
+
+        await store.stories.delete(middle)
+        expect((await store.stories.featured()).map((s) => s.id)).toEqual([oldest])
+        await store.stories.setFeatured([])
+        expect(await store.stories.featured()).toEqual([])
+      })
+
       it("holds and releases a story, keeping the hold through edits", async () => {
         const collection = await store.collections.create({ title: "C" })
         const story = await store.stories.create({ collectionId: collection.id, title: "S" }, { status: "published" })

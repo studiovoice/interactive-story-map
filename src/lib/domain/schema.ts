@@ -515,6 +515,9 @@ export type PublishedStory = Pick<Story, "id" | "title" | "summary" | "collectio
   cover: Point
 }
 
+/** How many stories the home page features, and so how many admins can pick. */
+export const MAX_FEATURED_STORIES = 4
+
 /** One page of the points table. `total` counts every match, not just this page. */
 export type PointPage = { rows: PointListRow[]; total: number }
 

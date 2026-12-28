@@ -209,6 +209,14 @@ export const stories = pgTable(
   ],
 )
 
+/** Stories admins picked for the home page, in order. A pick the public can't see is skipped, not removed. */
+export const featuredStories = pgTable("featured_stories", {
+  storyId: text("story_id")
+    .primaryKey()
+    .references(() => stories.id, { onDelete: "cascade" }),
+  position: integer("position").notNull(),
+})
+
 export const chapters = pgTable(
   "chapters",
   {
