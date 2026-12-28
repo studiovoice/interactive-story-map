@@ -11,7 +11,7 @@ import type {
   Issue,
   Job,
   JobKind,
-  FeaturedStory,
+  PublishedStory,
   Place,
   SpaceType,
   Collection,
@@ -259,10 +259,10 @@ export interface StoryRepository {
   /** Every story the audience may see, by collection then title. */
   list(opts: ReadOptions): Promise<StoryListItem[]>
   /**
-   * The latest published stories, for the home page. Always read as the public, whoever is looking.
-   * Stories without a point the public can see are left out.
+   * Published stories, latest first; all of them without a `limit`. Always read as the public, whoever
+   * is looking. Stories without a point the public can see are left out.
    */
-  featured(limit: number): Promise<FeaturedStory[]>
+  published(opts?: { limit?: number }): Promise<PublishedStory[]>
   get(id: string): Promise<StoredStory | null>
   /** The story with its chapters and points; null if it's missing or the audience may not see it (a draft, for the public). */
   getDetail(id: string, opts: ReadOptions): Promise<StoryDetail | null>

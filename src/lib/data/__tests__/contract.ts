@@ -887,7 +887,7 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         ])
       })
 
-      it("features the latest published stories, from what the public can see", async () => {
+      it("lists published stories, latest first, from what the public can see", async () => {
         const c = await store.collections.create({ title: "C" })
         const story = async (title: string, points: PointInput[]) => {
           const s = await store.stories.create({ collectionId: c.id, title, summary: `About ${title}` })
@@ -915,18 +915,19 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
         }
         await store.stories.setHold(held.id, "Reported")
 
-        const featured = await store.stories.featured(10)
-        expect(featured.map((s) => s.id)).toEqual([first.id, second.id])
-        expect(featured[0]).toMatchObject({
+        const published = await store.stories.published()
+        expect(published.map((s) => s.id)).toEqual([first.id, second.id])
+        expect(published[0]).toMatchObject({
           title: "First",
           summary: "About First",
+          collectionId: c.id,
           collectionTitle: "C",
           startsAt: "2026-03-14T09:30",
           endsAt: "2026-03-15T09:00",
           cover: { title: "Photo" },
         })
-        expect(featured[1]).toMatchObject({ startsAt: null, cover: { title: "Only a note" } })
-        expect((await store.stories.featured(1)).map((s) => s.id)).toEqual([first.id])
+        expect(published[1]).toMatchObject({ startsAt: null, cover: { title: "Only a note" } })
+        expect((await store.stories.published({ limit: 1 })).map((s) => s.id)).toEqual([first.id])
       })
 
       it("holds and releases a story, keeping the hold through edits", async () => {
