@@ -65,6 +65,7 @@ export const PRIVACY: LegalSection[] = [
     heading: "Companies that help us run the site",
     points: [
       "Vercel hosts the site. Neon holds the database and the files people upload. An email service may send messages to the VOICE team.",
+      "Google can confirm who a VOICE team member is, if they choose to sign in with it. We get their name, email and profile picture address from Google, and keep only the ID of their Google account.",
       "Cloudflare Turnstile checks that you're a person when you send a form. It gets your internet address and details about your browser.",
       "OpenFreeMap provides the map. Your browser loads it from them, so they see your internet address and which parts of the map you load.",
       "Geoapify finds places. We send it what you type in place search, the area of the map you're looking at, and the location of submissions, but not your internet address.",
