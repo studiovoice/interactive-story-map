@@ -9,7 +9,7 @@ export function PlaceMarker({ place, onClear }: { place: PlaceResult; onClear: (
   return (
     <MapMarker lngLat={place.center} anchor="bottom">
       <div className="flex flex-col items-center">
-        <span className="mb-0.5 flex items-center gap-1 rounded-full border bg-popover py-0.5 pr-1 pl-2 text-[11px] font-medium whitespace-nowrap text-popover-foreground shadow-md">
+        <span className="mb-0.5 flex items-center gap-1 rounded-md border bg-popover py-0.5 pr-1 pl-2 text-[11px] font-medium whitespace-nowrap text-popover-foreground shadow-md">
           {place.name}
           <button
             type="button"
@@ -17,7 +17,7 @@ export function PlaceMarker({ place, onClear }: { place: PlaceResult; onClear: (
               e.stopPropagation()
               onClear()
             }}
-            className="grid size-4 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+            className="grid size-4 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
             aria-label="Remove search marker"
           >
             <XIcon className="size-3" />

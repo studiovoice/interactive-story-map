@@ -40,7 +40,7 @@ export async function ReviewTabs({ role, current }: { role: Role; current: "subm
           )}
         >
           {t.label}
-          <span className="rounded-full bg-muted px-1.5 text-xs tabular-nums">{counts[i]}</span>
+          <span className="rounded-md bg-muted px-1.5 text-xs tabular-nums">{counts[i]}</span>
         </Link>
       ))}
     </nav>

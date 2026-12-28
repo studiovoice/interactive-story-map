@@ -334,7 +334,7 @@ function Player({
             {!follow && (
               <button
                 onClick={() => setFollow(true)}
-                className="flex items-center gap-1.5 rounded-full border bg-popover/90 px-3 py-1 text-xs font-semibold backdrop-blur hover:bg-muted"
+                className="flex items-center gap-1.5 rounded-md border bg-popover/90 px-3 py-1 text-xs font-semibold backdrop-blur hover:bg-muted"
               >
                 <CrosshairIcon className="size-3.5" /> Follow story
               </button>
@@ -360,7 +360,7 @@ function Player({
               )}
               {timeline.chapters.some((c) => c.route) && (
                 <span className="flex items-center gap-1">
-                  <i className="inline-block h-[3px] w-3.5 rounded-xs bg-map" />
+                  <i className="inline-block h-[3px] w-3.5 rounded-sm bg-map" />
                   Route
                 </span>
               )}
@@ -429,7 +429,7 @@ function Player({
           <button
             onClick={() => setSpeedIdx((i) => (i + 1) % SPEEDS.length)}
             aria-label="Playback speed"
-            className="min-w-10 rounded-full border px-2.5 py-1 text-xs font-semibold tabular-nums hover:bg-muted"
+            className="min-w-10 rounded-md border px-2.5 py-1 text-xs font-semibold tabular-nums hover:bg-muted"
           >
             {SPEEDS[speedIdx]}×
           </button>
@@ -465,7 +465,7 @@ function PlayerHeader({ story, timeline, held }: { story: StoryDetail; timeline:
         <h1 className="flex items-center gap-2 text-[17px] font-semibold tracking-tight">
           {story.title}
           {story.status !== "published" && (
-            <span className="rounded-full border px-2 py-px text-[10.5px] font-medium text-muted-foreground">
+            <span className="rounded-md border px-2 py-px text-[10.5px] font-medium text-muted-foreground">
               {story.status === "in_review" ? "In review" : "Draft"}
             </span>
           )}
@@ -572,7 +572,7 @@ function StoryCard({
             aria-label={x.point.title}
             title={x.point.title}
             className={cn(
-              "h-8 w-11 shrink-0 overflow-hidden rounded-[5px] opacity-60 outline-offset-1 hover:opacity-100",
+              "h-8 w-11 shrink-0 overflow-hidden rounded-md opacity-60 outline-offset-1 hover:opacity-100",
               x.index === it?.index && "opacity-100 outline-2 outline-primary",
             )}
           >

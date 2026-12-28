@@ -72,7 +72,7 @@ export function StackList<P extends PointLike>({
                 className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none hover:bg-muted focus-visible:bg-muted aria-[current]:bg-primary/10"
               >
                 {extra?.icon && (
-                  <span className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-[5px] bg-muted text-muted-foreground">
+                  <span className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-md bg-muted text-muted-foreground">
                     {extra.icon}
                   </span>
                 )}

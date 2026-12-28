@@ -43,7 +43,7 @@ export function IssuePicker({
                 aria-pressed={on}
                 onClick={() => onChange(on ? value.filter((v) => v !== issue.id) : [...value, issue.id])}
                 className={cn(
-                  "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition-colors",
+                  "inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs transition-colors",
                   on
                     ? "border-primary bg-primary text-primary-foreground"
                     : "text-muted-foreground hover:bg-muted hover:text-foreground",

@@ -140,7 +140,7 @@ export function TimelineTrack({
               <span className="sm:hidden">{i + 1}</span>
               <span className="hidden sm:inline">{ch.chapter.title || `Chapter ${i + 1}`}</span>
             </span>
-            <i className="absolute top-[18px] right-[3px] left-0 h-1.5 overflow-hidden rounded-[3px] bg-muted">
+            <i className="absolute top-[18px] right-[3px] left-0 h-1.5 overflow-hidden rounded-sm bg-muted">
               <i className="absolute inset-y-0 left-0 bg-primary" style={{ width: `${fill * 100}%` }} />
             </i>
           </div>
@@ -151,7 +151,7 @@ export function TimelineTrack({
       {timeline.gaps.map((g) => (
         <div
           key={g.p0}
-          className="absolute top-[18px] h-1.5 rounded-[3px] bg-[repeating-linear-gradient(115deg,var(--border)_0_2px,transparent_2px_4px)]"
+          className="absolute top-[18px] h-1.5 rounded-sm bg-[repeating-linear-gradient(115deg,var(--border)_0_2px,transparent_2px_4px)]"
           style={{ left: `${g.p0 * 100}%`, width: `${(g.p1 - g.p0) * 100}%` }}
         />
       ))}
@@ -194,7 +194,7 @@ export function TimelineTrack({
 
       {/* Playhead */}
       <div
-        className="pointer-events-none absolute top-[13px] bottom-[18px] -ml-px w-0.5 rounded-[1px] bg-foreground before:absolute before:-top-px before:-left-[5px] before:size-3 before:rounded-full before:border-2 before:border-background before:bg-foreground"
+        className="pointer-events-none absolute top-[13px] bottom-[18px] -ml-px w-0.5 rounded-sm bg-foreground before:absolute before:-top-px before:-left-[5px] before:size-3 before:rounded-full before:border-2 before:border-background before:bg-foreground"
         style={{ left: `${p * 100}%` }}
       />
 

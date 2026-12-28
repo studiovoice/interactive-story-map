@@ -142,7 +142,7 @@ export function PointMedia({
         </span>
       )}
       {badge && (isVideo || media?.kind === "image") && (
-        <span className="absolute bottom-1.5 left-1.5 rounded-full bg-black/65 px-1.5 py-px text-[10.5px] font-medium text-white">
+        <span className="absolute bottom-1.5 left-1.5 rounded-md bg-black/65 px-1.5 py-px text-[10.5px] font-medium text-white">
           {isVideo ? `Video${duration ? ` · ${duration}` : ""}` : "Photo"}
         </span>
       )}
