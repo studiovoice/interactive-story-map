@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { signOut, useSession } from "@/lib/auth/client"
 import { can, isRole, roleLabels } from "@/lib/auth/permissions"
+import { cn } from "@/lib/utils"
 
 /** /sign-in, coming back here afterwards. */
 export function signInHref(pathname: string): string {
@@ -34,25 +35,15 @@ export function UserMenu({ pathname }: { pathname: string }) {
   const router = useRouter()
   const { data: session, isPending } = useSession()
 
-  // Keep the space while the session loads, so the header doesn't jump.
-  if (isPending) return <div className="size-8" aria-hidden />
-
   if (!session) {
-    if (pathname === "/sign-in") return null
     return (
-      // Same size and shape as Share beside it, outlined where Share is filled. A stronger border and
-      // full-strength text than the default outline, so it reads in light and dark.
-      <Button
-        asChild
-        variant="outline"
-        size="sm"
-        className="border-foreground/25 text-foreground hover:border-foreground/40 max-sm:hidden dark:border-foreground/25 dark:hover:border-foreground/40"
-      >
-        <Link href={signInHref(pathname)}>
-          <LogInIcon />
-          Sign in
-        </Link>
-      </Button>
+      <>
+        {/* While the session loads: "Sign in" right away, or the account menu's space if staff were here last. */}
+        {isPending && <div className="hidden size-8 in-data-staff:block" aria-hidden />}
+        {pathname !== "/sign-in" && (
+          <SignInButton pathname={pathname} className={cn(isPending && "in-data-staff:hidden")} />
+        )}
+      </>
     )
   }
 
@@ -92,5 +83,28 @@ export function UserMenu({ pathname }: { pathname: string }) {
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+  )
+}
+
+/**
+ * Same size and shape as Share beside it, outlined where Share is filled. A stronger border and
+ * full-strength text than the default outline, so it reads in light and dark.
+ */
+function SignInButton({ pathname, className }: { pathname: string; className?: string }) {
+  return (
+    <Button
+      asChild
+      variant="outline"
+      size="sm"
+      className={cn(
+        "border-foreground/25 text-foreground hover:border-foreground/40 max-sm:hidden dark:border-foreground/25 dark:hover:border-foreground/40",
+        className,
+      )}
+    >
+      <Link href={signInHref(pathname)}>
+        <LogInIcon />
+        Sign in
+      </Link>
+    </Button>
   )
 }
