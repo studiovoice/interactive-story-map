@@ -5,7 +5,7 @@ import { Suspense } from "react"
 import { SignInForm } from "@/components/auth/sign-in-form"
 import { PageContainer } from "@/components/page-header"
 import { Skeleton } from "@/components/ui/skeleton"
-import { signInDelivery } from "@/lib/auth/config"
+import { googleSignInEnabled, signInDelivery } from "@/lib/auth/config"
 
 export const metadata: Metadata = { title: "Staff sign-in", robots: { index: false } }
 
@@ -21,7 +21,7 @@ export default function SignInPage() {
       </div>
       {/* The form reads ?next= (URL data), so it sits behind a boundary. */}
       <Suspense fallback={<Skeleton className="h-64 w-full rounded-xl" />}>
-        <SignInForm delivery={signInDelivery()} />
+        <SignInForm delivery={signInDelivery()} google={googleSignInEnabled()} />
       </Suspense>
       <p className="text-center text-xs text-balance text-muted-foreground">
         Not staff? You don&apos;t need an account to{" "}
