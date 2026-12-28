@@ -3,11 +3,10 @@
 import { LoaderCircleIcon } from "lucide-react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
-import { useEffect, useState, type FormEvent, type ReactNode } from "react"
+import { useEffect, useState, type ComponentProps, type FormEvent, type ReactNode } from "react"
 import { GoogleSignIn } from "@/components/auth/google-sign-in"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Field, FieldError, FieldLabel, FieldSeparator } from "@/components/ui/field"
+import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { authClient, signOut, useSession } from "@/lib/auth/client"
 import type { SignInDelivery } from "@/lib/auth/config"
@@ -34,7 +33,7 @@ function linkFromHash(): { email: string; code: string } | null {
  * Links mode (no email set up): admins send people a sign-in link that carries the email and code;
  * opening it offers a one-click sign-in here. Without one, they can type a code an admin gave them.
  *
- * `google`: "Continue with Google" is offered too, above the code form.
+ * `google`: "Continue with Google" comes first, and the code form is behind "Use a code instead".
  */
 export function SignInForm({ delivery, google }: { delivery: SignInDelivery; google: boolean }) {
   const router = useRouter()
@@ -52,7 +51,8 @@ export function SignInForm({ delivery, google }: { delivery: SignInDelivery; goo
   const [busy, setBusy] = useState(false)
 
   /** Why a Google sign-in failed, when it sent them back here. */
-  const [googleError] = useState(() => params.get("error"))
+  const [googleError, setGoogleError] = useState(() => params.get("error"))
+  const [withCode, setWithCode] = useState(!google)
 
   // Take the code and any Google error off the address bar (and out of history) once they've been read.
   useEffect(() => {
@@ -106,8 +106,10 @@ export function SignInForm({ delivery, google }: { delivery: SignInDelivery; goo
           </>
         }
       >
-        <Button onClick={() => signOut().then(() => router.refresh())}>Sign out</Button>
-        <Button variant="ghost" asChild>
+        <Button className="h-11" onClick={() => signOut().then(() => router.refresh())}>
+          Sign out
+        </Button>
+        <Button variant="ghost" className="h-11" asChild>
           <Link href={next}>Stay signed in</Link>
         </Button>
       </Panel>
@@ -115,11 +117,12 @@ export function SignInForm({ delivery, google }: { delivery: SignInDelivery; goo
       <Panel title={`Sign in as ${link.email}`} description="From the sign-in link an admin sent you. It works once.">
         {error && <FieldError className="text-center">{error}</FieldError>}
         {error ? (
-          <Button variant="ghost" onClick={() => setLink(null)}>
+          <Button variant="ghost" className="h-11" onClick={() => setLink(null)}>
             Back to sign-in
           </Button>
         ) : (
           <Button
+            className="h-11"
             disabled={busy}
             autoFocus
             onClick={() => signInWith("This link has expired or was already used. Ask an admin for a new one.")}
@@ -142,38 +145,44 @@ export function SignInForm({ delivery, google }: { delivery: SignInDelivery; goo
           </>
         }
       >
-        <Button asChild>
+        <Button className="h-11" asChild>
           <Link href={next}>Continue</Link>
         </Button>
-        <Button variant="ghost" onClick={() => signOut().then(() => router.refresh())}>
+        <Button variant="ghost" className="h-11" onClick={() => signOut().then(() => router.refresh())}>
           Sign out
         </Button>
       </Panel>
     )
   }
 
-  const googleSignIn = google && (
-    <>
-      <GoogleSignIn next={next} failed={googleError} />
-      <FieldSeparator className="my-0 *:data-[slot=field-separator-content]:bg-card">or</FieldSeparator>
-    </>
-  )
+  function switchMethod() {
+    setWithCode(!withCode)
+    setError(null)
+    setGoogleError(null)
+  }
+
+  if (!withCode) {
+    return (
+      <Panel description="Invite only. Use the email you were invited with.">
+        <GoogleSignIn next={next} failed={googleError} />
+        <Hints>
+          <TextButton onClick={switchMethod}>Use a code instead</TextButton>
+        </Hints>
+      </Panel>
+    )
+  }
+
+  const useGoogle = google && <TextButton onClick={switchMethod}>Use Google instead</TextButton>
 
   if (step === "email") {
     return (
-      <Panel
-        description={
-          google
-            ? "Invite only. Use the Google account you were invited with, or get a one-time code by email."
-            : "Invite only. We'll email you a one-time code."
-        }
-      >
-        {googleSignIn}
+      <Panel description="Invite only. We'll email you a one-time code.">
         <form onSubmit={sendCode} className="flex flex-col gap-4">
           <Field data-invalid={!!error}>
             <FieldLabel htmlFor="email">Email</FieldLabel>
             <Input
               id="email"
+              className="h-11"
               type="email"
               autoComplete="email"
               required
@@ -183,11 +192,12 @@ export function SignInForm({ delivery, google }: { delivery: SignInDelivery; goo
             />
             <FieldError>{error}</FieldError>
           </Field>
-          <Button type="submit" disabled={busy || !email.trim()}>
+          <Button type="submit" className="h-11" disabled={busy || !email.trim()}>
             {busy && <LoaderCircleIcon className="animate-spin" />}
-            Continue
+            Email me a code
           </Button>
         </form>
+        {useGoogle && <Hints>{useGoogle}</Hints>}
       </Panel>
     )
   }
@@ -200,23 +210,22 @@ export function SignInForm({ delivery, google }: { delivery: SignInDelivery; goo
           <>
             Enter the code sent to <Strong>{email.trim()}</Strong>
           </>
-        ) : google ? (
-          "Invite only. Use the Google account you were invited with, or the email and code from an admin's sign-in link."
         ) : (
-          "Invite only. Use the sign-in link an admin sent you, or enter its email and code."
+          "Invite only. Open the link an admin sent you, or type in its email and code."
         )
       }
     >
-      {delivery === "links" && googleSignIn}
       <form onSubmit={verify} className="flex flex-col gap-4">
         {delivery === "links" && (
           <Field>
             <FieldLabel htmlFor="email">Email</FieldLabel>
             <Input
               id="email"
+              className="h-11"
               type="email"
               autoComplete="email"
               required
+              autoFocus={google}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />
@@ -239,47 +248,64 @@ export function SignInForm({ delivery, google }: { delivery: SignInDelivery; goo
           />
           <FieldError>{error}</FieldError>
         </Field>
-        <Button type="submit" disabled={busy || code.length < 6 || !email.trim()}>
+        <Button type="submit" className="h-11" disabled={busy || code.length < 6 || !email.trim()}>
           {busy && <LoaderCircleIcon className="animate-spin" />}
           {busy ? "Signing in…" : "Sign in"}
         </Button>
       </form>
-      <p className="pt-1 text-center text-xs text-muted-foreground">
+      <Hints>
         {delivery === "email" ? (
           <>
-            <button
-              type="button"
-              className="hover:text-foreground"
+            <TextButton
               onClick={() => {
                 setStep("email")
                 setError(null)
               }}
             >
               Use a different email
-            </button>
-            {" · "}
-            <button type="button" className="hover:text-foreground" disabled={busy} onClick={() => sendCode()}>
+            </TextButton>
+            <TextButton disabled={busy} onClick={() => sendCode()}>
               Resend code
-            </button>
+            </TextButton>
           </>
         ) : (
-          "No link, or it expired? Ask an admin for a new one."
+          <p>No link, or expired? Ask an admin for one.</p>
         )}
-      </p>
+        {useGoogle}
+      </Hints>
     </Panel>
   )
 }
 
-/** The sign-in card. No title on the first step: the page heading already says "Staff sign-in". */
+/** One step of signing in, under the page's heading. No title on the first: the heading covers it. */
 function Panel({ title, description, children }: { title?: string; description: ReactNode; children: ReactNode }) {
   return (
-    <Card>
-      <CardHeader>
-        {title && <CardTitle>{title}</CardTitle>}
-        <CardDescription>{description}</CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">{children}</CardContent>
-    </Card>
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-1 text-center text-balance">
+        {title && <h2 className="text-base font-medium wrap-anywhere">{title}</h2>}
+        <p className="text-muted-foreground">{description}</p>
+      </div>
+      <div className="flex flex-col gap-3">{children}</div>
+    </div>
+  )
+}
+
+/** The small print under a form: other ways to sign in, and what to do when stuck. */
+function Hints({ children }: { children: ReactNode }) {
+  return (
+    <div className="-mb-2 flex flex-wrap items-center justify-center gap-x-5 text-center text-sm text-muted-foreground">
+      {children}
+    </div>
+  )
+}
+
+function TextButton(props: ComponentProps<"button">) {
+  return (
+    <button
+      type="button"
+      className="py-2 underline-offset-4 hover:text-foreground hover:underline disabled:opacity-50"
+      {...props}
+    />
   )
 }
 
