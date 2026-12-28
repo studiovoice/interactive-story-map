@@ -8,6 +8,7 @@ import { PointsTable } from "@/components/points/points-table"
 import { Button } from "@/components/ui/button"
 import { requireStaff } from "@/lib/auth/page"
 import { listStaff } from "@/lib/auth/staff"
+import { staffLabels } from "@/lib/auth/staff-labels"
 import { DEFAULT_PAGE_SIZE } from "@/lib/data/repository"
 import { parsePoolParams, poolHref, poolPageOptions } from "@/lib/points/pool-filters"
 import { getPointPage, getVocab } from "@/lib/queries"
@@ -58,7 +59,7 @@ async function Points({ searchParams }: Pick<PageProps<"/points">, "searchParams
       page={page}
       pageSize={DEFAULT_PAGE_SIZE}
       role={viewer.role}
-      staff={staff.map(({ id, name }) => ({ id, name }))}
+      staff={Array.from(staffLabels(staff), ([id, name]) => ({ id, name }))}
       vocab={vocab}
     />
   )

@@ -9,6 +9,7 @@ import { SubmissionQueue, type SubmissionTab } from "@/components/screening/subm
 import { requireStaff } from "@/lib/auth/page"
 import { can } from "@/lib/auth/permissions"
 import { listStaff } from "@/lib/auth/staff"
+import { staffLabels } from "@/lib/auth/staff-labels"
 import { getSubmissionProcessing, getSubmissions, SUBMISSIONS_PAGE_SIZE } from "@/lib/queries"
 
 export const metadata: Metadata = { title: "Submissions to screen" }
@@ -38,7 +39,7 @@ async function Submissions({ searchParams }: Pick<PageProps<"/admin/review/submi
     listStaff(),
     getSubmissionProcessing(),
   ])
-  const names = Object.fromEntries(staff.map((m) => [m.id, m.name]))
+  const names = Object.fromEntries(staffLabels(staff))
   return (
     <>
       <ReviewTabs role={viewer.role} current="submissions" />

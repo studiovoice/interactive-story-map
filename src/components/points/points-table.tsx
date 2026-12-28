@@ -87,7 +87,7 @@ export function PointsTable({
   page: number
   pageSize: number
   role: Role
-  /** Staff accounts, to name who added each point. */
+  /** Staff accounts, to show who added each point. `name` includes the email if two people share a name. */
   staff: { id: string; name: string }[]
   /** Issues and space types, for the filters and the labels column. */
   vocab: Vocab

@@ -3,6 +3,8 @@ import "server-only"
 import { cache } from "react"
 import { connection } from "next/server"
 import { getAudience } from "@/lib/auth/server"
+import { listStaff } from "@/lib/auth/staff"
+import { staffLabels } from "@/lib/auth/staff-labels"
 import { store } from "@/lib/data"
 import { mediaProcessingEnabled } from "@/lib/jobs/config"
 import type { PointPageOptions } from "@/lib/data/repository"
@@ -179,9 +181,12 @@ export const isStoryHeld = cache(async (id: string) => {
   return !!story && story.status === "published" && story.heldAt !== null
 })
 
+/** For staff: it names who did what. */
 export const getStoryHistory = cache(async (storyId: string) => {
   await connection()
-  return store.audit.forEntity("story", storyId)
+  const [history, staff] = await Promise.all([store.audit.forEntity("story", storyId), listStaff()])
+  const labels = staffLabels(staff)
+  return history.map((e) => ({ ...e, actorName: (e.actorId && labels.get(e.actorId)) || e.actorName }))
 })
 
 /** The label lists (issues, space types), for labelling forms and filters. */

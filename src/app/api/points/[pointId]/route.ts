@@ -1,6 +1,7 @@
 import { connection, type NextRequest } from "next/server"
 import { getAudience, getViewer } from "@/lib/auth/server"
 import { listStaff } from "@/lib/auth/staff"
+import { staffLabels } from "@/lib/auth/staff-labels"
 import { store } from "@/lib/data"
 import { addedByLabel, toPublicPointDetail } from "@/lib/points/public"
 
@@ -16,6 +17,6 @@ export async function GET(_req: NextRequest, ctx: RouteContext<"/api/points/[poi
   const detail = await store.points.detail(pointId, { audience: await getAudience() })
   if (!detail) return Response.json({ error: "Point not found" }, { status: 404 })
   if (!viewer) return Response.json(toPublicPointDetail(detail))
-  const names = new Map((await listStaff()).map((m) => [m.id, m.name]))
+  const names = staffLabels(await listStaff())
   return Response.json({ ...detail, addedBy: addedByLabel(detail.point, (id) => names.get(id)) })
 }
