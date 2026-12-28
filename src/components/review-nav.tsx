@@ -1,4 +1,4 @@
-import { ReviewNavButton } from "@/components/app-header"
+import { ReviewMenuItem, ReviewNavButton } from "@/components/app-header"
 import { can } from "@/lib/auth/permissions"
 import { getViewer } from "@/lib/auth/server"
 import { getModerationCount, getReviewCount, getSubmissionCount } from "@/lib/queries"
@@ -6,8 +6,9 @@ import { getModerationCount, getReviewCount, getSubmissionCount } from "@/lib/qu
 /**
  * The header's "Review" link, for those who screen submissions or review stories; nothing for anyone
  * else. Its count is everything waiting for them, and it opens the queue that has something in it.
+ * `menu`: as an item of the phone menu.
  */
-export async function ReviewNav() {
+export async function ReviewNav({ menu = false }: { menu?: boolean }) {
   const viewer = await getViewer()
   const screens = !!viewer && can(viewer.role, { point: ["screen"] })
   const reviews = !!viewer && can(viewer.role, { story: ["review"] })
@@ -27,5 +28,6 @@ export async function ReviewNav() {
         : reviews
           ? "/admin/review/stories"
           : "/admin/review/reports"
-  return <ReviewNavButton href={href} count={submissions + stories + reports} />
+  const ReviewLink = menu ? ReviewMenuItem : ReviewNavButton
+  return <ReviewLink href={href} count={submissions + stories + reports} />
 }

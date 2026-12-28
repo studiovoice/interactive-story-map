@@ -31,6 +31,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                     <ReviewNav />
                   </Suspense>
                 }
+                adminMenu={
+                  <Suspense fallback={null}>
+                    <ReviewNav menu />
+                  </Suspense>
+                }
               />
             </Suspense>
             <main className="flex min-h-0 flex-1 flex-col">{children}</main>
