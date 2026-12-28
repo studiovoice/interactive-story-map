@@ -3,8 +3,9 @@
  * schema generator can each pass their own database. Pure: no `server-only`.
  *
  * Staff only, invite only: there is no sign-up. Admins create accounts (`pnpm admin:create` for
- * the first one); people sign in with a one-time code. No passwords. The code is emailed, or, with
- * SIGN_IN_DELIVERY=links (no email set up yet), put in a sign-in link that an admin hands over.
+ * the first one); people sign in with a one-time code, or with Google when it's set up. No passwords.
+ * The code is emailed, or, with SIGN_IN_DELIVERY=links (no email set up yet), put in a sign-in link
+ * that an admin hands over.
  */
 import { betterAuth } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
@@ -29,6 +30,18 @@ export function signInDelivery(): SignInDelivery {
 /** How long a sign-in code works. Longer for links, which pass through a person first. */
 export function signInCodeMinutes(delivery = signInDelivery()): number {
   return delivery === "links" ? 60 : 10
+}
+
+/** The Google OAuth client, or null when it isn't set up (then there's no Google button). */
+function googleClient() {
+  const clientId = process.env.GOOGLE_CLIENT_ID
+  const clientSecret = process.env.GOOGLE_CLIENT_SECRET
+  return clientId && clientSecret ? { clientId, clientSecret } : null
+}
+
+/** Whether staff can sign in with Google, next to codes. */
+export function googleSignInEnabled(): boolean {
+  return googleClient() !== null
 }
 
 type CreateAuthOptions = {
@@ -71,13 +84,49 @@ const ADMIN_HTTP_PATHS = [
 export function createAuth(db: any, { runInBackground = (task) => void task }: CreateAuthOptions = {}) {
   const delivery = signInDelivery()
   const codeMinutes = signInCodeMinutes(delivery)
+  const google = googleClient()
   return betterAuth({
     appName: APP_NAME,
     // BETTER_AUTH_SECRET and BETTER_AUTH_URL are read from the environment.
     // Better Auth's tables live in their own Postgres schema, `auth` (ours are in `public`).
     database: drizzleAdapter(db, { provider: "pg", schema: authSchema, usePlural: true, schemaName: "auth" }),
-    // Only email codes. No passwords, and no social sign-in.
+    // Email codes, and Google when it's set up. No passwords.
     emailAndPassword: { enabled: false },
+    socialProviders: google
+      ? {
+          google: {
+            ...google,
+            // Invite only. Not `disableImplicitSignUp`: a request can get around that one.
+            disableSignUp: true,
+            // Let people with several Google accounts pick the one that was invited.
+            prompt: "select_account",
+            includeGrantedScopes: false,
+          },
+        }
+      : {},
+    account: {
+      accountLinking: {
+        // The first Google sign-in joins the invited account with the same email, if Google says the
+        // email is verified. Ours isn't until someone first signs in, and by default that blocks
+        // linking, to stop strangers pre-registering an address. Here only admins create accounts.
+        // Deprecated in Better Auth: once it's gone, a new person's first sign-in needs a code or link.
+        requireLocalEmailVerified: false,
+      },
+      // With the hook below: Google's tokens are never stored.
+      updateAccountOnSignIn: false,
+    },
+    databaseHooks: {
+      account: {
+        create: {
+          // We only need to know who someone is, not to call Google for them.
+          before: async (account) => ({
+            data: { ...account, accessToken: null, refreshToken: null, idToken: null },
+          }),
+        },
+      },
+    },
+    // Where a Google sign-in that can't be traced back to its start (expired, say) ends up.
+    onAPIError: { errorURL: "/sign-in" },
     disabledPaths: ADMIN_HTTP_PATHS,
     session: {
       // Sliding 7-day sessions, renewed at most once a day while in use.
