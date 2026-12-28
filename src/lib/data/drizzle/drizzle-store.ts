@@ -34,7 +34,7 @@ import {
   type StoryStatus,
   type ChapterWithPoints,
   type CollectionSummary,
-  type FeaturedStory,
+  type PublishedStory,
   type LngLat,
   type MediaAsset,
   type MediaJobPayload,
@@ -896,20 +896,20 @@ export function createDrizzleStore(db: Db, { mediaProcessing = true }: StoreOpti
         const [row] = await db.select({ n: count() }).from(stories).where(eq(stories.status, "in_review"))
         return row.n
       },
-      async featured(limit) {
-        const { coverId, ...columns } = featuredStoryColumns()
-        const rows = await db
+      async published({ limit } = {}) {
+        const { coverId, ...columns } = publishedStoryColumns()
+        const query = db
           .select({ ...columns, coverId })
           .from(stories)
           .innerJoin(collections, eq(collections.id, stories.collectionId))
           .where(and(visibleStories("public"), sql`${coverId} is not null`))
           // Published at its last review. Imported stories have none, so they come last, newest first.
           .orderBy(sql`${stories.reviewedAt} desc nulls last`, desc(stories.createdAt), asc(stories.id))
-          .limit(limit)
+        const rows = await (limit === undefined ? query : query.limit(limit))
         const coverIds = rows.map((r) => r.coverId)
         const coverRows = coverIds.length ? await db.select().from(points).where(inArray(points.id, coverIds)) : []
         const covers = new Map(coverRows.map((r) => [r.id, toPoint(r)]))
-        return rows.flatMap(({ coverId, startsAt, endsAt, ...story }): FeaturedStory[] => {
+        return rows.flatMap(({ coverId, startsAt, endsAt, ...story }): PublishedStory[] => {
           const cover = covers.get(coverId)
           // Gone if the point was deleted between the two reads.
           if (!cover) return []
@@ -1265,8 +1265,8 @@ function storySummaryColumns() {
   }
 }
 
-/** A home page card's columns (`FeaturedStory`), from the story's points the public can see. */
-function featuredStoryColumns() {
+/** A story card's columns (`PublishedStory`), from the story's points the public can see. */
+function publishedStoryColumns() {
   // `points` keeps its own name here: `usablePoint` refers to it.
   const from = sql`from ${chapterPoints} cp
     join ${chapters} ch on ch.id = cp.chapter_id
@@ -1277,6 +1277,7 @@ function featuredStoryColumns() {
     id: stories.id,
     title: stories.title,
     summary: stories.summary,
+    collectionId: stories.collectionId,
     collectionTitle: collections.title,
     startsAt: sql<string | null>`(select ${localText(sql`min("points"."captured_at")`)} ${from})`,
     endsAt: sql<string | null>`(select ${localText(sql`max("points"."captured_at")`)} ${from})`,

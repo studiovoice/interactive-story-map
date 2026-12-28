@@ -505,8 +505,8 @@ export type TagCount = { tag: string; count: number }
 /** A story in a picker (e.g. the public list's story filter). */
 export type StoryListItem = Pick<Story, "id" | "title" | "status"> & { collectionTitle: string }
 
-/** A published story as a card on the home page. Dates and cover only use points the public can see. */
-export type FeaturedStory = Pick<Story, "id" | "title" | "summary"> & {
+/** A published story as a card (home page, /stories). Dates and cover only use points the public can see. */
+export type PublishedStory = Pick<Story, "id" | "title" | "summary" | "collectionId"> & {
   collectionTitle: string
   /** Earliest / latest capturedAt of those points. */
   startsAt: string | null

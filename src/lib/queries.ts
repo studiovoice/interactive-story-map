@@ -68,12 +68,12 @@ export const getStoryList = cache(async () => {
 })
 
 /**
- * The latest published stories, for the home page. The same for everyone (staff too), so it has no
- * audience; the covers lose their staff-only fields.
+ * Published stories, latest first, as cards: the home page's few, or all of them. The same for
+ * everyone (staff too), so it has no audience; the covers lose their staff-only fields.
  */
-export const getFeaturedStories = cache(async (limit: number) => {
+export const getPublishedStories = cache(async (limit?: number) => {
   await connection()
-  const stories = await store.stories.featured(limit)
+  const stories = await store.stories.published({ limit })
   return stories.map((s) => ({ ...s, cover: toPublicPoint(s.cover) }))
 })
 
