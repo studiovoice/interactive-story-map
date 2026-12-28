@@ -9,6 +9,7 @@ import {
   MapPinIcon,
   MenuIcon,
   PlusIcon,
+  RouteIcon,
   SettingsIcon,
 } from "lucide-react"
 import Link from "next/link"
@@ -25,22 +26,40 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Separator } from "@/components/ui/separator"
 import { useSession, useViewerRole } from "@/lib/auth/client"
 import { cn } from "@/lib/utils"
 
+/**
+ * `for`: who gets the link; everyone if left out. The public pages (Stories, Browse) have a staff counterpart
+ * (Collections, Pool), so staff get only that one: it links to the public page.
+ */
 const NAV = [
   { href: "/map", label: "Map", icon: MapIcon, match: (p: string) => p.startsWith("/map") },
-  { href: "/browse", label: "Browse", icon: LayoutGridIcon, match: (p: string) => p.startsWith("/browse") },
-  { href: "/points", label: "Pool", icon: MapPinIcon, staff: true, match: (p: string) => p.startsWith("/points") },
+  {
+    href: "/stories",
+    label: "Stories",
+    icon: RouteIcon,
+    for: "public",
+    match: (p: string) => p.startsWith("/stories"),
+  },
+  {
+    href: "/browse",
+    label: "Browse",
+    icon: LayoutGridIcon,
+    for: "public",
+    match: (p: string) => p.startsWith("/browse"),
+  },
+  { href: "/points", label: "Pool", icon: MapPinIcon, for: "staff", match: (p: string) => p.startsWith("/points") },
   {
     href: "/collections",
-    staff: true,
     label: "Collections",
     icon: FolderOpenIcon,
+    for: "staff",
     match: (p: string) => p.startsWith("/collections") || p.startsWith("/stories"),
   },
 ]
+
+const navFor = (staff: boolean) => NAV.filter((item) => !item.for || item.for === (staff ? "staff" : "public"))
 
 /**
  * Links that need server data (the review queue's count), rendered on the server: `adminNav` for the row,
@@ -57,7 +76,6 @@ function HeaderWithPath(admin: AdminLinks) {
 }
 
 function Header({ pathname, adminNav, adminMenu }: { pathname: string } & AdminLinks) {
-  // Points and Collections are staff pages; the public gets the map and the points list (Browse).
   const staff = useViewerRole() !== null
   return (
     // Equal side columns center the nav; when space is tight they give way instead of overlapping it.
@@ -66,28 +84,15 @@ function Header({ pathname, adminNav, adminMenu }: { pathname: string } & AdminL
         {/* max-w-none: images shrink to fit by default, which squashes the logo when the row is full. */}
         <Logo className="h-5 max-w-none sm:h-7" />
       </Link>
-      <nav className="flex items-center gap-1">
-        {NAV.filter((item) => !item.staff).map((item) => (
-          <NavButton
-            key={item.href}
-            item={item}
-            pathname={pathname}
-            className={staff ? "max-md:hidden" : "max-sm:hidden"}
-          />
+      <nav className="flex items-center gap-1 max-sm:hidden">
+        {navFor(staff).map((item) => (
+          <NavButton key={item.href} item={item} pathname={pathname} />
         ))}
-        {staff && (
-          // Staff pages as their own group, after a divider.
-          <div role="group" aria-label="Staff pages" className="flex items-center gap-1 max-md:hidden">
-            <Separator orientation="vertical" className="mx-1 data-vertical:h-5 data-vertical:self-center" />
-            {NAV.filter((item) => item.staff).map((item) => (
-              <NavButton key={item.href} item={item} pathname={pathname} />
-            ))}
-            {adminNav}
-          </div>
-        )}
+        {staff && adminNav}
       </nav>
-      <div className="flex items-center gap-1 justify-self-end">
-        <SettingsMenu className={staff ? "max-md:hidden" : "max-sm:hidden"} />
+      {/* col-start-3: stays on the right when the nav is hidden. */}
+      <div className="col-start-3 flex items-center gap-1 justify-self-end">
+        <SettingsMenu className="max-sm:hidden" />
         <UserMenu pathname={pathname} />
         {/* The public submission form. Staff add points from the Pool instead (/submit still works for them). */}
         {!staff && (
@@ -104,10 +109,7 @@ function Header({ pathname, adminNav, adminMenu }: { pathname: string } & AdminL
   )
 }
 
-/**
- * What the row has no room for, as a menu: the nav, settings and sign-in. On phones, and up to `md` for
- * staff, who have more links. Their account menu stays in the header.
- */
+/** The nav, settings and sign-in as a menu, on phones. The staff account menu stays in the header. */
 function NavMenu({ staff, pathname, adminMenu }: { staff: boolean; pathname: string; adminMenu?: ReactNode }) {
   const { data: session, isPending } = useSession()
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -116,18 +118,12 @@ function NavMenu({ staff, pathname, adminMenu }: { staff: boolean; pathname: str
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button
-            ref={trigger}
-            variant="ghost"
-            size="icon"
-            aria-label="Menu"
-            className={staff ? "md:hidden" : "sm:hidden"}
-          >
+          <Button ref={trigger} variant="ghost" size="icon" aria-label="Menu" className="sm:hidden">
             <MenuIcon />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-44">
-          {NAV.filter((item) => staff || !item.staff).map(({ href, label, icon: Icon, match }) => (
+          {navFor(staff).map(({ href, label, icon: Icon, match }) => (
             <DropdownMenuItem key={href} asChild className={cn("min-h-10", match(pathname) && "bg-muted")}>
               <Link href={href} aria-current={match(pathname) ? "page" : undefined}>
                 <Icon /> {label}
