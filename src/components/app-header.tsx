@@ -65,7 +65,7 @@ const NAV: NavItem[] = [
     label: "Collections",
     icon: FolderOpenIcon,
     for: "staff",
-    match: (p) => p.startsWith("/collections") || p.startsWith("/stories"),
+    match: (p) => p.startsWith("/collections"),
   },
 ]
 
