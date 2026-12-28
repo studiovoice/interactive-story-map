@@ -32,6 +32,7 @@ import {
   type MediaUploadRequest,
 } from "@/lib/storage/media"
 import {
+  MAX_FEATURED_STORIES,
   chapterDraftSchema,
   collectionInputSchema,
   pointInputSchema,
@@ -387,6 +388,20 @@ export async function deleteStory(id: string): Promise<ActionResult> {
     if (!canDeleteStory(viewer, story)) throw new AuthError("forbidden")
     await store.stories.delete(id)
     await recordStoryDelete(viewer, story)
+    return undefined
+  })
+}
+
+const featuredSchema = z
+  .array(z.string())
+  .max(MAX_FEATURED_STORIES, `Pick up to ${MAX_FEATURED_STORIES} stories`)
+  .refine((ids) => new Set(ids).size === ids.length, "Each story can only be picked once")
+
+/** The stories the home page shows first, in order. An empty list goes back to the latest ones. */
+export async function setFeaturedStories(ids: string[]): Promise<ActionResult> {
+  return run(async () => {
+    await requirePermission({ story: ["feature"] })
+    await store.stories.setFeatured(featuredSchema.parse(ids))
     return undefined
   })
 }

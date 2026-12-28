@@ -6,7 +6,7 @@ import { getAudience } from "@/lib/auth/server"
 import { store } from "@/lib/data"
 import { mediaProcessingEnabled } from "@/lib/jobs/config"
 import type { PointPageOptions } from "@/lib/data/repository"
-import type { ModerationItem } from "@/lib/domain/schema"
+import { MAX_FEATURED_STORIES, type ModerationItem, type PublishedStory } from "@/lib/domain/schema"
 import { toPublicPoint } from "@/lib/points/public"
 
 /*
@@ -68,16 +68,29 @@ export const getStoryList = cache(async () => {
 })
 
 /**
- * Published stories, latest first, as cards: the home page's few, or all of them. The same for
- * everyone (staff too), so it has no audience; the covers lose their staff-only fields.
+ * Every published story as a card, latest first. The same for everyone (staff too), so it has no
+ * audience; the covers lose their staff-only fields.
  */
-export const getPublishedStories = cache(async (limit?: number) => {
+export const getPublishedStories = cache(async () => {
   await connection()
-  const stories = await store.stories.published({ limit })
-  return stories.map((s) => ({ ...s, cover: toPublicPoint(s.cover) }))
+  return withPublicCovers(await store.stories.published())
 })
 
+/** The home page's stories: the admins' picks, then the latest in any spots left. */
+export const getHomeStories = cache(async () => {
+  await connection()
+  return withPublicCovers(await store.stories.published({ limit: MAX_FEATURED_STORIES, featuredFirst: true }))
+})
+
+const withPublicCovers = (stories: PublishedStory[]) => stories.map((s) => ({ ...s, cover: toPublicPoint(s.cover) }))
+
 /* Staff-only reads: the page checks the viewer's permission before calling these. */
+
+/** The admins' picks for the home page, to edit them. */
+export const getFeaturedPicks = cache(async () => {
+  await connection()
+  return store.stories.featured()
+})
 
 /** Stories waiting for review, oldest submission first. */
 export const getReviewQueue = cache(async () => {
