@@ -6,13 +6,14 @@ import { usePathname } from "next/navigation"
 import type { ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { UserMenu } from "@/components/auth/user-menu"
+import { Logo } from "@/components/logo"
 import { SettingsMenu } from "@/components/settings-menu"
 import { Separator } from "@/components/ui/separator"
 import { useViewerRole } from "@/lib/auth/client"
 import { cn } from "@/lib/utils"
 
 const NAV = [
-  { href: "/", label: "Map", icon: MapIcon, match: (p: string) => p === "/" },
+  { href: "/map", label: "Map", icon: MapIcon, match: (p: string) => p.startsWith("/map") },
   { href: "/browse", label: "Browse", icon: LayoutGridIcon, match: (p: string) => p.startsWith("/browse") },
   { href: "/points", label: "Pool", icon: MapPinIcon, staff: true, match: (p: string) => p.startsWith("/points") },
   {
@@ -37,12 +38,10 @@ function Header({ pathname, adminNav }: { pathname: string; adminNav?: ReactNode
   // Points and Collections are staff pages; the public gets the map and the points list (Browse).
   const staff = useViewerRole() !== null
   return (
-    <header className="sticky top-0 z-40 flex h-14 shrink-0 items-center gap-2 border-b bg-background/90 px-3 backdrop-blur sm:gap-4 sm:px-4">
-      <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight">
-        {/* <span className="grid size-7 place-items-center rounded-md bg-primary text-primary-foreground">
-          <MapPinIcon className="size-4" />
-        </span> */}
-        <span className="hidden sm:inline">VOICE</span>
+    // Equal side columns center the nav; when space is tight they give way instead of overlapping it.
+    <header className="sticky top-0 z-40 grid h-14 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 border-b bg-background/90 px-3 backdrop-blur sm:gap-4 sm:px-4">
+      <Link href="/" className="justify-self-start">
+        <Logo className="h-5 sm:h-7" />
       </Link>
       <nav className="flex items-center gap-1">
         {NAV.filter((item) => !item.staff).map((item) => (
@@ -59,7 +58,7 @@ function Header({ pathname, adminNav }: { pathname: string; adminNav?: ReactNode
           </div>
         )}
       </nav>
-      <div className="ml-auto flex items-center gap-1">
+      <div className="flex items-center gap-1 justify-self-end">
         <SettingsMenu />
         <UserMenu pathname={pathname} />
         {/* The public submission form. Staff add points from the Pool instead (/submit still works for them). */}
@@ -91,7 +90,8 @@ function NavButton({
       className={cn("text-muted-foreground", match(pathname) && "bg-muted text-foreground")}
     >
       <Link href={href}>
-        <Icon />
+        {/* Labels only on a phone, so the row fits. */}
+        <Icon className="max-sm:hidden" />
         {label}
       </Link>
     </Button>
