@@ -1,4 +1,4 @@
-import { PlusIcon } from "lucide-react"
+import { ArrowUpRightIcon, PlusIcon } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { Suspense } from "react"
@@ -21,11 +21,18 @@ export default function PointsPage({ searchParams }: PageProps<"/points">) {
         title="Pool"
         description="Accepted points to build stories from: a photo, video, audio clip or note at a place and time. Label them here; a point can be in any number of stories."
         actions={
-          <Button asChild>
-            <Link href="/points/new">
-              <PlusIcon /> New point
-            </Link>
-          </Button>
+          <>
+            <Button asChild variant="outline">
+              <Link href="/browse">
+                View public page <ArrowUpRightIcon />
+              </Link>
+            </Button>
+            <Button asChild>
+              <Link href="/points/new">
+                <PlusIcon /> New point
+              </Link>
+            </Button>
+          </>
         }
       />
       <Suspense fallback={<PageLoading />}>

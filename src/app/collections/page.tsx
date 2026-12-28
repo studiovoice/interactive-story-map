@@ -1,4 +1,4 @@
-import { FolderOpenIcon, PlusIcon } from "lucide-react"
+import { ArrowUpRightIcon, FolderOpenIcon, PlusIcon } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { Suspense } from "react"
@@ -21,13 +21,20 @@ export default function CollectionsPage() {
         title="Collections"
         description="Big umbrella projects, such as a campaign or a movement. Each one holds stories, and each story arranges points into chapters."
         actions={
-          <CollectionDialog
-            trigger={
-              <Button>
-                <PlusIcon /> New collection
-              </Button>
-            }
-          />
+          <>
+            <Button asChild variant="outline">
+              <Link href="/stories">
+                View public page <ArrowUpRightIcon />
+              </Link>
+            </Button>
+            <CollectionDialog
+              trigger={
+                <Button>
+                  <PlusIcon /> New collection
+                </Button>
+              }
+            />
+          </>
         }
       />
       <Suspense fallback={<PageLoading />}>
