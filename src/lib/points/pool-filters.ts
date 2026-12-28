@@ -15,9 +15,13 @@ import {
 } from "@/lib/data/repository"
 import { pointSources, pointTypes, type Point, type PointSource, type PointType } from "@/lib/domain/schema"
 
+const poolSources = [...pointSources, "guestbook"] as const
+export type PoolSource = PointSource | "guestbook"
+
 export type PoolFilters = {
   q: string
-  from?: PointSource
+  /** `public`: from the Share form. */
+  from?: PoolSource
   /** A staff member's id: points they added. */
   by?: string
   issue?: string
@@ -37,7 +41,7 @@ const id = (v: string | undefined) => (v && /^[\w-]{1,80}$/.test(v) ? v : undefi
 export function parsePoolParams(params: Params): { filters: PoolFilters; page: number } {
   const filters: PoolFilters = {
     q: one(params.q)?.slice(0, 200) ?? "",
-    from: pick(pointSources, one(params.from)),
+    from: pick(poolSources, one(params.from)),
     by: id(one(params.by)),
     issue: id(one(params.issue)),
     space: id(one(params.space)),
@@ -68,7 +72,8 @@ export function poolPageOptions(f: PoolFilters, page: number): Omit<PointPageOpt
   return {
     status: "accepted",
     q: f.q,
-    source: f.from,
+    source: f.from === "guestbook" ? undefined : f.from,
+    guestbook: f.from === "guestbook" ? true : f.from === "public" ? false : undefined,
     createdBy: f.by,
     issueId: f.issue,
     spaceTypeId: f.space,
@@ -79,8 +84,11 @@ export function poolPageOptions(f: PoolFilters, page: number): Omit<PointPageOpt
   }
 }
 
-/** Which labels a point still needs, matching the store's `missing` filter. */
-export function labelGaps(point: Pick<Point, "issueIds" | "capturedAt" | "media">): Exclude<MissingLabel, "any">[] {
+/** Which labels a point still needs, matching the store's `missing` filter. Guestbook entries need none. */
+export function labelGaps(
+  point: Pick<Point, "issueIds" | "capturedAt" | "media" | "guestbook">,
+): Exclude<MissingLabel, "any">[] {
+  if (point.guestbook) return []
   const gaps: Exclude<MissingLabel, "any">[] = []
   if (!point.issueIds.length) gaps.push("issues")
   if (!point.capturedAt) gaps.push("time")

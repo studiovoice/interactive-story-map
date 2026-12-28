@@ -77,6 +77,8 @@ export const points = pgTable(
      * older points. RESTRICT: a staff account with points can't be deleted; ban it instead.
      */
     createdBy: text("created_by").references(() => users.id, { onDelete: "restrict" }),
+    /** The guestbook it was left in (lib/guestbook.ts); null for everything else. */
+    guestbook: text("guestbook"),
     /** Workflow state (see `pointStatuses`). Public only when `accepted`, not held, and in a published story. */
     status: text("status").$type<(typeof pointStatuses)[number]>().notNull(),
     /** Set while held for moderation (a takedown); null otherwise. */

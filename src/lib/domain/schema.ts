@@ -264,7 +264,7 @@ export type Job =
  */
 export type PointOrigin =
   | { source: "staff"; createdBy: string | null }
-  | { source: "public"; termsVersion: string; submitterHash?: string | null }
+  | { source: "public"; termsVersion: string; submitterHash?: string | null; guestbook?: string | null }
 
 export const pointSchema = pointInputSchema.extend({
   id: idSchema,
@@ -285,6 +285,11 @@ export const pointSchema = pointInputSchema.extend({
    */
   submitterHash: z.string().nullable().default(null),
   source: pointSourceSchema.default("staff"),
+  /**
+   * The guestbook it was left in (see lib/guestbook.ts), set once; null for everything else. Entries are
+   * left out of maps, their search, tags and Browse: the public only sees them in a story.
+   */
+  guestbook: z.string().nullable().default(null),
   /** The staff member's user id; null for public submissions and points from before sign-in existed. */
   createdBy: idSchema.nullable().default(null),
   createdAt: z.string(),
@@ -300,6 +305,7 @@ export type StoredPoint = z.infer<typeof pointSchema>
  */
 export const staffOnlyPointFields = [
   "source",
+  "guestbook",
   "createdBy",
   "status",
   "heldAt",

@@ -508,6 +508,46 @@ export function describeStoreContract(name: string, setup: () => Promise<StoreHa
 
     /* ───────────── search ───────────── */
 
+    describe("guestbook entries", () => {
+      it("are only listed in the pool, not on maps, in searches, tags or the public list", async () => {
+        const entry = await store.points.create(
+          pointInput({ title: "Ana", tags: ["visit"] }),
+          { ...PUBLIC_ORIGIN, guestbook: "gould-gallery" },
+        )
+        expect(entry).toMatchObject({ guestbook: "gould-gallery", status: "submitted" })
+        const other = await store.points.create(pointInput({ title: "March" }))
+        expect(other.guestbook).toBeNull()
+        await store.points.setStatus(entry.id, "accepted")
+        const c = await store.collections.create({ title: "C" })
+        const s = await store.stories.create({ collectionId: c.id, title: "S" })
+        const { chapters } = (await store.stories.getDetail(s.id, STAFF))!
+        await store.stories.saveChapters(s.id, [
+          { id: chapters[0].id, title: "1", points: [{ pointId: entry.id }, { pointId: other.id }] },
+        ])
+        await publish(s.id)
+
+        for (const audience of [PUBLIC, STAFF, SCREENER]) {
+          expect((await store.points.mapList(audience)).map((p) => p.id)).toEqual([other.id])
+          expect((await store.points.search({ q: "", ...audience })).ids).toEqual([other.id])
+          expect(await store.points.tags(audience)).toEqual([])
+        }
+        // Staff can still open one by its link.
+        const linked = await store.points.mapList({ ...STAFF, linkedId: entry.id })
+        expect(linked.map((p) => p.id).sort()).toEqual([entry.id, other.id].sort())
+
+        const page = async (opts: PointPageOptions) => (await store.points.page(opts)).rows.map((p) => p.id)
+        expect(await page({ ...PUBLIC, guestbook: false })).toEqual([other.id])
+        expect(await page({ ...STAFF, guestbook: true })).toEqual([entry.id])
+        expect(await page(STAFF)).toHaveLength(2)
+        // They don't need labels.
+        expect(await page({ ...STAFF, missing: "any" })).toEqual([other.id])
+
+        // The public sees it in the story.
+        const played = await store.stories.getDetail(s.id, PUBLIC)
+        expect(played!.chapters[0].points.map((p) => p.pointId)).toEqual([entry.id, other.id])
+      })
+    })
+
     describe("search", () => {
       it("matches title, description, place name and tags, case-insensitively", async () => {
         const a = await store.points.create(pointInput({ title: "Bridge crossing" }))

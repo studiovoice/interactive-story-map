@@ -67,6 +67,7 @@ describe("browse filters", () => {
       type: "note",
       storyId: "sty_1",
       bbox: undefined,
+      guestbook: false,
       page: 3,
       pageSize: 24,
     })

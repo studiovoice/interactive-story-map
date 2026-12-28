@@ -13,6 +13,7 @@ import {
   eq,
   getTableColumns,
   inArray,
+  isNotNull,
   isNull,
   lt,
   lte,
@@ -149,6 +150,9 @@ const visiblePoints = (audience: Audience) =>
 const listedPoints = (audience: Audience, status?: PointStatus) =>
   audience === "screener" && !status ? ne(points.status, "rejected") : visiblePoints(audience)
 
+/** Maps, their search and Browse leave out guestbook entries (lib/guestbook.ts). */
+const notGuestbook = isNull(points.guestbook)
+
 /** Columns for holding (a reason) or releasing (null) a point or story. */
 const holdValues = (reason: string | null) =>
   reason === null ? { heldAt: null, heldReason: null } : { heldAt: now(), heldReason: reason.trim() || "Held" }
@@ -168,6 +172,7 @@ function pointFilters(opts: PointPageOptions): SQL | undefined {
   return and(
     q ? sql`${points.searchText} like ${likePattern(q)}` : undefined,
     opts.source ? eq(points.source, opts.source) : undefined,
+    opts.guestbook === undefined ? undefined : opts.guestbook ? isNotNull(points.guestbook) : notGuestbook,
     opts.createdBy ? eq(points.createdBy, opts.createdBy) : undefined,
     opts.processingStatus ? eq(points.processingStatus, opts.processingStatus) : undefined,
     tags.length ? sql`${points.tags} @> array[${sql.join(tags.map((t) => sql`${t}`), sql`, `)}]::text[]` : undefined,
@@ -209,16 +214,16 @@ function usageFilter(usage: PointUsageFilter | undefined): SQL | undefined {
   return usage === "unused" ? sql`not ${inStory(sql``)}` : inStory(sql`and s.status = 'draft'`)
 }
 
-/** Points still to label: no issue, no time, or a file without a space type. */
+/** Points still to label: no issue, no time, or a file without a space type. Guestbook entries need none. */
 function missingFilter(missing: MissingLabel | undefined): SQL | undefined {
   if (!missing) return undefined
   const noIssues = sql`cardinality(${points.issueIds}) = 0`
   const noTime = sql`${points.capturedAt} is null`
   const fileWithoutSpaceType = sql`exists (select 1 from jsonb_array_elements(${points.media}) f where not f ? 'spaceTypeId')`
-  if (missing === "issues") return noIssues
-  if (missing === "time") return noTime
-  if (missing === "space-type") return fileWithoutSpaceType
-  return sql`(${noIssues} or ${noTime} or ${fileWithoutSpaceType})`
+  if (missing === "issues") return and(notGuestbook, noIssues)
+  if (missing === "time") return and(notGuestbook, noTime)
+  if (missing === "space-type") return and(notGuestbook, fileWithoutSpaceType)
+  return and(notGuestbook, sql`(${noIssues} or ${noTime} or ${fileWithoutSpaceType})`)
 }
 
 /** `points.location` inside [west, south, east, north], split in two across the antimeridian. */
@@ -432,6 +437,7 @@ export function createDrizzleStore(db: Db, { mediaProcessing = true }: StoreOpti
           termsAgreedAt: isPublic ? ts : null,
           submitterHash: isPublic ? (origin.submitterHash ?? null) : null,
           source: origin.source,
+          guestbook: isPublic ? (origin.guestbook ?? null) : null,
           createdBy: isPublic ? null : origin.createdBy,
           id: newId("pt"),
           createdAt: ts,
@@ -719,10 +725,8 @@ export function createDrizzleStore(db: Db, { mediaProcessing = true }: StoreOpti
         // The public rule through this join (`used` only has published stories), not `visiblePoints`'
         // per-row `exists`: same result, and this read runs over every point.
         const isPublic = sql<boolean>`(${used.pointId} is not null and ${usablePoint})`
-        // `listed` undefined means every point, so there's nothing to add to it.
-        const inList = listedPoints(audience, status)
-        const listed =
-          inList && linkedId ? or(inList, and(eq(points.id, linkedId), visiblePoints(audience))) : inList
+        const inList = and(listedPoints(audience, status), notGuestbook)
+        const listed = linkedId ? or(inList, and(eq(points.id, linkedId), visiblePoints(audience))) : inList
         const rows = await db
           .select({
             id: points.id,
@@ -738,7 +742,7 @@ export function createDrizzleStore(db: Db, { mediaProcessing = true }: StoreOpti
           .leftJoin(used, eq(used.pointId, points.id))
           .where(
             and(
-              audience === "public" ? isPublic : listed,
+              audience === "public" ? and(isPublic, notGuestbook) : listed,
               status ? eq(points.status, status) : undefined,
             ),
           )
@@ -754,7 +758,7 @@ export function createDrizzleStore(db: Db, { mediaProcessing = true }: StoreOpti
         return { point: toPoint(row), usage: (await usageMap(db, audience, id))[id] ?? [] }
       },
       async search({ q, near, limit = 5, maxIds = 5000, audience }) {
-        const where = and(q.trim() ? sql`${points.searchText} like ${likePattern(q)}` : undefined, listedPoints(audience))
+        const where = and(q.trim() ? sql`${points.searchText} like ${likePattern(q)}` : undefined, listedPoints(audience), notGuestbook)
         const order = near
           ? [sql`${points.location}::geography <-> ${point4326(near)}::geography`, asc(points.id)]
           : [asc(points.createdAt), asc(points.id)]
@@ -778,7 +782,7 @@ export function createDrizzleStore(db: Db, { mediaProcessing = true }: StoreOpti
         const rows = await db
           .select({ tag, count: count() })
           .from(sql`${points}, unnest(${points.tags}) as t(tag)`)
-          .where(listedPoints(audience))
+          .where(and(listedPoints(audience), notGuestbook))
           .groupBy(tag)
           .orderBy(desc(count()), asc(tag))
         return rows

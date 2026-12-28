@@ -33,7 +33,14 @@ import { missingLabels, pointUsageFilters, type MissingLabel, type PointUsageFil
 import { pointTypes, type Point, type PointListRow, type PointType } from "@/lib/domain/schema"
 import { formatCaptured } from "@/lib/time"
 import { mediaSummary } from "@/lib/points/media"
-import { isFiltered, labelGaps, missingLabelText, poolHref, type PoolFilters } from "@/lib/points/pool-filters"
+import {
+  isFiltered,
+  labelGaps,
+  missingLabelText,
+  poolHref,
+  type PoolFilters,
+  type PoolSource,
+} from "@/lib/points/pool-filters"
 import { addedByLabel } from "@/lib/points/public"
 import { cn } from "@/lib/utils"
 import type { Vocab } from "./label-fields"
@@ -43,7 +50,7 @@ import { placeLine } from "@/lib/points/place-label"
 
 const fmt = new Intl.NumberFormat("en-US")
 
-/** The "Added by" filter: everyone, public submissions, staff, or one staff member (`user:<id>`). */
+/** The "Added by" filter: everyone, public submissions, the guestbook, staff, or one staff member (`user:<id>`). */
 function addedByValue({ from, by }: PoolFilters) {
   return by ? `user:${by}` : (from ?? "all")
 }
@@ -102,7 +109,7 @@ export function PointsTable({
 
   function filterAddedBy(value: string) {
     if (value.startsWith("user:")) filterBy({ by: value.slice(5), from: undefined })
-    else filterBy({ by: undefined, from: value === "public" || value === "staff" ? value : undefined })
+    else filterBy({ by: undefined, from: value === "all" ? undefined : (value as PoolSource) })
   }
 
   const filtered = isFiltered(filters) || !!query.trim()
@@ -154,6 +161,7 @@ export function PointsTable({
           <SelectContent>
             <SelectItem value="all">Added by anyone</SelectItem>
             <SelectItem value="public">Public submissions</SelectItem>
+            <SelectItem value="guestbook">Guestbook</SelectItem>
             <SelectItem value="staff">Staff</SelectItem>
             {staff.length > 0 && <SelectSeparator />}
             {staff.map((m) => (

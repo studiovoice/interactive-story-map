@@ -81,6 +81,7 @@ export function toPoint(r: PointRow): StoredPoint {
     termsAgreedAt: r.termsAgreedAt ? toIso(r.termsAgreedAt) : null,
     submitterHash: r.submitterHash,
     source: r.source,
+    guestbook: r.guestbook,
     createdBy: r.createdBy,
     createdAt: toIso(r.createdAt),
     updatedAt: toIso(r.updatedAt),

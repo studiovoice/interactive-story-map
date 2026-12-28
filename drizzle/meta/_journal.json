@@ -169,6 +169,13 @@
       "when": 1798428018843,
       "tag": "0023_featured_stories",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798439320178,
+      "tag": "0024_guestbook",
+      "breakpoints": true
     }
   ]
 }
