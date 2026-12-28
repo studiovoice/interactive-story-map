@@ -5,7 +5,7 @@
  * DRAFT for the prototype, not legal advice. The final wording needs review before the form opens
  * to the public.
  */
-export const TERMS_VERSION = "2026-12-08-draft"
+export const TERMS_VERSION = "2026-12-27-draft"
 
 export type TermsSection = { heading: string; points: string[] }
 
@@ -31,7 +31,7 @@ export const TERMS: TermsSection[] = [
     points: [
       "If people can be recognised, they agreed to be shown, or the files were taken in public and sharing them won't put anyone at risk.",
       'Be careful with anyone who could be harmed by being identified, such as protesters, minors, or people without secure immigration status. If in doubt, choose "Hide the exact spot" and leave faces out.',
-      "We remove identifying metadata (such as GPS coordinates) from your files, and we may blur faces before anything is published.",
+      "Files can hold hidden details, such as where a photo was taken. The form tells you if we don't remove them at the moment. Don't rely on us to blur faces.",
     ],
   },
   {
@@ -47,7 +47,7 @@ export const TERMS: TermsSection[] = [
     points: [
       "We don't ask for your name or email, and you don't need an account.",
       "To stop spam, we keep a scrambled code made from your internet address for up to 7 days. We can't turn it back into your address.",
-      "If a spot is hidden for privacy, we only store a shifted location and the general area, never the exact spot.",
+      'If a spot is hidden for privacy, the location we store for it is shifted, with the general area, never the exact spot. Your file may still hold it (see "People in your files").',
     ],
   },
   {

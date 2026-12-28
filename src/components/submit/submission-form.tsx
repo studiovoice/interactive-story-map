@@ -9,6 +9,7 @@ import {
   MapPinIcon,
   MusicIcon,
   ShieldIcon,
+  TriangleAlertIcon,
   RefreshCwIcon,
   UploadIcon,
   VideoIcon,
@@ -75,7 +76,14 @@ type Stage = "idle" | "checking" | "uploading" | "saving" | "done"
  * visitor sends the form; then the server checks the captcha and rate limit, the files upload
  * straight to storage, and the submission is saved for screening.
  */
-export function SubmissionForm({ siteKey }: { siteKey: string }) {
+export function SubmissionForm({
+  siteKey,
+  cleansFiles,
+}: {
+  siteKey: string
+  /** Hidden data is removed from files (see lib/jobs/config.ts). When not, the form warns about it. */
+  cleansFiles: boolean
+}) {
   const [title, setTitle] = useState("")
   const [description, setDescription] = useState("")
   const [textType, setTextType] = useState<TextType>("description")
@@ -469,9 +477,21 @@ export function SubmissionForm({ siteKey }: { siteKey: string }) {
                 </div>
               )}
               <FieldDescription>
-                One file per submission. To share more, send this one first, then add another from the same place. We
-                remove hidden information such as GPS coordinates before anyone sees it.
+                One file per submission. To share more, send this one first, then add another from the same place.
+                {cleansFiles && " We remove hidden information such as GPS coordinates before anyone sees it."}
               </FieldDescription>
+              {!cleansFiles && (
+                <p role="note" className="flex gap-2 border border-amber-500/50 bg-amber-500/10 p-3 text-sm">
+                  <TriangleAlertIcon
+                    className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400"
+                    aria-hidden
+                  />
+                  <span>
+                    We don&apos;t remove hidden details from files or blur faces yet. If yours is published, people may
+                    be able to see where it was taken, even if you hide the exact spot.
+                  </span>
+                </p>
+              )}
               <FieldError errors={err("media")} />
             </>
           ) : (
