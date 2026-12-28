@@ -199,7 +199,7 @@ export function SubmissionQueue({
                       <Trash2Icon /> {tab === "waiting" ? "Delete as spam" : "Delete now"}
                     </Button>
                     <Button asChild size="sm" variant="link" className="ml-auto">
-                      <Link href={`/?point=${p.id}`} target="_blank">
+                      <Link href={`/map?point=${p.id}`} target="_blank">
                         Open on the map <ExternalLinkIcon />
                       </Link>
                     </Button>

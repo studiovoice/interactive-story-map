@@ -234,7 +234,7 @@ function PointCard({ point }: { point: PointListRow }) {
   const captured = formatCaptured(point.capturedAt, point.timePrecision === "approximate")
   return (
     <Link
-      href={`/?point=${encodeURIComponent(point.id)}`}
+      href={`/map?point=${encodeURIComponent(point.id)}`}
       className="group flex h-full flex-col overflow-hidden rounded-xl border bg-card transition-colors hover:border-foreground/30 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
     >
       <PointMedia point={point} className="aspect-video w-full" />

@@ -60,7 +60,7 @@ function ModerationCard({ item }: { item: ModerationItem }) {
   const [deciding, setDeciding] = useState<Decision | null>(null)
   const { target } = item
   const isPoint = target.type === "point"
-  const viewHref = isPoint ? `/?point=${target.id}` : `/stories/${target.id}`
+  const viewHref = isPoint ? `/map?point=${target.id}` : `/stories/${target.id}`
   const editHref = isPoint ? `/points/${target.id}/edit` : `/stories/${target.id}/edit`
   const spamOnly = item.reports.length > 0 && item.reports.every((r) => r.spam)
   return (
