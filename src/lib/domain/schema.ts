@@ -505,6 +505,16 @@ export type TagCount = { tag: string; count: number }
 /** A story in a picker (e.g. the public list's story filter). */
 export type StoryListItem = Pick<Story, "id" | "title" | "status"> & { collectionTitle: string }
 
+/** A published story as a card on the home page. Dates and cover only use points the public can see. */
+export type FeaturedStory = Pick<Story, "id" | "title" | "summary"> & {
+  collectionTitle: string
+  /** Earliest / latest capturedAt of those points. */
+  startsAt: string | null
+  endsAt: string | null
+  /** The first point with a photo, else with a video, else the first point. */
+  cover: Point
+}
+
 /** One page of the points table. `total` counts every match, not just this page. */
 export type PointPage = { rows: PointListRow[]; total: number }
 

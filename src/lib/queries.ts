@@ -7,6 +7,7 @@ import { store } from "@/lib/data"
 import { mediaProcessingEnabled } from "@/lib/jobs/config"
 import type { PointPageOptions } from "@/lib/data/repository"
 import type { ModerationItem } from "@/lib/domain/schema"
+import { toPublicPoint } from "@/lib/points/public"
 
 /*
  * Read helpers for Server Components. `connection()` marks the read as request-time
@@ -64,6 +65,16 @@ export const getTags = cache(async () => {
 export const getStoryList = cache(async () => {
   await connection()
   return store.stories.list({ audience: await getAudience() })
+})
+
+/**
+ * The latest published stories, for the home page. The same for everyone (staff too), so it has no
+ * audience; the covers lose their staff-only fields.
+ */
+export const getFeaturedStories = cache(async (limit: number) => {
+  await connection()
+  const stories = await store.stories.featured(limit)
+  return stories.map((s) => ({ ...s, cover: toPublicPoint(s.cover) }))
 })
 
 /* Staff-only reads: the page checks the viewer's permission before calling these. */
