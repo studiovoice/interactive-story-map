@@ -75,9 +75,10 @@ export function ProcessingNotice({
           <ShieldOffIcon className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
           <p>
             <span className="font-medium">File processing is off</span> (<code>MEDIA_PROCESSING=off</code>). Hidden data
-            such as GPS isn&apos;t removed from uploaded files, faces aren&apos;t blurred, and the public is served them
-            as uploaded. Check each file before accepting it, and turn processing on, with the worker running, before
-            opening the form to everyone.
+            such as GPS isn&apos;t removed from uploaded files (except guestbook photos, which are cleaned in the
+            visitor&apos;s browser), faces aren&apos;t blurred, and the public is served them as uploaded. Check each
+            file before accepting it, and turn processing on, with the worker running, before opening the form to
+            everyone.
           </p>
         </section>
       )}

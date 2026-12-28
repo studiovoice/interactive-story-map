@@ -1,8 +1,9 @@
-import { ArrowRightIcon, ArrowUpRightIcon } from "lucide-react"
+import { ArrowRightIcon, ArrowUpRightIcon, PenLineIcon } from "lucide-react"
 import Link from "next/link"
 import { HeroMap } from "@/components/home/hero-map"
 import { HomeContainer } from "@/components/home/section"
 import { Button } from "@/components/ui/button"
+import { GUESTBOOK } from "@/lib/guestbook"
 
 /** The home page's first screen: what VOICE is, and the ways in. */
 export function Hero() {
@@ -34,10 +35,15 @@ export function Hero() {
               Explore the map <ArrowRightIcon />
             </Link>
           </Button>
-          {/* The dark outline style is see-through, and the route runs behind this button. */}
+          {/* The dark outline style is see-through, and the route runs behind these buttons. */}
           <Button asChild variant="outline" className="h-11 px-5 dark:bg-card dark:hover:bg-muted">
             <Link href="/submit">
               Share something <ArrowUpRightIcon />
+            </Link>
+          </Button>
+          <Button asChild variant="outline" className="h-11 px-5 dark:bg-card dark:hover:bg-muted">
+            <Link href="/guestbook">
+              I was at the {GUESTBOOK.placeName} <PenLineIcon />
             </Link>
           </Button>
         </div>

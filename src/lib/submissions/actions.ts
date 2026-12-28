@@ -11,12 +11,16 @@
  *    Then the point is created as a `submitted` public submission with the terms version.
  *
  * Files are only accepted after the captcha, so the bucket can't be filled without solving one.
+ *
+ * The guestbook (`startGuestbookEntry`, `submitGuestbookEntry`) works the same, without the rate limit:
+ * visitors at the exhibition may share one Wi-Fi, and so one IP. There the captcha is the only guard.
  */
 import { headers } from "next/headers"
 import { z } from "zod"
 import type { ActionResult } from "@/lib/actions"
 import { NotFoundError, store, WorkflowError } from "@/lib/data"
-import { MAX_POINT_FILES } from "@/lib/domain/schema"
+import { MAX_POINT_FILES, type MediaAsset } from "@/lib/domain/schema"
+import { GUESTBOOK, timeAtExhibition, UNSIGNED } from "@/lib/guestbook"
 import { newId } from "@/lib/ids"
 import { afterSave, trueSpotPlace } from "@/lib/jobs/run"
 import { TERMS_VERSION } from "@/lib/legal/terms"
@@ -32,9 +36,9 @@ import {
 } from "@/lib/storage/media"
 import { verifyCaptcha } from "./captcha"
 import { clientIp, hashIp } from "./ip"
-import { publicSubmissionSchema, type PublicSubmission } from "./schema"
+import { guestbookEntrySchema, publicSubmissionSchema, type GuestbookEntry, type PublicSubmission } from "./schema"
 import { spotShift } from "./shift"
-import { createTicket, readTicket, TICKET_MINUTES } from "./ticket"
+import { createTicket, readTicket, TICKET_MINUTES, type Ticket } from "./ticket"
 
 /**
  * Submissions started per IP. Each carries one file, so someone sharing a set of photos sends one
@@ -62,37 +66,17 @@ export async function startSubmission(input: {
         `You've sent several submissions in a short time. Please try again in ${minutes} minute${minutes === 1 ? "" : "s"}.`,
       )
     }
-    if (!(await verifyCaptcha(input.captchaToken, ip))) {
-      throw new SubmissionError("The check that you're a person didn't go through. Please try it again.")
-    }
-    const files = z.array(mediaUploadRequestSchema).max(MAX_POINT_FILES, "You can send one file").parse(input.files)
-    const storage = getStorage()
-    if (files.length && !storage.canUpload) throw new MediaError("File uploads aren't available right now.")
-    const uploads = await Promise.all(
-      files.map((f) => createMediaUpload(storage, mediaMaxBytes(), f, PUBLIC_MIME_TYPES)),
-    )
-    const ticket = createTicket({
-      id: newId("tkt"),
-      files: Object.fromEntries(uploads.map((u) => [u.asset.id, u.asset.storageKey])),
-      submitterHash,
-    })
-    return { ticket, uploads }
+    return start("share", input, ip, PUBLIC_MIME_TYPES)
   })
 }
 
 export async function submitPoint(ticketValue: string, input: PublicSubmission): Promise<ActionResult> {
   return guard(async () => {
-    const ticket = readTicket(ticketValue)
-    if (!ticket) throw new SubmissionError("This form timed out. Reload the page and send it again.")
+    const ticket = openTicket(ticketValue, "share")
     const parsed = publicSubmissionSchema.parse(input)
     const { media } = parsed
     const fields = { ...parsed, agreedToTerms: undefined, media: undefined }
-    if (media.some((m) => ticket.files[m.id] !== m.storageKey)) {
-      throw new MediaError("An uploaded file isn't valid. Remove it and add it again.")
-    }
-    // Once per ticket, checked last before saving so a typo in the form doesn't use it up.
-    const once = await store.limits.hit(`ticket:${ticket.id}`, { max: 1, windowSeconds: TICKET_MINUTES * 60 })
-    if (!once.allowed) throw new SubmissionError("This submission was already sent.")
+    await spendTicket(ticket, media)
 
     const assets = media.map((m) => ({ ...m, source: "storage" as const }))
     const place = await trueSpotPlace(fields)
@@ -112,6 +96,97 @@ export async function submitPoint(ticketValue: string, input: PublicSubmission):
     afterSave()
     return undefined
   })
+}
+
+/** What the guestbook takes: its form saves every photo as a new JPEG, which drops hidden data such as GPS. */
+const GUESTBOOK_MIME_TYPES = ["image/jpeg"]
+
+export async function startGuestbookEntry(input: {
+  captchaToken: string
+  /** The size of the photo, in bytes, if there is one. */
+  photoSize: number | null
+}): Promise<ActionResult<StartedSubmission>> {
+  return guard(async () => {
+    const files =
+      input.photoSize === null ? [] : [{ fileName: "photo.jpg", mimeType: "image/jpeg", size: input.photoSize }]
+    const ip = clientIp(await headers())
+    return start("guestbook", { captchaToken: input.captchaToken, files }, ip, GUESTBOOK_MIME_TYPES)
+  })
+}
+
+export async function submitGuestbookEntry(ticketValue: string, input: GuestbookEntry): Promise<ActionResult> {
+  return guard(async () => {
+    const ticket = openTicket(ticketValue, "guestbook")
+    const { name, message, photo } = guestbookEntrySchema.parse(input)
+    const assets: MediaAsset[] = photo ? [{ ...photo, kind: "image", source: "storage" }] : []
+    await spendTicket(ticket, assets)
+    await saveWithStoredMedia(
+      getStorage(),
+      mediaMaxBytes(),
+      assets,
+      [],
+      (media) =>
+        store.points.create(
+          {
+            title: name || UNSIGNED,
+            description: message,
+            textType: "testimony",
+            location: GUESTBOOK.location,
+            placeName: GUESTBOOK.placeName,
+            capturedAt: timeAtExhibition(),
+            media,
+          },
+          {
+            source: "public",
+            termsVersion: TERMS_VERSION,
+            submitterHash: ticket.submitterHash,
+            guestbook: GUESTBOOK.id,
+          },
+          { place: GUESTBOOK.place },
+        ),
+      GUESTBOOK_MIME_TYPES,
+    )
+    afterSave()
+    return undefined
+  })
+}
+
+/** The captcha, then the files' uploads and a ticket for `form` naming them. */
+async function start(
+  form: Ticket["form"],
+  input: { captchaToken: string; files: MediaUploadRequest[] },
+  ip: string | null,
+  mimeTypes: readonly string[],
+): Promise<StartedSubmission> {
+  if (!(await verifyCaptcha(input.captchaToken, ip))) {
+    throw new SubmissionError("The check that you're a person didn't go through. Please try it again.")
+  }
+  const files = z.array(mediaUploadRequestSchema).max(MAX_POINT_FILES, "You can send one file").parse(input.files)
+  const storage = getStorage()
+  if (files.length && !storage.canUpload) throw new MediaError("File uploads aren't available right now.")
+  const uploads = await Promise.all(files.map((f) => createMediaUpload(storage, mediaMaxBytes(), f, mimeTypes)))
+  const ticket = createTicket({
+    id: newId("tkt"),
+    form,
+    files: Object.fromEntries(uploads.map((u) => [u.asset.id, u.asset.storageKey])),
+    submitterHash: ip ? hashIp(ip) : null,
+  })
+  return { ticket, uploads }
+}
+
+function openTicket(value: string, form: Ticket["form"]): Ticket {
+  const ticket = readTicket(value)
+  if (ticket?.form !== form) throw new SubmissionError("This form timed out. Reload the page and send it again.")
+  return ticket
+}
+
+/** Checks the files are the ticket's own, then uses it up. Call last before saving, so a typo doesn't cost it. */
+async function spendTicket(ticket: Ticket, files: Pick<MediaAsset, "id" | "storageKey">[]) {
+  if (files.some((f) => ticket.files[f.id] !== f.storageKey)) {
+    throw new MediaError("An uploaded file isn't valid. Remove it and add it again.")
+  }
+  const once = await store.limits.hit(`ticket:${ticket.id}`, { max: 1, windowSeconds: TICKET_MINUTES * 60 })
+  if (!once.allowed) throw new SubmissionError("This submission was already sent.")
 }
 
 async function guard<T>(fn: () => Promise<T>): Promise<ActionResult<T>> {

@@ -42,7 +42,7 @@ vi.mock("@/lib/storage/media", async (original) => {
 vi.mock("../captcha", () => ({ verifyCaptcha: async () => captcha.ok }))
 vi.mock("@/lib/jobs/run", () => ({ afterSave: () => {}, trueSpotPlace: async () => undefined }))
 
-const { startSubmission, submitPoint } = await import("../actions")
+const { startGuestbookEntry, startSubmission, submitGuestbookEntry, submitPoint } = await import("../actions")
 const { TERMS_VERSION } = await import("@/lib/legal/terms")
 
 const form = {
@@ -150,5 +150,55 @@ describe("submitPoint", () => {
     const [input] = store.points.create.mock.calls[0] as unknown as [Record<string, unknown>]
     expect(input).not.toHaveProperty("tags")
     expect(input).not.toHaveProperty("status")
+  })
+})
+
+describe("the guestbook", () => {
+  const sign = { message: "Loved it", agreedToTerms: true as const }
+  async function opened(photoSize: number | null = null) {
+    const res = await startGuestbookEntry({ captchaToken: "tok", photoSize })
+    if (!res.ok) throw new Error(res.error)
+    return res.data
+  }
+
+  it("needs the captcha, but isn't rate limited", async () => {
+    await opened()
+    expect(store.limits.hit).not.toHaveBeenCalled()
+    captcha.ok = false
+    expect(await startGuestbookEntry({ captchaToken: "bad", photoSize: 10 })).toMatchObject({ ok: false })
+  })
+
+  it("saves an entry at the gallery, signed with the name if there is one", async () => {
+    const { ticket, uploads } = await opened(10)
+    const photo = { id: uploads[0].asset.id, storageKey: uploads[0].asset.storageKey! }
+    expect(await submitGuestbookEntry(ticket, { ...sign, name: " Ana ", photo })).toMatchObject({ ok: true })
+    expect(await submitGuestbookEntry((await opened()).ticket, sign)).toMatchObject({ ok: true })
+    const [[input, origin], [unsigned]] = store.points.create.mock.calls as unknown as [object, object][]
+    expect(input).toMatchObject({
+      title: "Ana",
+      description: "Loved it",
+      placeName: "Gould Gallery",
+      capturedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/),
+      media: [{ kind: "image", storageKey: "points/moved" }],
+    })
+    expect(origin).toMatchObject({ source: "public", guestbook: "gould-gallery", termsVersion: TERMS_VERSION })
+    expect(unsigned).toMatchObject({ title: "A visitor", media: [] })
+  })
+
+  it("needs a photo or a message, and the ticket's own photo", async () => {
+    const { ticket } = await opened()
+    expect(await submitGuestbookEntry(ticket, { ...sign, message: " " })).toMatchObject({
+      ok: false,
+      fieldErrors: { message: ["Add a photo or write something"] },
+    })
+    const photo = { id: "med_other", storageKey: "tmp/med_other/image.jpg" }
+    expect(await submitGuestbookEntry(ticket, { ...sign, photo })).toMatchObject({ ok: false })
+    expect(store.points.create).not.toHaveBeenCalled()
+  })
+
+  it("keeps its tickets apart from the Share form's, which is rate limited", async () => {
+    expect(await submitPoint((await opened()).ticket, form)).toMatchObject({ ok: false })
+    expect(await submitGuestbookEntry((await started([])).ticket, sign)).toMatchObject({ ok: false })
+    expect(store.points.create).not.toHaveBeenCalled()
   })
 })

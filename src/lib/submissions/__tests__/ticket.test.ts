@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { createTicket, readTicket } from "../ticket"
 
-const data = { id: "tkt_1", files: { med_a: "tmp/med_a/image.jpg" }, submitterHash: "abc" }
+const data = { id: "tkt_1", form: "share" as const, files: { med_a: "tmp/med_a/image.jpg" }, submitterHash: "abc" }
 
 describe("upload tickets", () => {
   it("round-trips until they expire", () => {

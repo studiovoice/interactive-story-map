@@ -13,6 +13,8 @@ export const TICKET_MINUTES = 60
 const ticketSchema = z.object({
   /** Unique, to use the ticket only once. */
   id: z.string(),
+  /** The form it's for: only the Share form is rate limited, so the guestbook's can't be used there. */
+  form: z.enum(["share", "guestbook"]),
   /** The uploads this submission may include: media id → its `tmp/` storage key. */
   files: z.record(z.string(), z.string()),
   /** The submitter's IP hash when the ticket was issued (saved on the point). */
