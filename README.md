@@ -54,8 +54,8 @@ Auth's tables after changing its plugins).
 ## Staff sign-in
 
 Only staff (admins and curators) have accounts; the public never signs in. Sign-in uses
-[Better Auth](https://www.better-auth.com) with one-time email codes: no passwords and no sign-up. See
-[`docs/plans/auth-and-roles.md`](docs/plans/auth-and-roles.md) for roles and the plan.
+[Better Auth](https://www.better-auth.com) with one-time email codes, and optionally Google: no passwords and no
+sign-up. See [`docs/plans/auth-and-roles.md`](docs/plans/auth-and-roles.md) for roles and the plan.
 
 - `pnpm admin:create <email> [--name <name>] [--role admin|curator]` creates an account, or changes an existing one's
   role (and un-bans it). Defaults to `admin`. That's how the first admin gets in.
@@ -69,6 +69,12 @@ Only staff (admins and curators) have accounts; the public never signs in. Sign-
   row makes a new one whenever they need to sign in again. Links work once, for an hour, and are logged. The first
   admin gets one with `pnpm admin:sign-in-link you@example.org` (also handy if every admin is signed out). Switch back
   to email by unsetting it. Takedown notices to admins aren't emailed meanwhile: check the Reports queue.
+- **Sign in with Google** (optional, next to codes): set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` and rebuild. In
+  [Google Cloud](https://console.cloud.google.com/auth/clients), create a "Web application" OAuth client with the
+  redirect URI `<BETTER_AUTH_URL>/api/auth/callback/google` (one per address, such as
+  `http://localhost:3000/api/auth/callback/google`). While the app's publishing status is "Testing", only the test users
+  listed there can use it. Only invited people get in, with the Google account of the email they were invited with. Their
+  first Google sign-in links to their account; no Google tokens are stored.
 
 Code: [`src/lib/auth/`](src/lib/auth) (`config.ts` the setup, `permissions.ts` roles, `server.ts` `auth` and
 `getViewer()`, `client.ts` for the browser), routes at `/api/auth/*`. Its tables are in their own Postgres schema,
