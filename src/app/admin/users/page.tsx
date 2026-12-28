@@ -5,7 +5,7 @@ import { PageContainer, PageHeader } from "@/components/page-header"
 import { PageLoading } from "@/components/page-loading"
 import { InviteDialog } from "@/components/users/invite-dialog"
 import { StaffTable } from "@/components/users/staff-table"
-import { signInCodeMinutes, signInDelivery } from "@/lib/auth/config"
+import { googleSignInEnabled, signInCodeMinutes, signInDelivery } from "@/lib/auth/config"
 import { requireStaff } from "@/lib/auth/page"
 import { can } from "@/lib/auth/permissions"
 import { listStaffAccounts } from "@/lib/auth/staff"
@@ -33,7 +33,7 @@ async function Staff() {
       <PageHeader
         title="Staff"
         description="Everyone who can sign in. Inviting people, changing roles and disabling accounts need a sign-in from the last day."
-        actions={<InviteDialog delivery={delivery} codeMinutes={codeMinutes} />}
+        actions={<InviteDialog delivery={delivery} codeMinutes={codeMinutes} google={googleSignInEnabled()} />}
       />
       <StaffTable accounts={accounts} viewerId={viewer.id} delivery={delivery} codeMinutes={codeMinutes} />
     </>
