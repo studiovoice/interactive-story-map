@@ -78,14 +78,15 @@ Code: [`src/lib/auth/`](src/lib/auth) (`config.ts` the setup, `permissions.ts` r
 **Roles.** `admin` does everything. `curator` manages collections and stories (including publishing and deleting),
 adds points, and edits a point's time and tags only. Every server action checks permissions
 ([`src/lib/auth/permissions.ts`](src/lib/auth/permissions.ts) is the list), staff pages check the viewer, and
-[`src/proxy.ts`](src/proxy.ts) sends signed-out visitors from staff pages to `/sign-in`. The public sees the map and
+[`src/proxy.ts`](src/proxy.ts) sends signed-out visitors from staff pages to `/sign-in`. The public sees the home page, the map and
 story playback. Each point records whether staff or the public added it, and which staff member.
 
 ## Screens
 
 | Route                              | What it does                                                                                                                                                                    |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/`                                | Map of every point (clustered when zoomed out). Search, click for details, "Play from here" into any story that uses the point, drop a new point on the map.                    |
+| `/`                                | Home page: what VOICE is and the latest published stories. Sections are in `src/components/home/`.                                                                              |
+| `/map`                             | Map of every point (clustered when zoomed out). Search, click for details, "Play from here" into any story that uses the point, drop a new point on the map.                    |
 | `/points`                          | Table of points with search, an "Added by" filter, edit and delete (staff).                                                                                                     |
 | `/points/new`, `/points/[id]/edit` | Point form with a map location picker (`?lng=&lat=` pre-fills the pin).                                                                                                         |
 | `/collections`                     | Collections grid; create.                                                                                                                                                       |
@@ -102,6 +103,7 @@ src/
   components/
     map/                    MapLibre wrapper: <MapView>, <PointsLayer> (many points, WebGL, clustering), <MapLayer> (GeoJSON),
                             <MapMarker> (one DOM marker, React portal), camera helpers, marker CSS
+    home/                   the home page's sections
     points/                 explore map, detail panel, table, form, location picker, media/placeholder
     collections/            dialogs and actions for collections/stories
     stories/                player, timeline track, editor, chapter card, point browser
