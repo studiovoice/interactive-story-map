@@ -8,6 +8,7 @@ import { SubmissionForm } from "@/components/submit/submission-form"
 import { Button } from "@/components/ui/button"
 import { can } from "@/lib/auth/permissions"
 import { getViewer } from "@/lib/auth/server"
+import { mediaProcessingEnabled } from "@/lib/jobs/config"
 import { turnstileSiteKey } from "@/lib/submissions/captcha"
 
 export const metadata: Metadata = {
@@ -35,7 +36,7 @@ async function Form() {
   return (
     <>
       {viewer && <StaffNote canAdd={can(viewer.role, { point: ["create"] })} />}
-      <SubmissionForm siteKey={turnstileSiteKey()} />
+      <SubmissionForm siteKey={turnstileSiteKey()} cleansFiles={mediaProcessingEnabled()} />
     </>
   )
 }
