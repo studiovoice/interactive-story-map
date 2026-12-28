@@ -28,7 +28,7 @@ export default function BrowsePage({ searchParams }: PageProps<"/browse">) {
         description="Photos, videos, audio and notes from the map, as a list. Filter them, then open one on the map."
         actions={
           <Button asChild variant="outline">
-            <Link href="/">
+            <Link href="/map">
               <MapIcon /> Back to the map
             </Link>
           </Button>

@@ -256,7 +256,7 @@ export function SubmissionForm({ siteKey }: { siteKey: string }) {
             Send one from somewhere else
           </Button>
           <Button asChild variant="ghost">
-            <Link href="/">Back to the map</Link>
+            <Link href="/map">Back to the map</Link>
           </Button>
         </div>
       </div>

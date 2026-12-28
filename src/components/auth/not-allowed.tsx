@@ -16,7 +16,7 @@ export function NotAllowed({ what = "this page" }: { what?: string }) {
       </EmptyHeader>
       <EmptyContent>
         <Button asChild variant="outline">
-          <Link href="/">Back to the map</Link>
+          <Link href="/map">Back to the map</Link>
         </Button>
       </EmptyContent>
     </Empty>

@@ -29,7 +29,7 @@ export default function SignInPage() {
           share a story
         </Link>{" "}
         or{" "}
-        <Link href="/" className="font-medium text-foreground underline-offset-4 hover:underline">
+        <Link href="/map" className="font-medium text-foreground underline-offset-4 hover:underline">
           explore the map
         </Link>
         .

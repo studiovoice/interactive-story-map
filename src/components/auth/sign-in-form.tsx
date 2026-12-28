@@ -13,7 +13,7 @@ import type { SignInDelivery } from "@/lib/auth/config"
 
 /** Only same-site paths, so ?next= can't send people to another site after signing in. */
 function safeNext(next: string | null): string {
-  return next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : "/"
+  return next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : "/map"
 }
 
 /** A sign-in link's `#email=…&code=…` (see `createSignInLink`), if this page was opened from one. */
