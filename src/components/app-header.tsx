@@ -112,7 +112,7 @@ export function ReviewNavButton({ href, count }: { href: string; count: number }
         <InboxIcon />
         Review
         {count > 0 && (
-          <span className="rounded-full bg-primary px-1.5 text-[11px] leading-4 font-medium text-primary-foreground tabular-nums">
+          <span className="rounded-md bg-primary px-1.5 text-[11px] leading-4 font-medium text-primary-foreground tabular-nums">
             {count}
           </span>
         )}

@@ -293,7 +293,7 @@ export function ChapterCard({
                     <span className="w-4 text-center text-[11px] font-semibold text-muted-foreground tabular-nums">
                       {i + 1}
                     </span>
-                    <PointMedia point={cp.point} badge={false} className="h-8 w-11 shrink-0 rounded-[5px]" />
+                    <PointMedia point={cp.point} badge={false} className="h-8 w-11 shrink-0 rounded-md" />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1 truncate text-xs font-medium">
                         {hasVideo(cp.point.media) && <VideoIcon className="size-3 shrink-0 text-muted-foreground" />}

@@ -249,7 +249,7 @@ export function ExploreMap({ points, initialPointId }: { points: MapPoint[]; ini
         />
         <span
           className={cn(
-            "rounded-full border bg-popover/95 px-2.5 py-1 text-xs text-muted-foreground shadow-sm backdrop-blur",
+            "rounded-md border bg-popover/95 px-2.5 py-1 text-xs text-muted-foreground shadow-sm backdrop-blur",
             !pointSearch.ids && "hidden sm:inline",
           )}
         >
@@ -260,7 +260,7 @@ export function ExploreMap({ points, initialPointId }: { points: MapPoint[]; ini
         <Button
           size="xs"
           variant="outline"
-          className="rounded-full bg-popover/95 shadow-sm backdrop-blur"
+          className="bg-popover/95 shadow-sm backdrop-blur"
           title="List the points in this part of the map"
           onClick={() => map && router.push(browseHref({ q: query, tags: [], bbox: viewBox(map) }))}
         >

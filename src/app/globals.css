@@ -78,7 +78,8 @@
   --chart-3: oklch(0.48 0.01 250);
   --chart-4: oklch(0.39 0.01 250);
   --chart-5: oklch(0.3 0.01 250);
-  --radius: 0.625rem;
+  /* Square corners. Every rounded-sm … rounded-4xl scales from this; circles use rounded-full. */
+  --radius: 0rem;
   --sidebar: oklch(0.942 0.005 250);
   --sidebar-foreground: oklch(0.26 0.008 250);
   --sidebar-primary: oklch(0.29 0.01 250);

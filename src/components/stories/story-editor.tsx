@@ -530,7 +530,7 @@ export function StoryEditor({
 
         {/* Mode banner */}
         {mode !== "select" && active && (
-          <div className="absolute inset-x-3 top-3 z-10 mx-auto flex w-fit max-w-[calc(100%-1.5rem)] items-center gap-2 rounded-full border bg-popover/95 py-1 pr-1 pl-3 text-xs shadow-sm backdrop-blur">
+          <div className="absolute inset-x-3 top-3 z-10 mx-auto flex w-fit max-w-[calc(100%-1.5rem)] items-center gap-2 rounded-md border bg-popover/95 py-1 pr-1 pl-3 text-xs shadow-sm backdrop-blur">
             <span>
               {mode === "add" ? (
                 <>

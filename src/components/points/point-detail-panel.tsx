@@ -115,7 +115,7 @@ export function PointDetailPanel({
                   aria-current={p.id === summary.id || undefined}
                   onClick={() => onSelect(p.id)}
                   className={cn(
-                    "max-w-36 truncate rounded-full border px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground",
+                    "max-w-36 truncate rounded-md border px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground",
                     p.id === summary.id &&
                       "border-primary bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground",
                   )}
@@ -213,7 +213,7 @@ function PointBody({ point, addedBy }: { point: Point; addedBy?: string }) {
       {point.tags.length > 0 && (
         <div className="flex flex-wrap gap-1">
           {point.tags.map((t) => (
-            <span key={t} className="rounded-full border px-2 py-px text-[11px] text-muted-foreground">
+            <span key={t} className="rounded-md border px-2 py-px text-[11px] text-muted-foreground">
               {t}
             </span>
           ))}

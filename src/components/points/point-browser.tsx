@@ -407,7 +407,7 @@ function Chip({ children, label, onRemove }: { children: React.ReactNode; label:
         type="button"
         onClick={onRemove}
         aria-label={`Remove filter: ${label}`}
-        className="ml-0.5 grid size-4 place-items-center rounded-full hover:bg-foreground/10"
+        className="ml-0.5 grid size-4 place-items-center rounded-md hover:bg-foreground/10"
       >
         <XIcon className="size-3" />
       </button>
