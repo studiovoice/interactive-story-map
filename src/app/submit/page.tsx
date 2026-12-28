@@ -13,7 +13,7 @@ import { turnstileSiteKey } from "@/lib/submissions/captcha"
 
 export const metadata: Metadata = {
   title: "Share something",
-  description: "Add a place to the VOICE Story Map: what happened there, your story, or a photo or recording.",
+  description: "Add a place to the VOICE Platform: what happened there, your story, or a photo or recording.",
 }
 
 /** The public submission form: anonymous, no account. */

@@ -14,7 +14,7 @@ import * as authSchema from "../data/drizzle/auth-schema" // relative: the schem
 import { sendEmail, signInCodeEmail } from "./email"
 import { ac, roles } from "./permissions"
 
-export const APP_NAME = "VOICE Story Map"
+export const APP_NAME = "VOICE Platform"
 /**
  * How sign-in codes reach people. `email`: they ask for one on /sign-in and it's emailed (Resend).
  * `links`: nothing is emailed; an admin gets a sign-in link for them from /admin/users (or

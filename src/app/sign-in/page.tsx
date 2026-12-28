@@ -13,7 +13,7 @@ export default function SignInPage() {
   return (
     <PageContainer className="flex max-w-sm flex-1 flex-col justify-center gap-6 py-10">
       <div className="text-center">
-        <p className="text-sm text-muted-foreground">VOICE Story Map</p>
+        <p className="text-sm text-muted-foreground">VOICE Platform</p>
         <h1 className="mt-1 flex items-center justify-center gap-2 text-2xl font-semibold tracking-tight">
           <LockIcon className="size-5 text-muted-foreground" aria-hidden />
           Staff sign-in

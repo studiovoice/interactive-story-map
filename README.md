@@ -1,10 +1,10 @@
 # VOICE Platform
 
-Upload points (photos, videos, notes) at a place and time, group them into stories, and play the stories back on a map.
+A public map and archive of what people did, saw and felt in public space. Anyone can share a photo, video, recording or note at a place and time, without an account. The VOICE team reviews what's shared and groups it into stories that play back on the map.
 
-A proof of concept and prototpying of an interactive map with story playback capabilities, exploring the integration of geographic navigation and narrative experiences.
+This is a new version of the VOICE platform, following [studiovoice/web](https://github.com/studiovoice/web).
 
-This is in relation to the VOICE platform being worked on at https://github.com/studiovoice/web.
+> **Early days:** this is an MVP and still changing. Expect missing features and rough edges.
 
 ## Concepts
 

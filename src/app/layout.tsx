@@ -13,7 +13,7 @@ const inter = Inter({ variable: "--font-inter", subsets: ["latin"] })
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] })
 
 export const metadata: Metadata = {
-  title: { default: "VOICE Story Map", template: "%s · VOICE Story Map" },
+  title: { default: "VOICE Platform", template: "%s · VOICE Platform" },
   description: "Upload points, group them into stories, and play them back on a map.",
 }
 

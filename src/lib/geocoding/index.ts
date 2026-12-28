@@ -93,7 +93,7 @@ export type PhotonFeature = {
   }
 }
 
-const USER_AGENT = "VOICE-Story-Map/0.1 (+https://github.com/studiovoice/web)"
+const USER_AGENT = "VOICE-Platform/0.1 (+https://github.com/studiovoice/web)"
 
 async function photonReverse(lng: number, lat: number, timeoutMs: number): Promise<Place | null> {
   const url = new URL("/reverse", PHOTON_URL)

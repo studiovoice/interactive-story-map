@@ -25,7 +25,7 @@ export async function sendEmail(email: Email): Promise<void> {
     return
   }
   const from = process.env.EMAIL_FROM
-  if (!from) throw new Error('EMAIL_FROM is not set (e.g. "Story Map <sign-in@auth.example.org>").')
+  if (!from) throw new Error('EMAIL_FROM is not set (e.g. "VOICE Platform <sign-in@auth.example.org>").')
   resend ??= new Resend(key)
   const { error } = await resend.emails.send({
     from,
