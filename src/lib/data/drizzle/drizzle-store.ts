@@ -81,6 +81,7 @@ import {
   chapterPoints,
   chapters,
   collections,
+  featuredStories,
   issues,
   jobs,
   points,
@@ -896,15 +897,21 @@ export function createDrizzleStore(db: Db, { mediaProcessing = true }: StoreOpti
         const [row] = await db.select({ n: count() }).from(stories).where(eq(stories.status, "in_review"))
         return row.n
       },
-      async published({ limit } = {}) {
+      async published({ limit, featuredFirst = false } = {}) {
         const { coverId, ...columns } = publishedStoryColumns()
         const query = db
           .select({ ...columns, coverId })
           .from(stories)
           .innerJoin(collections, eq(collections.id, stories.collectionId))
+          .leftJoin(featuredStories, eq(featuredStories.storyId, stories.id))
           .where(and(visibleStories("public"), sql`${coverId} is not null`))
           // Published at its last review. Imported stories have none, so they come last, newest first.
-          .orderBy(sql`${stories.reviewedAt} desc nulls last`, desc(stories.createdAt), asc(stories.id))
+          .orderBy(
+            ...(featuredFirst ? [sql`${featuredStories.position} asc nulls last`] : []),
+            sql`${stories.reviewedAt} desc nulls last`,
+            desc(stories.createdAt),
+            asc(stories.id),
+          )
         const rows = await (limit === undefined ? query : query.limit(limit))
         const coverIds = rows.map((r) => r.coverId)
         const coverRows = coverIds.length ? await db.select().from(points).where(inArray(points.id, coverIds)) : []
@@ -914,6 +921,27 @@ export function createDrizzleStore(db: Db, { mediaProcessing = true }: StoreOpti
           // Gone if the point was deleted between the two reads.
           if (!cover) return []
           return [{ ...story, startsAt: toLocalDateTime(startsAt), endsAt: toLocalDateTime(endsAt), cover }]
+        })
+      },
+      async featured() {
+        return db
+          .select({ id: stories.id, title: stories.title, status: stories.status, collectionTitle: collections.title })
+          .from(featuredStories)
+          .innerJoin(stories, eq(stories.id, featuredStories.storyId))
+          .innerJoin(collections, eq(collections.id, stories.collectionId))
+          .orderBy(asc(featuredStories.position))
+      },
+      async setFeatured(ids) {
+        await db.transaction(async (tx) => {
+          // One save at a time, so two admins' picks can't mix.
+          await tx.execute(sql`lock table ${featuredStories} in share row exclusive mode`)
+          if (ids.length) {
+            const found = await tx.select({ id: stories.id }).from(stories).where(inArray(stories.id, ids))
+            const missing = ids.find((id) => !found.some((s) => s.id === id))
+            if (missing) throw new NotFoundError("Story", missing)
+          }
+          await tx.delete(featuredStories)
+          if (ids.length) await tx.insert(featuredStories).values(ids.map((storyId, position) => ({ storyId, position })))
         })
       },
       async list({ audience }) {
@@ -1386,6 +1414,6 @@ export async function insertSnapshot(
 /** Empty every table (tests and `db:seed --reset`). */
 export async function truncateAll(db: Db) {
   await db.execute(
-    sql`truncate ${reports}, ${jobs}, ${auditLog}, ${chapterPoints}, ${chapters}, ${stories}, ${collections}, ${points}`,
+    sql`truncate ${reports}, ${jobs}, ${auditLog}, ${chapterPoints}, ${chapters}, ${featuredStories}, ${stories}, ${collections}, ${points}`,
   )
 }
