@@ -38,7 +38,7 @@ export function PointDetailPanel({
   loading: boolean
   error: boolean
   onRetry: () => void
-  /** Other points stacked at the same spot on screen (including this one). */
+  /** The points in this one's stack on the map, itself included. */
   nearby: MapPoint[]
   onSelect: (id: string) => void
   /** Moves the map back to this point. Only passed while the point is out of view; shows the button. */

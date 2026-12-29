@@ -27,6 +27,7 @@ import { usePlaceSearch } from "@/components/search/use-place-search"
 import { usePointSearch } from "@/components/search/use-point-search"
 import { Button } from "@/components/ui/button"
 import type { LngLat, MapPoint, MediaKind } from "@/lib/domain/schema"
+import { stackByLocation } from "@/lib/geo"
 import type { PlaceResult } from "@/lib/geocoding/types"
 import { getSettings, useSettings } from "@/lib/settings"
 import { formatCaptured } from "@/lib/time"
@@ -93,7 +94,6 @@ export function ExploreMap({ points, linkedId }: { points: MapPoint[]; linkedId?
   const [map, setMap] = useState<MlMap | null>(null)
   const [query, setQuery] = useState("")
   const selectedId = useSearchParams().get("point")
-  const [nearbyIds, setNearbyIds] = useState<string[]>([])
   const [dropMode, setDropMode] = useState(false)
   // Adding points is for staff (the public can submit points later, through their own form).
   const canAdd = useCan({ point: ["create"] })
@@ -116,6 +116,10 @@ export function ExploreMap({ points, linkedId }: { points: MapPoint[]; linkedId?
     [points, pointSearch.ids],
   )
   const selected = selectedId ? (byId.get(selectedId) ?? null) : null
+  // The open point's stack, grouped as the map draws it: by real distance, so not points that only overlap
+  // because the map is zoomed out.
+  const stacks = useMemo(() => stackByLocation(visible), [visible])
+  const nearby = stacks.find((stack) => stack.some((p) => p.id === selectedId)) ?? []
 
   const coords = useMemo(() => points.map((p) => p.location), [points])
   // Called when the map is created (again each time you come back to this page), after the saved settings
@@ -179,22 +183,9 @@ export function ExploreMap({ points, linkedId }: { points: MapPoint[]; linkedId?
     }
   }, [map])
 
-  function select(id: string, keepNearby = false) {
+  function select(id: string) {
     const point = byId.get(id)
     if (!map || !point) return
-    if (!keepNearby) {
-      // Dots overlap when zoomed out, so also list every point stacked at that spot.
-      const o = map.project(point.location)
-      setNearbyIds(
-        visible
-          .filter((p) => {
-            const q = map.project(p.location)
-            return Math.abs(q.x - o.x) <= 12 && Math.abs(q.y - o.y) <= 12
-          })
-          .slice(0, 30)
-          .map((p) => p.id),
-      )
-    }
     shown.current = { map, id }
     setPointParam(id)
     centerOn(point)
@@ -359,8 +350,8 @@ export function ExploreMap({ points, linkedId }: { points: MapPoint[]; linkedId?
           loading={details.loading}
           error={details.error}
           onRetry={details.retry}
-          nearby={nearbyIds.map((id) => byId.get(id)).filter((p): p is MapPoint => !!p)}
-          onSelect={(id) => select(id, true)}
+          nearby={nearby}
+          onSelect={select}
           onBackToPoint={lostId === selected.id ? () => centerOn(selected) : undefined}
           onClose={close}
           className="absolute inset-x-3 bottom-3 z-20 max-h-[55%] md:inset-x-auto md:top-3 md:right-3 md:max-h-none md:w-80"
