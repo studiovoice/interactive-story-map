@@ -216,7 +216,8 @@ export function ExploreMap({ points, linkedId }: { points: MapPoint[]; linkedId?
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if ((e.target as HTMLElement).closest("input,textarea")) return
+      // Already handled, e.g. Escape closing a menu.
+      if (e.defaultPrevented || (e.target as HTMLElement).closest("input,textarea")) return
       if (e.key === "Escape") {
         setDropMode(false)
         if (selectedId) close()
@@ -343,7 +344,6 @@ export function ExploreMap({ points, linkedId }: { points: MapPoint[]; linkedId?
 
       {selected && (
         <PointDetailPanel
-          key={selected.id}
           ref={panelRef}
           summary={selected}
           detail={details.detail}
@@ -351,6 +351,7 @@ export function ExploreMap({ points, linkedId }: { points: MapPoint[]; linkedId?
           error={details.error}
           onRetry={details.retry}
           nearby={nearby}
+          nearbyItem={(p) => stackItem(p, staff)}
           onSelect={select}
           onBackToPoint={lostId === selected.id ? () => centerOn(selected) : undefined}
           onClose={close}

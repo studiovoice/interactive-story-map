@@ -1,9 +1,28 @@
 "use client"
 
-import { CalendarIcon, CrosshairIcon, GlobeOffIcon, MapPinIcon, PencilIcon, PlayIcon, XIcon } from "lucide-react"
+import {
+  CalendarIcon,
+  ChevronDownIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  CrosshairIcon,
+  GlobeOffIcon,
+  MapPinIcon,
+  PencilIcon,
+  PlayIcon,
+  XIcon,
+} from "lucide-react"
 import Link from "next/link"
+import type { StackItem } from "@/components/map/stack-list"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { Skeleton } from "@/components/ui/skeleton"
 import type { MapPoint, Point, PointDetail } from "@/lib/domain/schema"
 import { isFuzzy, locationPrecisionLabel } from "@/lib/location"
@@ -26,6 +45,7 @@ export function PointDetailPanel({
   error,
   onRetry,
   nearby,
+  nearbyItem,
   onSelect,
   onBackToPoint,
   onClose,
@@ -40,6 +60,8 @@ export function PointDetailPanel({
   onRetry: () => void
   /** The points in this one's stack on the map, itself included. */
   nearby: MapPoint[]
+  /** The icon and public / not public dot of a point in that list. */
+  nearbyItem: (p: MapPoint) => StackItem
   onSelect: (id: string) => void
   /** Moves the map back to this point. Only passed while the point is out of view; shows the button. */
   onBackToPoint?: () => void
@@ -72,8 +94,12 @@ export function PointDetailPanel({
         <Badge variant="secondary">{mediaSummary(summary.mediaKinds)}</Badge>
         <span className="flex-1" />
         {point?.heldAt && <Badge variant="destructive">Taken down</Badge>}
-        {moderated && canModerate && <HoldButton target={{ type: "point", id: moderated.id }} iconOnly />}
-        {moderated && <ReportButton target={{ type: "point", id: moderated.id }} iconOnly />}
+        {moderated && canModerate && (
+          <HoldButton key={`hold-${moderated.id}`} target={{ type: "point", id: moderated.id }} iconOnly />
+        )}
+        {moderated && (
+          <ReportButton key={`report-${moderated.id}`} target={{ type: "point", id: moderated.id }} iconOnly />
+        )}
         {canEdit && (
           <Button asChild variant="ghost" size="icon-sm" aria-label="Edit point">
             <Link href={`/points/${summary.id}/edit`}>
@@ -85,6 +111,8 @@ export function PointDetailPanel({
           <XIcon />
         </Button>
       </div>
+
+      {nearby.length > 1 && <NearbyBar current={summary} points={nearby} item={nearbyItem} onSelect={onSelect} />}
 
       {staff && !summary.isPublic && (
         <div className="flex shrink-0 items-start gap-2 border-b bg-muted px-3 py-1.5 text-xs">
@@ -104,34 +132,13 @@ export function PointDetailPanel({
               )}
             </p>
             {/* A rejected point leaves the map, so there's nothing left to show here. */}
-            {reviewable && <ScreenButtons id={summary.id} onRejected={onClose} />}
+            {reviewable && <ScreenButtons key={summary.id} id={summary.id} onRejected={onClose} />}
           </div>
         </div>
       )}
 
-      <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto p-3">
-        {nearby.length > 1 && (
-          <div>
-            <p className="mb-1 text-[11px] font-medium text-muted-foreground">{nearby.length} points at this spot</p>
-            <div className="flex flex-wrap gap-1">
-              {nearby.map((p) => (
-                <button
-                  key={p.id}
-                  title={p.title}
-                  aria-current={p.id === summary.id || undefined}
-                  onClick={() => onSelect(p.id)}
-                  className={cn(
-                    "max-w-36 truncate rounded-md border px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground",
-                    p.id === summary.id &&
-                      "border-primary bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground",
-                  )}
-                >
-                  {p.title}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
+      {/* The key starts each point fresh (scrolled to the top). Not on the whole panel, so the arrows above keep focus. */}
+      <div key={summary.id} className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto p-3">
         {point ? (
           <PointBody point={point} addedBy={detail?.addedBy} />
         ) : (
@@ -186,6 +193,65 @@ export function PointDetailPanel({
         </div>
       ))}
     </aside>
+  )
+}
+
+/** Steps through the points stacked at one spot, or picks one from the full list. Wraps around at the ends. */
+function NearbyBar({
+  current,
+  points,
+  item,
+  onSelect,
+}: {
+  current: MapPoint
+  points: MapPoint[]
+  item: (p: MapPoint) => StackItem
+  onSelect: (id: string) => void
+}) {
+  const index = points.findIndex((p) => p.id === current.id)
+  const step = (by: number) => onSelect(points[(index + by + points.length) % points.length].id)
+  return (
+    <div className="flex shrink-0 items-center gap-1 border-b p-1.5">
+      <Button variant="ghost" size="icon-sm" aria-label="Previous point at this spot" onClick={() => step(-1)}>
+        <ChevronLeftIcon />
+      </Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="sm" className="min-w-0 flex-1 text-xs tabular-nums">
+            {index + 1} of {points.length} at this spot <ChevronDownIcon className="text-muted-foreground" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="center" className="max-h-72 w-72">
+          <DropdownMenuRadioGroup value={current.id} onValueChange={onSelect}>
+            {points.map((p) => {
+              const { icon, dot } = item(p)
+              return (
+                <DropdownMenuRadioItem key={p.id} value={p.id}>
+                  <span className="shrink-0 text-muted-foreground">{icon}</span>
+                  <span className="min-w-0 flex-1 truncate" title={p.title}>
+                    {p.title}
+                  </span>
+                  {dot && (
+                    <span
+                      role="img"
+                      title={dot.label}
+                      aria-label={dot.label}
+                      className={cn(
+                        "size-2.5 shrink-0 rounded-full",
+                        dot.filled ? "bg-map" : "border-[1.5px] border-map",
+                      )}
+                    />
+                  )}
+                </DropdownMenuRadioItem>
+              )
+            })}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <Button variant="ghost" size="icon-sm" aria-label="Next point at this spot" onClick={() => step(1)}>
+        <ChevronRightIcon />
+      </Button>
+    </div>
   )
 }
 
