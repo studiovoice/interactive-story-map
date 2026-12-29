@@ -54,6 +54,7 @@ import {
   MIN_OBSCURED_RADIUS,
   RADIUS_PRESETS,
 } from "@/lib/location"
+import { photoTime } from "@/lib/photo-time"
 import { SOURCING_OPTIONS, TEXT_TYPE_OPTIONS } from "@/lib/points/text-options"
 import { uploadsEnabled } from "@/lib/storage/client"
 import { ACCEPT_ATTRIBUTE, mediaKindForMime } from "@/lib/storage/rules"
@@ -139,6 +140,8 @@ export function PointForm({
   const [placeName, setPlaceName] = useState(point?.placeName ?? "")
   const [timeKnown, setTimeKnown] = useState(point ? point.capturedAt !== null : true)
   const [capturedAt, setCapturedAt] = useState(point?.capturedAt?.slice(0, 16) ?? "")
+  /** The time filled in from the uploaded photo, if any. The field still has it unless someone changed it. */
+  const [timeFromPhoto, setTimeFromPhoto] = useState("")
   const [approximate, setApproximate] = useState(point?.timePrecision === "approximate")
   const [tags, setTags] = useState(point?.tags.join(", ") ?? "")
   const [issueIds, setIssueIds] = useState(point?.issueIds ?? [])
@@ -159,7 +162,8 @@ export function PointForm({
   async function uploadFile(picked: File) {
     setUploading(picked.name)
     try {
-      const file = mediaKindForMime(picked.type) === "image" ? await cleanPhotoFile(picked) : picked
+      const isPhoto = mediaKindForMime(picked.type) === "image"
+      const file = isPhoto ? await cleanPhotoFile(picked) : picked
       if (!file) {
         toast.error(`“${picked.name}” can't be opened in this browser. Save it as a JPEG and upload that.`)
         return
@@ -184,6 +188,10 @@ export function PointForm({
         durationSec,
         durationText: durationSec?.toString(),
       }))
+      // Only the original has the time. It replaces the last photo's, never one that was typed or saved.
+      const taken = (isPhoto && (await photoTime(picked))) || ""
+      setCapturedAt((prev) => (!prev || prev === timeFromPhoto ? taken : prev))
+      setTimeFromPhoto(taken)
     } catch (err) {
       console.error(err)
       toast.error(`Couldn't upload “${picked.name}”. Please try again.`)
@@ -393,7 +401,11 @@ export function PointForm({
               Approximate
             </label>
           </div>
-          <FieldDescription>Local time at the place. Stories order points by this.</FieldDescription>
+          <FieldDescription>
+            {timeKnown && capturedAt && capturedAt === timeFromPhoto
+              ? "Filled in from the photo. Please check it's right."
+              : "Local time at the place. Stories order points by this."}
+          </FieldDescription>
           <FieldError errors={err("capturedAt")} />
         </FieldSet>
 

@@ -49,6 +49,7 @@ import { PUBLIC_ACCEPT_ATTRIBUTE, PUBLIC_MIME_TYPES } from "@/lib/storage/rules"
 import { startSubmission, submitPoint } from "@/lib/submissions/actions"
 import type { PublicSubmission } from "@/lib/submissions/schema"
 import { TERMS_SUMMARY } from "@/lib/legal/terms"
+import { photoTime } from "@/lib/photo-time"
 import { SOURCING_OPTIONS, TEXT_TYPE_OPTIONS } from "@/lib/points/text-options"
 import { uploadWarning } from "@/lib/upload-warning"
 import { Turnstile } from "./turnstile"
@@ -639,22 +640,4 @@ function kindOf(mime: string): MediaKind {
   if (mime.startsWith("video/")) return "video"
   if (mime.startsWith("audio/")) return "audio"
   return "document"
-}
-
-/**
- * When a photo was taken, from its EXIF data, as local wall-clock time ("YYYY-MM-DDTHH:mm"), or
- * null. Read in the browser only: the uploaded copy doesn't have it (see `cleanPhoto`).
- */
-async function photoTime(file: File): Promise<string | null> {
-  try {
-    const { parse } = await import("exifr")
-    const data = (await parse(file, { pick: ["DateTimeOriginal", "CreateDate"] })) as
-      { DateTimeOriginal?: Date; CreateDate?: Date } | undefined
-    const d = data?.DateTimeOriginal ?? data?.CreateDate
-    if (!(d instanceof Date) || Number.isNaN(d.getTime())) return null
-    const pad = (n: number) => String(n).padStart(2, "0")
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
-  } catch {
-    return null
-  }
 }
