@@ -21,9 +21,9 @@ function resolve(name: string): string {
 const FALLBACK = {
   map: "rgb(195,8,57)",
   mapForeground: "rgb(253,249,249)",
-  foreground: "rgb(33,36,40)",
-  background: "rgb(238,240,243)",
-  muted: "rgb(101,105,111)",
+  foreground: "rgb(17,17,17)",
+  background: "rgb(255,255,255)",
+  muted: "rgb(86,86,86)",
 }
 
 export function useThemeColors() {
