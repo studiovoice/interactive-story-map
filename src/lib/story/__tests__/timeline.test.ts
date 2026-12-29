@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type { ChapterWithPoints, Point } from "@/lib/domain/schema"
 import { NO_PLACE } from "@/lib/domain/schema"
-import { activeItemAt, buildTimeline } from "../timeline"
+import { activeItemAt, buildTimeline, MIN_POINT_SECONDS, playbackRateAt } from "../timeline"
 
 const point = (id: string, capturedAt: string | null): Point => ({
   id,
@@ -65,5 +65,30 @@ describe("buildTimeline", () => {
       expect(activeItemAt(tl, it.pos + 1e-4)?.point.id).toBe(it.point.id)
     }
     expect(b.p0).toBe(a.p1)
+  })
+})
+
+describe("playbackRateAt", () => {
+  it("keeps close points on screen long enough, and plays to the end", () => {
+    const close = Array.from({ length: 6 }, (_, i) => point(`p${i}`, "2026-11-23T12:00"))
+    const tl = buildTimeline({ chapters: [chapter("ch_a", close), chapter("ch_b", [point("q", "2026-11-23T18:00")])] })
+    const dt = 1 / 60
+    const shown = new Map<string, number>()
+    let p = 0
+    for (let i = 0; i < 60 * 300 && p < 1; i++) {
+      const id = activeItemAt(tl, p)!.point.id
+      shown.set(id, (shown.get(id) ?? 0) + dt)
+      p += dt * playbackRateAt(tl, p, 30)
+    }
+    expect(p).toBeGreaterThanOrEqual(1)
+    expect(shown.size).toBe(7)
+    for (const s of shown.values()) expect(s).toBeGreaterThan(MIN_POINT_SECONDS - 0.1)
+  })
+
+  it("plays at the normal rate when points are far apart", () => {
+    const tl = buildTimeline({
+      chapters: [chapter("ch_a", [point("a", "2026-11-23T12:00"), point("b", "2026-11-23T14:00")])],
+    })
+    expect(playbackRateAt(tl, 0.5, 30)).toBeCloseTo(1 / 30)
   })
 })

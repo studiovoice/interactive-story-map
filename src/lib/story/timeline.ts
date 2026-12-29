@@ -281,6 +281,26 @@ export function activeItemAt(tl: Timeline, p: number): TimelineItem | null {
   return active
 }
 
+/** Shortest time a point stays current during playback at 1×, in seconds. */
+export const MIN_POINT_SECONDS = 2.5
+
+/**
+ * Playback rate at 1× (progress per second) at progress p: the whole track in `duration` seconds,
+ * but slower through points that sit close together, so none flashes past.
+ */
+export function playbackRateAt(tl: Timeline, p: number, duration: number): number {
+  const base = 1 / duration
+  if (gapAt(tl, p)) return base
+  const ch = tl.chapters[chapterIndexAt(tl, p)]
+  const active = activeItemAt(tl, p)
+  if (!ch || !active) return base
+  // The stretch where this point is the current one (a chapter's first point is current from its start).
+  const k = active.index - ch.items[0].index
+  const from = k === 0 ? ch.p0 : active.pos
+  const to = ch.items[k + 1]?.pos ?? ch.p1
+  return Math.min(base, (to - from) / MIN_POINT_SECONDS)
+}
+
 /** Wall-clock time at progress p, or null when the chapter has no times. */
 export function timeAt(tl: Timeline, p: number): number | null {
   const gap = gapAt(tl, p)

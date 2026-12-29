@@ -13,6 +13,13 @@ import { useThemeColors } from "@/components/map/use-theme-colors"
 import { PointMedia } from "@/components/points/point-media"
 import { PointMediaViewer } from "@/components/points/point-media-viewer"
 import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { ReportButton } from "@/components/reports/report-button"
 import { HoldButton } from "@/components/moderation/moderation-queue"
@@ -23,6 +30,7 @@ import {
   buildTimeline,
   chapterIndexAt,
   gapAt,
+  playbackRateAt,
   posOfPoint,
   routesAt,
   timeAt,
@@ -48,7 +56,7 @@ import { TimelineTrack } from "./timeline-track"
 import { placeLine } from "@/lib/points/place-label"
 import { canBeModerated } from "@/lib/points/visibility"
 
-const SPEEDS = [1, 2, 4]
+const SPEEDS = [0.25, 0.5, 1, 2, 4]
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v))
 
 export function StoryPlayer({
@@ -125,7 +133,7 @@ function Player({
     return pos === null ? 0 : clamp(pos + 1e-4)
   })
   const [playing, setPlaying] = useState(autoplay)
-  const [speedIdx, setSpeedIdx] = useState(0)
+  const [speed, setSpeed] = useState(1)
   const [follow, setFollow] = useState(true)
   const [map, setMap] = useState<MlMap | null>(null)
   const scrubbing = useRef(false)
@@ -133,7 +141,7 @@ function Player({
   const cardRef = useRef<HTMLElement>(null)
   const colors = useThemeColors()
 
-  // Whole story plays in ~10s per chapter at 1×.
+  // ~10s per chapter at 1×. Takes longer when points sit close together (see playbackRateAt).
   const duration = clamp(timeline.chapters.length * 10, 30, 120)
   const ci = chapterIndexAt(timeline, p)
   const chapter = timeline.chapters[ci]
@@ -149,7 +157,7 @@ function Player({
       const dt = Math.min(0.05, (now - last) / 1000)
       last = now
       setP((q) => {
-        const next = q + (dt * SPEEDS[speedIdx]) / duration
+        const next = q + dt * speed * playbackRateAt(timeline, q, duration)
         if (next >= 1) {
           setPlaying(false)
           return 1
@@ -159,7 +167,7 @@ function Player({
       raf = requestAnimationFrame(tick)
     })
     return () => cancelAnimationFrame(raf)
-  }, [playing, speedIdx, duration])
+  }, [playing, speed, duration, timeline])
 
   /* ── map padding keeps clear of the story card ── */
   const padding = (): PaddingOptions => {
@@ -199,7 +207,7 @@ function Player({
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches
     map.flyTo({
       ...cam,
-      duration: reduced ? 0 : scrubbing.current || !playing ? 1100 : 2400 / SPEEDS[speedIdx],
+      duration: reduced ? 0 : scrubbing.current || !playing ? 1100 : 2400 / Math.max(1, speed),
       curve: 1.2,
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only move on chapter/follow changes
@@ -225,7 +233,7 @@ function Player({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement
-      if (e.code === "Space" && !el.closest("button,input,textarea,[role=slider],video,audio")) {
+      if (e.code === "Space" && !el.closest("button,input,textarea,[role=slider],[role=menu],video,audio")) {
         e.preventDefault()
         togglePlay()
       }
@@ -426,13 +434,23 @@ function Player({
               {t !== null && ` · ${formatTime(t)}`}
             </span>
           </div>
-          <button
-            onClick={() => setSpeedIdx((i) => (i + 1) % SPEEDS.length)}
-            aria-label="Playback speed"
-            className="min-w-10 rounded-md border px-2.5 py-1 text-xs font-semibold tabular-nums hover:bg-muted"
-          >
-            {SPEEDS[speedIdx]}×
-          </button>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              aria-label={`Playback speed: ${speed}×`}
+              className="min-w-10 rounded-md border px-2.5 py-1 text-xs font-semibold tabular-nums hover:bg-muted"
+            >
+              {speed}×
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" side="top" className="min-w-24">
+              <DropdownMenuRadioGroup value={String(speed)} onValueChange={(v) => setSpeed(Number(v))}>
+                {SPEEDS.map((s) => (
+                  <DropdownMenuRadioItem key={s} value={String(s)} className="tabular-nums">
+                    {s}×
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
 
