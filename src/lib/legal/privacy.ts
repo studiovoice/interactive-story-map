@@ -14,15 +14,16 @@ export const PRIVACY: LegalSection[] = [
     points: [
       "You don't need an account, and we don't ask for your name or email to look around, share something or report something. Only the exhibition guestbook asks for a name, and it's optional.",
       "We don't show ads, sell your information, or use analytics that follow you around.",
-      "Files you upload can contain hidden details, such as where a photo was taken. Please read the next part before you share one.",
+      "Videos and recordings you upload can contain hidden details, such as where they were made. Please read the next part before you share one.",
     ],
   },
   {
     heading: "When you share something",
     points: [
       "We keep what you send: the text, the place, the time, any file and links, plus which terms you agreed to and when. Only the VOICE team can see it until it's published. After that, anyone can.",
-      "Photos, videos and recordings can hold hidden details, such as GPS location, the time and the device. The form tells you if we don't remove them at the moment. If we don't, people who open the published file may be able to read them. Faces and voices may also identify people, and we may not blur or change them.",
-      'If you choose "Hide the exact spot", we store and show a shifted location and the name of the general area, not the exact spot. To find that area\'s name, we send the spot to our place search service once. Your file may still hold the exact spot in its hidden details.',
+      "Before a photo is uploaded, your browser makes a new copy of it without hidden details such as GPS location, the time and the device. We never get the original. If the photo says when it was taken, the form fills in that time for you to check.",
+      "Videos and recordings can hold the same hidden details. The form tells you if we don't remove them at the moment. If we don't, people who open the published file may be able to read them. Faces and voices may also identify people, and we may not blur or change them.",
+      'If you choose "Hide the exact spot", we store and show a shifted location and the name of the general area, not the exact spot. To find that area\'s name, we send the spot to our place search service once. A video or recording may still hold the exact spot in its hidden details.',
     ],
   },
   {

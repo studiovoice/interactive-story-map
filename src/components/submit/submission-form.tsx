@@ -32,6 +32,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { cleanPhoto } from "@/lib/clean-photo"
 import {
   webUrlSchema,
   type LngLat,
@@ -63,13 +64,13 @@ const KIND_ICON: Record<MediaKind, typeof FileIcon> = {
   document: FileIcon,
 }
 
-/** The file picked in the browser. */
+/** The file picked in the browser. A photo is the cleaned copy (see `cleanPhoto`), never the original. */
 type Picked = { file: File; kind: MediaKind; preview: string | null }
 type Errors = Record<string, string[] | undefined>
 /** The time field. `from` says who filled it in, so a photo's own time only replaces what wasn't typed. */
 type When = { value: string; known: boolean; rough: boolean; from: "typed" | "photo" | "last" }
 const NO_TIME: When = { value: "", known: true, rough: false, from: "typed" }
-type Stage = "idle" | "checking" | "uploading" | "saving" | "done"
+type Stage = "idle" | "preparing" | "checking" | "uploading" | "saving" | "done"
 
 /**
  * The public submission form. Anonymous: no name or email. Files stay in the browser until the
@@ -81,7 +82,10 @@ export function SubmissionForm({
   cleansFiles,
 }: {
   siteKey: string
-  /** Hidden data is removed from files (see lib/jobs/config.ts). When not, the form warns about it. */
+  /**
+   * Hidden data is removed from uploaded files (see lib/jobs/config.ts). When not, the form warns about it.
+   * Photos are cleaned here in the browser either way.
+   */
   cleansFiles: boolean
 }) {
   const [title, setTitle] = useState("")
@@ -110,8 +114,8 @@ export function SubmissionForm({
     precision === "exact" ? null : precision === "obscured" ? DEFAULT_OBSCURED_RADIUS : DEFAULT_APPROX_RADIUS
   const busy = stage !== "idle" && stage !== "done"
 
-  /** Picks the one file, replacing any picked before. */
-  function pickFile(file: File | undefined) {
+  /** Picks the one file, replacing any picked before. A photo is cleaned first. */
+  async function pickFile(file: File | undefined) {
     if (!file) return
     if (!PUBLIC_MIME_TYPES.includes(file.type)) {
       setErrors((e) => ({
@@ -120,12 +124,26 @@ export function SubmissionForm({
       }))
       return
     }
+    const kind = kindOf(file.type)
+    let toSend = file
+    if (kind === "image") {
+      setStage("preparing")
+      const blob = await cleanPhoto(file)
+      setStage("idle")
+      if (!blob) {
+        setErrors((e) => ({
+          ...e,
+          media: [`${file.name} can't be opened here. Try another photo, or a screenshot of it.`],
+        }))
+        return
+      }
+      toSend = new File([blob], `${file.name.replace(/\.[^.]*$/, "") || "photo"}.jpg`, { type: blob.type })
+      // Fill in the time from the photo, for the visitor to check. Only the original has it.
+      void fillTimeFromPhoto(file)
+    }
     setErrors((e) => ({ ...e, media: undefined }))
     if (picked?.preview) URL.revokeObjectURL(picked.preview)
-    const kind = kindOf(file.type)
-    setPicked({ file, kind, preview: kind === "image" ? URL.createObjectURL(file) : null })
-    // Fill in the time from the photo, for the visitor to check.
-    if (kind === "image") void fillTimeFromPhoto(file)
+    setPicked({ file: toSend, kind, preview: kind === "image" ? URL.createObjectURL(toSend) : null })
   }
 
   async function fillTimeFromPhoto(file: File) {
@@ -432,7 +450,7 @@ export function SubmissionForm({
                 accept={PUBLIC_ACCEPT_ATTRIBUTE}
                 className="hidden"
                 onChange={(e) => {
-                  pickFile(e.target.files?.[0])
+                  void pickFile(e.target.files?.[0])
                   e.target.value = ""
                 }}
               />
@@ -456,7 +474,15 @@ export function SubmissionForm({
                     disabled={busy}
                     onClick={() => fileInput.current?.click()}
                   >
-                    <RefreshCwIcon /> Replace
+                    {stage === "preparing" ? (
+                      <>
+                        <LoaderIcon className="animate-spin" /> Preparing…
+                      </>
+                    ) : (
+                      <>
+                        <RefreshCwIcon /> Replace
+                      </>
+                    )}
                   </Button>
                   <Button
                     type="button"
@@ -472,23 +498,36 @@ export function SubmissionForm({
               ) : (
                 <div>
                   <Button type="button" variant="outline" disabled={busy} onClick={() => fileInput.current?.click()}>
-                    <UploadIcon /> Add a file
+                    {stage === "preparing" ? (
+                      <>
+                        <LoaderIcon className="animate-spin" /> Preparing your photo…
+                      </>
+                    ) : (
+                      <>
+                        <UploadIcon /> Add a file
+                      </>
+                    )}
                   </Button>
                 </div>
               )}
               <FieldDescription>
                 One file per submission. To share more, send this one first, then add another from the same place.
-                {cleansFiles && " We remove hidden information such as GPS coordinates before anyone sees it."}
+                {cleansFiles
+                  ? " We remove hidden information such as GPS coordinates before anyone sees it."
+                  : " Hidden information such as GPS coordinates is removed from photos before they're uploaded."}
               </FieldDescription>
-              {!cleansFiles && (
+              {!cleansFiles && (!picked || picked.kind === "image") && (
+                <FieldDescription>We don&apos;t blur faces, or clean videos and recordings yet.</FieldDescription>
+              )}
+              {!cleansFiles && (picked?.kind === "video" || picked?.kind === "audio") && (
                 <p role="note" className="flex gap-2 border border-amber-500/50 bg-amber-500/10 p-3 text-sm">
                   <TriangleAlertIcon
                     className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400"
                     aria-hidden
                   />
                   <span>
-                    We don&apos;t remove hidden details from files or blur faces yet. If yours is published, people may
-                    be able to see where it was taken, even if you hide the exact spot.
+                    We don&apos;t remove hidden details from videos and recordings or blur faces yet. If yours is
+                    published, people may be able to see where it was taken, even if you hide the exact spot.
                   </span>
                 </p>
               )}
@@ -579,7 +618,7 @@ export function SubmissionForm({
 
         <div>
           <Button type="submit" size="lg" disabled={busy}>
-            {busy && <LoaderIcon className="animate-spin" />}
+            {busy && stage !== "preparing" && <LoaderIcon className="animate-spin" />}
             {stage === "checking"
               ? "Checking…"
               : stage === "uploading"
@@ -608,7 +647,7 @@ function kindOf(mime: string): MediaKind {
 
 /**
  * When a photo was taken, from its EXIF data, as local wall-clock time ("YYYY-MM-DDTHH:mm"), or
- * null. Read in the browser only; the file is uploaded as it is (metadata is stripped on the server).
+ * null. Read in the browser only: the uploaded copy doesn't have it (see `cleanPhoto`).
  */
 async function photoTime(file: File): Promise<string | null> {
   try {

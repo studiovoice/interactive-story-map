@@ -44,7 +44,7 @@ export const TERMS: LegalSection[] = [
     points: [
       "If people can be recognized, they agreed to be shown, or the files were taken in public and sharing them won't put anyone at risk.",
       'Be careful with anyone who could be harmed by being identified, such as protesters, minors, or people without secure immigration status. If in doubt, choose "Hide the exact spot" and leave faces out.',
-      "Files can hold hidden details, such as where a photo was taken. The form tells you if we don't remove them at the moment. Don't rely on us to blur faces.",
+      "Videos and recordings can hold hidden details, such as where they were made. The form tells you if we don't remove them at the moment. Don't rely on us to blur faces.",
     ],
   },
   {
