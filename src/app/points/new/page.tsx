@@ -8,6 +8,7 @@ import { PointForm } from "@/components/points/point-form"
 import { requireStaff } from "@/lib/auth/page"
 import { can } from "@/lib/auth/permissions"
 import type { LngLat } from "@/lib/domain/schema"
+import { mediaProcessingEnabled } from "@/lib/jobs/config"
 import { getMapPoints, getVocab } from "@/lib/queries"
 
 export const metadata: Metadata = { title: "New point" }
@@ -36,7 +37,12 @@ async function NewPoint({ searchParams }: Pick<PageProps<"/points/new">, "search
     typeof lng === "string" && typeof lat === "string" && Number.isFinite(x) && Number.isFinite(y) ? [x, y] : null
   return (
     <FreshOnNavigate>
-      <PointForm context={points} initialLocation={initialLocation} vocab={vocab} />
+      <PointForm
+        context={points}
+        initialLocation={initialLocation}
+        vocab={vocab}
+        cleansFiles={mediaProcessingEnabled()}
+      />
     </FreshOnNavigate>
   )
 }

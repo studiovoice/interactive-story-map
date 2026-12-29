@@ -32,7 +32,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { cleanPhoto } from "@/lib/clean-photo"
+import { cleanPhotoFile } from "@/lib/clean-photo"
 import {
   webUrlSchema,
   type LngLat,
@@ -50,6 +50,7 @@ import { startSubmission, submitPoint } from "@/lib/submissions/actions"
 import type { PublicSubmission } from "@/lib/submissions/schema"
 import { TERMS_SUMMARY } from "@/lib/legal/terms"
 import { SOURCING_OPTIONS, TEXT_TYPE_OPTIONS } from "@/lib/points/text-options"
+import { uploadWarning } from "@/lib/upload-warning"
 import { Turnstile } from "./turnstile"
 
 const TEXT_TYPES = TEXT_TYPE_OPTIONS.map((t) =>
@@ -128,16 +129,16 @@ export function SubmissionForm({
     let toSend = file
     if (kind === "image") {
       setStage("preparing")
-      const blob = await cleanPhoto(file)
+      const cleaned = await cleanPhotoFile(file)
       setStage("idle")
-      if (!blob) {
+      if (!cleaned) {
         setErrors((e) => ({
           ...e,
           media: [`${file.name} can't be opened here. Try another photo, or a screenshot of it.`],
         }))
         return
       }
-      toSend = new File([blob], `${file.name.replace(/\.[^.]*$/, "") || "photo"}.jpg`, { type: blob.type })
+      toSend = cleaned
       // Fill in the time from the photo, for the visitor to check. Only the original has it.
       void fillTimeFromPhoto(file)
     }
@@ -289,6 +290,7 @@ export function SubmissionForm({
     )
   }
 
+  const fileWarning = uploadWarning(picked?.kind ?? null, cleansFiles)
   const err = (k: string) => errors[k]?.map((message) => ({ message }))
 
   return (
@@ -516,19 +518,13 @@ export function SubmissionForm({
                   ? " We remove hidden information such as GPS coordinates before anyone sees it."
                   : " Hidden information such as GPS coordinates is removed from photos before they're uploaded."}
               </FieldDescription>
-              {!cleansFiles && (!picked || picked.kind === "image") && (
-                <FieldDescription>We don&apos;t blur faces, or clean videos and recordings yet.</FieldDescription>
-              )}
-              {!cleansFiles && (picked?.kind === "video" || picked?.kind === "audio") && (
+              {fileWarning && (
                 <p role="note" className="flex gap-2 border border-amber-500/50 bg-amber-500/10 p-3 text-sm">
                   <TriangleAlertIcon
                     className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400"
                     aria-hidden
                   />
-                  <span>
-                    We don&apos;t remove hidden details from videos and recordings or blur faces yet. If yours is
-                    published, people may be able to see where it was taken, even if you hide the exact spot.
-                  </span>
+                  <span>{fileWarning}</span>
                 </p>
               )}
               <FieldError errors={err("media")} />

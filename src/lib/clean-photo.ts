@@ -26,3 +26,9 @@ export async function cleanPhoto(file: File): Promise<Blob | null> {
   image.close()
   return new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.88))
 }
+
+/** `cleanPhoto` as a file to upload in the original's place: the same name, ending in .jpg. */
+export async function cleanPhotoFile(file: File): Promise<File | null> {
+  const blob = await cleanPhoto(file)
+  return blob && new File([blob], `${file.name.replace(/\.[^.]*$/, "") || "photo"}.jpg`, { type: blob.type })
+}

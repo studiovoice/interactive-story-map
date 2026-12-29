@@ -10,6 +10,7 @@ import { PointMetadataForm } from "@/components/points/point-metadata-form"
 import { requireStaff } from "@/lib/auth/page"
 import { can } from "@/lib/auth/permissions"
 import { getViewer } from "@/lib/auth/server"
+import { mediaProcessingEnabled } from "@/lib/jobs/config"
 import { getMapPoints, getPoint, getVocab } from "@/lib/queries"
 
 export async function generateMetadata({ params }: PageProps<"/points/[pointId]/edit">): Promise<Metadata> {
@@ -41,7 +42,13 @@ async function EditPoint({ params }: Pick<PageProps<"/points/[pointId]/edit">, "
       <>
         <PageHeader title="Edit point" />
         <FreshOnNavigate>
-          <PointForm key={point.updatedAt} point={point} context={points} vocab={vocab} />
+          <PointForm
+            key={point.updatedAt}
+            point={point}
+            context={points}
+            vocab={vocab}
+            cleansFiles={mediaProcessingEnabled()}
+          />
         </FreshOnNavigate>
       </>
     )

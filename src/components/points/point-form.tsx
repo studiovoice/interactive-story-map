@@ -8,6 +8,7 @@ import {
   PlusIcon,
   ShieldIcon,
   Trash2Icon,
+  TriangleAlertIcon,
   UploadIcon,
 } from "lucide-react"
 import { useRouter } from "next/navigation"
@@ -31,6 +32,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { createMediaUpload, createPoint, deletePoint, updatePoint } from "@/lib/actions"
+import { cleanPhotoFile } from "@/lib/clean-photo"
 import { newId } from "@/lib/ids"
 import {
   mediaKinds,
@@ -54,7 +56,8 @@ import {
 } from "@/lib/location"
 import { SOURCING_OPTIONS, TEXT_TYPE_OPTIONS } from "@/lib/points/text-options"
 import { uploadsEnabled } from "@/lib/storage/client"
-import { ACCEPT_ATTRIBUTE } from "@/lib/storage/rules"
+import { ACCEPT_ATTRIBUTE, mediaKindForMime } from "@/lib/storage/rules"
+import { uploadWarning } from "@/lib/upload-warning"
 import { LocationPicker } from "./location-picker"
 import { IssuePicker, SpaceTypeSelect, type Vocab } from "./label-fields"
 import { PointMedia } from "./point-media"
@@ -90,13 +93,29 @@ function readDuration(file: File, kind: "video" | "audio"): Promise<number | und
   })
 }
 
+/** The warning for the form's file (see `uploadWarning`). Linked files aren't ours to clean. */
+function fileWarningFor(file: MediaAsset | null, cleansFiles: boolean): string | null {
+  if (file && file.source !== "storage") return null
+  // Even the worker can only hide a PDF's old metadata, not erase it (see worker/process.ts).
+  if (file?.kind === "document" && file.storageKey?.toLowerCase().endsWith(".pdf")) {
+    return "Hidden details in PDFs, such as the author's name, can't be fully removed. If this is published, people may be able to read them."
+  }
+  return uploadWarning(file?.kind ?? null, cleansFiles || !!file?.processedAt)
+}
+
 export function PointForm({
   point,
   context,
   initialLocation,
   vocab,
+  cleansFiles,
 }: {
   point?: Point
+  /**
+   * The worker removes hidden data from uploaded files (see lib/jobs/config.ts). When not, the form warns
+   * about it. Photos are cleaned here in the browser either way.
+   */
+  cleansFiles: boolean
   /** Issues and space types to label with. */
   vocab: Vocab
   /** Other points, shown faintly on the location map. */
@@ -133,10 +152,18 @@ export function PointForm({
   /** The name of the file being uploaded, if any. */
   const [uploading, setUploading] = useState<string | null>(null)
 
-  /** Upload straight to the bucket: ask the server for a presigned PUT, then send the file. Replaces the current file. */
-  async function uploadFile(file: File) {
-    setUploading(file.name)
+  /**
+   * Upload straight to the bucket: ask the server for a presigned PUT, then send the file. Replaces the current file.
+   * A photo is cleaned first (see `cleanPhoto`), so its original is never uploaded.
+   */
+  async function uploadFile(picked: File) {
+    setUploading(picked.name)
     try {
+      const file = mediaKindForMime(picked.type) === "image" ? await cleanPhotoFile(picked) : picked
+      if (!file) {
+        toast.error(`“${picked.name}” can't be opened in this browser. Save it as a JPEG and upload that.`)
+        return
+      }
       const res = await createMediaUpload({ fileName: file.name, mimeType: file.type, size: file.size })
       if (!res.ok) {
         toast.error(res.error)
@@ -159,11 +186,13 @@ export function PointForm({
       }))
     } catch (err) {
       console.error(err)
-      toast.error(`Couldn't upload “${file.name}”. Please try again.`)
+      toast.error(`Couldn't upload “${picked.name}”. Please try again.`)
     } finally {
       setUploading(null)
     }
   }
+
+  const fileWarning = uploadsEnabled ? fileWarningFor(media, cleansFiles) : null
 
   const [textType, setTextType] = useState<TextType>(point?.textType ?? "description")
   const [textSourceUrl, setTextSourceUrl] = useState(point?.textSourceUrl ?? "")
@@ -390,6 +419,7 @@ export function PointForm({
           <FieldDescription>
             A point holds one file. {uploadsEnabled ? "Upload it or link to it by URL." : "Link to it by URL."} Points
             without a file show a generated placeholder.
+            {uploadsEnabled && " Hidden data such as GPS is removed from photos before they're uploaded."}
           </FieldDescription>
           <div className="flex flex-col gap-2">
             {media && (
@@ -543,6 +573,12 @@ export function PointForm({
                 <LoaderIcon className="size-4 animate-spin" />
                 <span className="truncate">Uploading {uploading}…</span>
               </div>
+            )}
+            {fileWarning && (
+              <p role="note" className="flex gap-2 border border-amber-500/50 bg-amber-500/10 p-3 text-sm">
+                <TriangleAlertIcon className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
+                <span>{fileWarning}</span>
+              </p>
             )}
           </div>
           <FieldDescription>The file can record where it came from and a link to credit the source.</FieldDescription>
