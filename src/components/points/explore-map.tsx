@@ -229,7 +229,9 @@ export function ExploreMap({ points, linkedId }: { points: MapPoint[]; linkedId?
       </MapView>
 
       {/* Top-left: search */}
-      <div className="absolute top-3 right-3 left-14 z-10 flex flex-wrap items-center gap-2 md:right-auto">
+      <div
+        className="absolute top-3 right-3 left-14 z-10 flex flex-wrap items-center gap-2 md:right-auto md:w-96"
+      >
         <SearchCombobox
           value={query}
           onValueChange={setQuery}
@@ -239,7 +241,7 @@ export function ExploreMap({ points, linkedId }: { points: MapPoint[]; linkedId?
           inputClassName="h-8 bg-popover/95 shadow-sm backdrop-blur"
           groups={[
             {
-              label: `Points${pointSearch.total > 5 ? ` (closest 5)` : ""}`,
+              label: `Points${pointSearch.total > 5 ? ` (closest 5 of ${pointSearch.total})` : ""}`,
               loading: pointSearch.loading && !pointSearch.top.length,
               empty: !pointSearch.active
                 ? "Type 2+ letters to search points"
@@ -267,16 +269,6 @@ export function ExploreMap({ points, linkedId }: { points: MapPoint[]; linkedId?
           ]}
           footer={placeSearch.active ? placeSearch.credit : "Typing filters the points on the map."}
         />
-        <span
-          className={cn(
-            "rounded-md border bg-popover/95 px-2.5 py-1 text-xs text-muted-foreground shadow-sm backdrop-blur",
-            !pointSearch.ids && "hidden sm:inline",
-          )}
-        >
-          {pointSearch.ids
-            ? `${pointSearch.total} ${pointSearch.total === 1 ? "match" : "matches"}`
-            : "Click a point to see its details"}
-        </span>
         <Button
           size="xs"
           variant="outline"
