@@ -11,8 +11,8 @@ import {
   StickyNoteIcon,
   VideoIcon,
 } from "lucide-react"
-import { useRouter } from "next/navigation"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useRouter, useSearchParams } from "next/navigation"
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 import { AreaLayer } from "@/components/map/area-layer"
 import { useRegisterActiveMap } from "@/components/map/active-map"
 import { MapControl } from "@/components/map/map-control"
@@ -45,13 +45,14 @@ const AREA_MIN_ZOOM = 12
 /** How close the map opens on a point given in the URL. */
 const LINKED_POINT_ZOOM = 15
 
-/** Keep `?point=` in the address bar in step with the open point, so it can be shared or reloaded. */
+/** Open (or close) a point: `?point=` in the address bar says which one is open, so it can be shared or reloaded. */
 function setPointParam(id: string | null) {
   const params = new URLSearchParams(window.location.search)
   if (id) params.set("point", id)
   else params.delete("point")
   const s = params.toString()
   // The native history API: no navigation, so the page (and every point) isn't fetched again.
+  // useSearchParams still picks it up.
   window.history.replaceState(null, "", s ? `?${s}` : window.location.pathname)
 }
 
@@ -65,12 +66,16 @@ function viewBox(map: MlMap): BBox | undefined {
   return [wrap(b.getWest()), lat(b.getSouth()), wrap(b.getEast()), lat(b.getNorth())]
 }
 
-/** `initialPointId` (from `?point=`) opens that point when the map loads, if it's on the map. */
-export function ExploreMap({ points, initialPointId }: { points: MapPoint[]; initialPointId?: string }) {
+/**
+ * The point in `?point=` is the open one. Next.js keeps this page (and its state) alive while you're on
+ * other pages, so a link to another point has to work on a map that's already been open.
+ * `linkedId` is the `?point=` the server loaded `points` for.
+ */
+export function ExploreMap({ points, linkedId }: { points: MapPoint[]; linkedId?: string }) {
   const router = useRouter()
   const [map, setMap] = useState<MlMap | null>(null)
   const [query, setQuery] = useState("")
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const selectedId = useSearchParams().get("point")
   const [nearbyIds, setNearbyIds] = useState<string[]>([])
   const [dropMode, setDropMode] = useState(false)
   // Adding points is for staff (the public can submit points later, through their own form).
@@ -96,9 +101,11 @@ export function ExploreMap({ points, initialPointId }: { points: MapPoint[]; ini
   const selected = selectedId ? (byId.get(selectedId) ?? null) : null
 
   const coords = useMemo(() => points.map((p) => p.location), [points])
-  // Called when the map is created, after the saved settings are readable.
+  // Called when the map is created (again each time you come back to this page), after the saved settings
+  // are readable. Reads the address bar because MapView keeps the first version of this function.
   const [initialView] = useState(() => () => {
-    const linked = initialPointId ? byId.get(initialPointId) : undefined
+    const id = new URLSearchParams(window.location.search).get("point")
+    const linked = id ? byId.get(id) : undefined
     return linked ? { center: linked.location, zoom: LINKED_POINT_ZOOM } : startView(getSettings(), coords)
   })
   const home = homeView(settings, coords)
@@ -112,14 +119,29 @@ export function ExploreMap({ points, initialPointId }: { points: MapPoint[]; ini
   }, [map])
   useRegisterActiveMap(map)
 
-  // Open the point from the URL once the map is ready (only on first load).
-  const openedLinked = useRef(false)
-  useEffect(() => {
-    if (!map || openedLinked.current) return
-    openedLinked.current = true
-    if (initialPointId && byId.has(initialPointId)) select(initialPointId)
-    else if (initialPointId) setPointParam(null) // not on the map (deleted, or a bad link)
+  // MapView removes the map when this page is hidden and makes a new one when it's shown again.
+  useEffect(() => () => setMap(null), [])
+
+  // Move the map to the open point when it was opened by a link or the back button, not by select().
+  const shown = useRef<{ map: MlMap; id: string } | null>(null)
+  const syncToUrl = useEffectEvent((map: MlMap) => {
+    const last = shown.current?.map === map ? shown.current.id : null
+    if (selectedId === last) return
+    if (!selectedId) {
+      shown.current = null
+      map.easeTo({ padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 400 })
+      return
+    }
+    const point = byId.get(selectedId)
+    if (point) {
+      map.jumpTo({ center: point.location, zoom: Math.max(map.getZoom(), LINKED_POINT_ZOOM) })
+      select(selectedId)
+    } else if (selectedId === linkedId) setPointParam(null) // not on the map (deleted, or a bad link)
+    // Otherwise the points for this link are still loading.
   })
+  useEffect(() => {
+    if (map) syncToUrl(map)
+  }, [map, selectedId, byId, linkedId])
 
   function select(id: string, keepNearby = false) {
     const point = byId.get(id)
@@ -137,7 +159,7 @@ export function ExploreMap({ points, initialPointId }: { points: MapPoint[]; ini
           .map((p) => p.id),
       )
     }
-    setSelectedId(id)
+    shown.current = { map, id }
     setPointParam(id)
     const wide = window.matchMedia("(min-width: 768px)").matches
     map.easeTo({
@@ -148,9 +170,7 @@ export function ExploreMap({ points, initialPointId }: { points: MapPoint[]; ini
   }
 
   function close() {
-    setSelectedId(null)
     setPointParam(null)
-    map?.easeTo({ padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 400 })
   }
 
   function onMapClick(e: MapMouseEvent) {
