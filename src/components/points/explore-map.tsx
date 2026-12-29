@@ -26,7 +26,7 @@ import { SearchCombobox } from "@/components/search/search-combobox"
 import { usePlaceSearch } from "@/components/search/use-place-search"
 import { usePointSearch } from "@/components/search/use-point-search"
 import { Button } from "@/components/ui/button"
-import type { MapPoint, MediaKind } from "@/lib/domain/schema"
+import type { LngLat, MapPoint, MediaKind } from "@/lib/domain/schema"
 import type { PlaceResult } from "@/lib/geocoding/types"
 import { getSettings, useSettings } from "@/lib/settings"
 import { formatCaptured } from "@/lib/time"
@@ -64,6 +64,23 @@ function viewBox(map: MlMap): BBox | undefined {
   const lat = (v: number) => Math.max(-90, Math.min(90, v))
   // After wrapping, west > east means the view crosses the antimeridian (the store handles that).
   return [wrap(b.getWest()), lat(b.getSouth()), wrap(b.getEast()), lat(b.getNorth())]
+}
+
+/** Whether a point can be seen: inside the map, on the near side of the globe, and not under one of `covers`. */
+function isInView(map: MlMap, location: LngLat, covers: (Element | null)[]): boolean {
+  // The copy of the point nearest the center, in case the view is just across the antimeridian.
+  const at = map.getCenter()
+  at.lng = location[0] + 360 * Math.round((at.lng - location[0]) / 360)
+  at.lat = location[1]
+  if (map.transform.isLocationOccluded(at)) return false
+  const { x, y } = map.project(at)
+  const box = map.getContainer().getBoundingClientRect()
+  if (x < 0 || y < 0 || x > box.width || y > box.height) return false
+  const [px, py] = [x + box.left, y + box.top]
+  return !covers.some((el) => {
+    const r = el?.getBoundingClientRect()
+    return r && px >= r.left && px <= r.right && py >= r.top && py <= r.bottom
+  })
 }
 
 /**
@@ -143,6 +160,25 @@ export function ExploreMap({ points, linkedId }: { points: MapPoint[]; linkedId?
     if (map) syncToUrl(map)
   }, [map, selectedId, byId, linkedId])
 
+  // The open point's id while it's out of view, to offer a way back. Checked when the map stops moving,
+  // so the button doesn't flash while the map is on its way to a point.
+  const panelRef = useRef<HTMLElement>(null)
+  const searchRef = useRef<HTMLDivElement>(null)
+  const [lostId, setLostId] = useState<string | null>(null)
+  const checkInView = useEffectEvent((map: MlMap) => {
+    setLostId(selected && !isInView(map, selected.location, [panelRef.current, searchRef.current]) ? selected.id : null)
+  })
+  useEffect(() => {
+    if (!map) return
+    const check = () => checkInView(map)
+    map.on("moveend", check)
+    map.on("resize", check)
+    return () => {
+      map.off("moveend", check)
+      map.off("resize", check)
+    }
+  }, [map])
+
   function select(id: string, keepNearby = false) {
     const point = byId.get(id)
     if (!map || !point) return
@@ -161,8 +197,13 @@ export function ExploreMap({ points, linkedId }: { points: MapPoint[]; linkedId?
     }
     shown.current = { map, id }
     setPointParam(id)
+    centerOn(point)
+  }
+
+  /** Move to a point at the current zoom, leaving room for the panel. */
+  function centerOn(point: MapPoint) {
     const wide = window.matchMedia("(min-width: 768px)").matches
-    map.easeTo({
+    map?.easeTo({
       center: point.location,
       padding: { top: 0, bottom: wide ? 0 : 260, left: 0, right: wide ? 344 : 0 },
       duration: 600,
@@ -230,6 +271,7 @@ export function ExploreMap({ points, linkedId }: { points: MapPoint[]; linkedId?
 
       {/* Top-left: search */}
       <div
+        ref={searchRef}
         className="absolute top-3 right-3 left-14 z-10 flex flex-wrap items-center gap-2 md:right-auto md:w-96"
       >
         <SearchCombobox
@@ -311,6 +353,7 @@ export function ExploreMap({ points, linkedId }: { points: MapPoint[]; linkedId?
       {selected && (
         <PointDetailPanel
           key={selected.id}
+          ref={panelRef}
           summary={selected}
           detail={details.detail}
           loading={details.loading}
@@ -318,6 +361,7 @@ export function ExploreMap({ points, linkedId }: { points: MapPoint[]; linkedId?
           onRetry={details.retry}
           nearby={nearbyIds.map((id) => byId.get(id)).filter((p): p is MapPoint => !!p)}
           onSelect={(id) => select(id, true)}
+          onBackToPoint={lostId === selected.id ? () => centerOn(selected) : undefined}
           onClose={close}
           className="absolute inset-x-3 bottom-3 z-20 max-h-[55%] md:inset-x-auto md:top-3 md:right-3 md:max-h-none md:w-80"
         />

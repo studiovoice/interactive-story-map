@@ -1,6 +1,6 @@
 "use client"
 
-import { CalendarIcon, GlobeOffIcon, MapPinIcon, PencilIcon, PlayIcon, XIcon } from "lucide-react"
+import { CalendarIcon, CrosshairIcon, GlobeOffIcon, MapPinIcon, PencilIcon, PlayIcon, XIcon } from "lucide-react"
 import Link from "next/link"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -27,8 +27,10 @@ export function PointDetailPanel({
   onRetry,
   nearby,
   onSelect,
+  onBackToPoint,
   onClose,
   className,
+  ref,
 }: {
   /** What the map already knows; shown while the details load. */
   summary: MapPoint
@@ -39,8 +41,11 @@ export function PointDetailPanel({
   /** Other points stacked at the same spot on screen (including this one). */
   nearby: MapPoint[]
   onSelect: (id: string) => void
+  /** Moves the map back to this point. Only passed while the point is out of view; shows the button. */
+  onBackToPoint?: () => void
   onClose: () => void
   className?: string
+  ref?: React.Ref<HTMLElement>
 }) {
   const point = detail?.point
   const usage = detail?.usage ?? []
@@ -56,6 +61,7 @@ export function PointDetailPanel({
   const reviewable = inReview && point.processingStatus === "ready"
   return (
     <aside
+      ref={ref}
       aria-label="Point details"
       className={cn(
         "flex flex-col overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-lg",
@@ -151,6 +157,13 @@ export function PointDetailPanel({
           </>
         )}
       </div>
+      {onBackToPoint && (
+        <div className="shrink-0 border-t p-2">
+          <Button variant="outline" size="sm" className="w-full" onClick={onBackToPoint}>
+            <CrosshairIcon /> Back to point
+          </Button>
+        </div>
+      )}
       {usage.map((u) => (
         <div key={u.chapterId} className="flex shrink-0 items-center gap-2 border-t bg-muted py-1.5 pr-2 pl-3">
           <div className="flex min-w-0 flex-1 flex-col">
