@@ -26,9 +26,6 @@ export function HomeFooter() {
           <a href="https://www.instagram.com/studiovoice_official/" target="_blank" rel="noreferrer" className={link}>
             Instagram
           </a>
-          <Link href="/submit" className={link}>
-            Share something
-          </Link>
           <Link href="/terms" className={link}>
             Terms
           </Link>

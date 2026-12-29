@@ -1,4 +1,4 @@
-import { ArrowRightIcon, ArrowUpRightIcon, PenLineIcon } from "lucide-react"
+import { ArrowRightIcon, PenLineIcon } from "lucide-react"
 import Link from "next/link"
 import { HeroMap } from "@/components/home/hero-map"
 import { HomeContainer } from "@/components/home/section"
@@ -36,11 +36,6 @@ export function Hero() {
             </Link>
           </Button>
           {/* The dark outline style is see-through, and the route runs behind these buttons. */}
-          <Button asChild variant="outline" className="h-11 px-5 dark:bg-card dark:hover:bg-muted">
-            <Link href="/submit">
-              Share something <ArrowUpRightIcon />
-            </Link>
-          </Button>
           <Button asChild variant="outline" className="h-11 px-5 dark:bg-card dark:hover:bg-muted">
             <Link href="/guestbook">
               I was at the {GUESTBOOK.placeName} <PenLineIcon />
