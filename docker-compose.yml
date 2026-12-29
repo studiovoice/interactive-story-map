@@ -1,5 +1,5 @@
 # Local services for development: Postgres (with PostGIS) and S3-compatible storage (RustFS).
-# The app itself runs on the host with `pnpm dev`. See docs/plans/postgres-and-s3.md.
+# The app itself runs on the host with `pnpm dev`. See "Development setup" in README.md.
 #
 #   pnpm services:up      start (waits until healthy, creates the bucket)
 #   pnpm services:down    stop, keep data

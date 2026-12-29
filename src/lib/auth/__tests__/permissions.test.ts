@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest"
 import { can, type Permissions, type Role } from "../permissions"
 
 /**
- * The permission matrix from docs/plans/auth-and-roles.md. A change to a role shows up here, so it's
- * a deliberate decision, not an accident.
+ * What each role may do (docs/content-workflow.md, "Roles"). A change to a role shows up here, so it's a
+ * deliberate decision, not an accident.
  */
 const matrix: [Permissions, { public: boolean; curator: boolean; admin: boolean }][] = [
   [{ point: ["create"] }, { public: false, curator: true, admin: true }],

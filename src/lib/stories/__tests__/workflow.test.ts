@@ -13,7 +13,7 @@ const curator = { id: "usr_cora", role: "curator" as const }
 const admin = { id: "usr_ada", role: "admin" as const }
 const story = (status: StoryStatus, createdBy: string | null = "usr_cora") => ({ status, createdBy })
 
-/** Who may do what in each status; matches the table in docs/plans/submissions-curation-moderation.md. */
+/** Who may do what in each status (see docs/content-workflow.md). */
 describe("story workflow rules", () => {
   it("edit: drafts for staff, nothing in review, published only for admins", () => {
     expect([canEditStory(curator, story("draft")), canEditStory(admin, story("draft"))]).toEqual([true, true])

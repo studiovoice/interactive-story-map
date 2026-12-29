@@ -167,7 +167,7 @@ export const pointSourceSchema = z.enum(pointSources)
 export type PointSource = z.infer<typeof pointSourceSchema>
 
 /**
- * Where a point is in the content workflow (docs/plans/submissions-curation-moderation.md):
+ * Where a point is in the content workflow (docs/content-workflow.md):
  * - `submitted`: a public submission waiting for screening. Only admins see it.
  * - `accepted`: in the pool, for curators to use in stories. Staff-added points start here.
  * - `rejected`: turned down at screening or removed by a moderator; purged after a while.
@@ -341,7 +341,7 @@ export type Collection = z.infer<typeof collectionSchema>
 /* ───────────────────────── Stories ───────────────────────── */
 
 /**
- * Where a story is in review (docs/plans/submissions-curation-moderation.md):
+ * Where a story is in review (docs/content-workflow.md):
  *   draft ──submit──► in_review ──approve──► published
  *     ▲                  │                      │
  *     └─request changes──┘                      │

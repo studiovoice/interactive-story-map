@@ -158,7 +158,7 @@ const calls: Record<string, () => Promise<{ ok: boolean; error?: string }>> = {
   },
 }
 
-/** Who may call what (docs/plans/auth-and-roles.md). */
+/** Who may call what (docs/content-workflow.md, "Roles"). */
 const allowed: Record<string, Role[]> = {
   createPoint: ["curator", "admin"],
   updatePoint: ["admin"],

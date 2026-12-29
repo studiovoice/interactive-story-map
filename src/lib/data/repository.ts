@@ -132,7 +132,7 @@ export interface PointRepository {
   processingCounts(): Promise<{ processing: number; failed: number }>
   /**
    * Lightweight rows for drawing points on a map.
-   * Stage 2 (see README): takes a map tile / bbox and returns only the points (or clusters) in it.
+   * Stage 2 (see docs/maps.md): takes a map tile / bbox and returns only the points (or clusters) in it.
    * `isPublic` is whether the public can see it, for any audience. `status` narrows staff reads (the pool: `accepted`).
    * `linkedId` is a point opened by its link: included even if it isn't listed, if the audience may see it.
    * Guestbook entries are never listed: they'd all sit on one spot.
@@ -338,7 +338,7 @@ export type JobClaim = { job: Job | null; timedOut: Job[] }
 
 /**
  * Reports from the public (and staff) about points and stories, and moderators' decisions
- * (docs/plans/submissions-curation-moderation.md, "Reports and moderation").
+ * (docs/content-workflow.md, "Reports and takedowns").
  */
 export interface ModerationRepository {
   /**

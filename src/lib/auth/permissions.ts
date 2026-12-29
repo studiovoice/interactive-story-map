@@ -2,14 +2,14 @@
  * Roles and what they may do. One list for the server (Better Auth's admin plugin checks it) and
  * the browser (to hide buttons). Pure: no `server-only`, scripts and client components import it.
  *
- * Only staff have accounts. The public never signs in (see docs/plans/auth-and-roles.md).
+ * Only staff have accounts. The public never signs in (see docs/staff-sign-in.md).
  *
  *   admin    everything: content, approving uploads, reviewing (publishing) stories, picking
  *            the featured ones, moderating reports, users and roles
  *   curator  collections and draft stories, submitting stories for review, deleting their own
  *            drafts, adding points, and a point's metadata (tags, time, time precision)
  *
- * The full matrix, with what each permission covers: docs/plans/auth-and-roles.md.
+ * The same as a table: docs/content-workflow.md, "Roles". Keep it in step with this file.
  */
 import { createAccessControl } from "better-auth/plugins/access"
 import { defaultStatements } from "better-auth/plugins/admin/access"

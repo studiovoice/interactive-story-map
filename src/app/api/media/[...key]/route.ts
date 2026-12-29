@@ -10,8 +10,8 @@ import { parseStorageKey } from "@/lib/storage/rules"
  *
  * A file is only served to someone who may see its point (the same rule as every other read): for
  * the public, a point in a published story. `tmp/` keys (uploads not saved on a point yet, so the
- * point form can preview them) are for staff only, since only staff can upload for now. Anything
- * else is a 404, so the response doesn't say whether the file exists.
+ * point form can preview them) are for staff only; the public forms preview the file from the
+ * visitor's own device. Anything else is a 404, so the response doesn't say whether the file exists.
  */
 export async function GET(_req: NextRequest, ctx: RouteContext<"/api/media/[...key]">) {
   await connection()
@@ -22,7 +22,6 @@ export async function GET(_req: NextRequest, ctx: RouteContext<"/api/media/[...k
   if (!storage.canUpload || !parsed) return notFound()
 
   if (parsed.prefix === "tmp") {
-    // Public submissions (docs/plans/submissions-curation-moderation.md, C4) will need their own previews.
     if (!(await getViewer())) return notFound()
   } else if (!(await store.points.mediaOwner(parsed.mediaId, { audience: await getAudience() }))) {
     return notFound()

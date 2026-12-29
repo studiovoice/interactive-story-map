@@ -10,7 +10,7 @@
 import { useSyncExternalStore } from "react"
 import type { LngLat } from "@/lib/domain/schema"
 
-/** Where the explore map (and the new-point map) open. See lib/map-start.ts. */
+/** Where the explore map (and the new-point map) open. See components/map/start-view.ts. */
 export const startViews = ["default", "last", "place"] as const
 export type StartView = (typeof startViews)[number]
 

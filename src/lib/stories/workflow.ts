@@ -1,5 +1,5 @@
 /**
- * Who may do what to a story in each status (docs/plans/submissions-curation-moderation.md). Pure,
+ * Who may do what to a story in each status (docs/content-workflow.md). Pure,
  * so the server actions (the real check) and the editor (which buttons to show) agree.
  *
  *   draft      edit, submit, publish directly (admins), delete (admins; curators their own)

@@ -113,7 +113,7 @@ const outer = (table: "points" | "collections" | "stories" | "chapters", column:
 /* ───────────── read helpers (shared by reads and by writes inside transactions) ───────────── */
 
 /*
- * What the public may see (docs/plans/submissions-curation-moderation.md, "Point status"):
+ * What the public may see (docs/content-workflow.md, "From submission to published story"):
  * - a story when it's published and not held;
  * - a point when it's accepted, not held, and in at least one such story.
  * Staff see everything. Every read that differs takes the audience and uses these, so the rule
