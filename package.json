@@ -22,6 +22,7 @@
     "db:reset": "drizzle-kit migrate && tsx scripts/seed-vocab.ts && tsx scripts/seed-db.ts --reset",
     "admin:create": "tsx scripts/create-admin.ts",
     "admin:sign-in-link": "tsx scripts/sign-in-link.ts",
+    "storage:cors": "tsx scripts/storage/set-cors.ts",
     "worker": "tsx worker/main.ts",
     "auth:schema": "auth generate --config scripts/auth-schema.config.ts --output src/lib/data/drizzle/auth-schema.ts --yes"
   },
