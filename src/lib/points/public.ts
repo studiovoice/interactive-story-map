@@ -40,8 +40,8 @@ export function toPublicStory(story: StoryDetail): StoryDetail {
 }
 
 /**
- * The "Added by" label staff see: "Public", "Guestbook", the staff member's name, or "Staff (before sign-in)"
- * for points from before accounts existed. `staffName` looks up a user id.
+ * The "Added by" label staff see: "Public", "Guestbook", the staff member's name, or "Staff" when no
+ * account was recorded (points imported or added before accounts existed). `staffName` looks up a user id.
  */
 export function addedByLabel(
   point: Pick<Point, "source" | "createdBy" | "guestbook">,
@@ -49,6 +49,5 @@ export function addedByLabel(
 ) {
   if (point.guestbook) return "Guestbook"
   if (point.source === "public") return "Public"
-  if (!point.createdBy) return "Staff (before sign-in)"
-  return staffName(point.createdBy) ?? "Staff"
+  return (point.createdBy && staffName(point.createdBy)) || "Staff"
 }

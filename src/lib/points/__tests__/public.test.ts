@@ -75,7 +75,7 @@ describe("public point helpers", () => {
   it("label who added a point", () => {
     const names = (id: string) => (id === "usr_1" ? "Cora Curator" : undefined)
     expect(addedByLabel({ source: "public", createdBy: null }, names)).toBe("Public")
-    expect(addedByLabel({ source: "staff", createdBy: null }, names)).toBe("Staff (before sign-in)")
+    expect(addedByLabel({ source: "staff", createdBy: null }, names)).toBe("Staff")
     expect(addedByLabel({ source: "staff", createdBy: "usr_1" }, names)).toBe("Cora Curator")
     expect(addedByLabel({ source: "staff", createdBy: "usr_gone" }, names)).toBe("Staff")
   })
