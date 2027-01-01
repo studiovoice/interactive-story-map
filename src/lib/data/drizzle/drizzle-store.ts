@@ -128,17 +128,26 @@ const visibleStories = (audience: Audience) =>
 const usablePoint = sql`"points"."status" = 'accepted' and "points"."held_at" is null`
 
 /**
+ * TEMPORARY: points imported from the old platform are public without a story. They're the staff
+ * points that kept their old created date and have a file in our bucket (the sample points in
+ * data/seed.json are as old, but have none). To undo, delete this and its two uses
+ * (`visiblePoints`, `mapList`).
+ */
+const importedPoint = sql`("points"."source" = 'staff' and "points"."created_at" < '2026-04-01T00:00:00Z'
+  and "points"."media" @> '[{"source": "storage"}]'::jsonb)`
+
+/**
  * The points `audience` may see, as a condition on `points` (undefined: all of them). Columns are
  * written out in full: Drizzle prints them unqualified in single-table selects, which would bind
  * to the subquery's tables.
  */
 const visiblePoints = (audience: Audience) =>
   audience === "public"
-    ? sql`(${usablePoint} and exists (
+    ? sql`(${usablePoint} and (${importedPoint} or exists (
         select 1 from ${chapterPoints} cp
         join ${chapters} ch on ch.id = cp.chapter_id
         join ${stories} s on s.id = ch.story_id
-        where cp.point_id = "points"."id" and s.status = 'published' and s.held_at is null))`
+        where cp.point_id = "points"."id" and s.status = 'published' and s.held_at is null)))`
     : audience === "staff"
       ? eq(points.status, "accepted")
       : undefined
@@ -724,7 +733,7 @@ export function createDrizzleStore(db: Db, { mediaProcessing = true }: StoreOpti
           .as("used")
         // The public rule through this join (`used` only has published stories), not `visiblePoints`'
         // per-row `exists`: same result, and this read runs over every point.
-        const isPublic = sql<boolean>`(${used.pointId} is not null and ${usablePoint})`
+        const isPublic = sql<boolean>`((${used.pointId} is not null or ${importedPoint}) and ${usablePoint})`
         const inList = and(listedPoints(audience, status), notGuestbook)
         const listed = linkedId ? or(inList, and(eq(points.id, linkedId), visiblePoints(audience))) : inList
         const rows = await db
